@@ -15,7 +15,15 @@ const SEVERITY_COLORS = {
  * termasuk Skor A-F, Ringkasan AI, Daftar Temuan + OWASP, Konfigurasi Siap-Salin,
  * dan Prompt Siap-Salin untuk AI Coding Assistant.
  */
-export function generateScanPdfBuffer({ scan, target, findings, aiReport, comparison }) {
+export function generateScanPdfBuffer({
+  scan,
+  target,
+  findings,
+  aiReport,
+  comparison,
+  scope = 'unfixed',
+  scopeLabel = 'Belum Diperbaiki (Baru + Masih Ada)',
+}) {
   return new Promise((resolve, reject) => {
     const doc = new PDFDocument({ margin: 46, size: 'A4' });
     const chunks = [];
@@ -45,7 +53,9 @@ export function generateScanPdfBuffer({ scan, target, findings, aiReport, compar
         `Tanggal Audit: ${new Date(scan.finished_at || scan.created_at).toLocaleString('id-ID')}  |  Engine: ${ver.engine}`,
         46,
         72
-      );
+      )
+      .fillColor('#34D399')
+      .text(`Cakupan Laporan: ${scopeLabel} (${findings.length} item)`, 46, 86);
 
     doc.y = 120;
 
@@ -117,14 +127,20 @@ export function generateScanPdfBuffer({ scan, target, findings, aiReport, compar
     } else {
       findings.forEach((finding, index) => {
         if (doc.y > 685) doc.addPage();
-        const sevColor = SEVERITY_COLORS[finding.severity] || '#334155';
+        const isResolved = finding.status === 'resolved';
+        const sevColor = isResolved ? '#059669' : SEVERITY_COLORS[finding.severity] || '#334155';
+        const statusText = isResolved
+          ? 'SUDAH DIPERBAIKI'
+          : finding.status === 'new'
+          ? 'TEMUAN BARU'
+          : 'MASIH ADA';
 
         doc
           .fillColor(sevColor)
           .fontSize(10.5)
           .font('Helvetica-Bold')
           .text(
-            `${index + 1}. [${finding.severity.toUpperCase()}] ${finding.title} (${finding.status.toUpperCase()})`
+            `${index + 1}. [${finding.severity.toUpperCase()} • ${statusText}] ${finding.title}`
           );
 
         doc
@@ -170,7 +186,7 @@ export function generateScanPdfBuffer({ scan, target, findings, aiReport, compar
       );
     doc.moveDown(0.5);
 
-    const masterPrompt = buildMasterAiFixPrompt({ target, scan, findings });
+    const masterPrompt = buildMasterAiFixPrompt({ target, scan, findings, scope });
     doc
       .fillColor('#0F172A')
       .font('Courier')

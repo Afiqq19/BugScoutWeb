@@ -22,6 +22,8 @@ import {
   Flame,
   Wrench,
   FileCode2,
+  ChevronDown,
+  ShieldCheck,
 } from 'lucide-react';
 import { api } from '../services/api.js';
 import StatusBadge from '../components/common/StatusBadge.jsx';
@@ -197,6 +199,8 @@ export default function ScanDetailPage() {
   const [searchTerm, setSearchTerm] = useState('');
   const [activeChatFinding, setActiveChatFinding] = useState(null);
   const [downloadingPdf, setDownloadingPdf] = useState(false);
+  const [showPdfMenu, setShowPdfMenu] = useState(false);
+  const [promptScope, setPromptScope] = useState('unfixed'); // 'unfixed' | 'new' | 'all'
   const [rescanning, setRescanning] = useState(false);
 
   async function fetchDetail() {
@@ -242,10 +246,11 @@ export default function ScanDetailPage() {
     }
   }
 
-  async function handleDownloadPdf() {
+  async function handleDownloadPdf(scope = 'unfixed') {
+    setShowPdfMenu(false);
     setDownloadingPdf(true);
     try {
-      await api.downloadScanPdf(scanId);
+      await api.downloadScanPdf(scanId, scope);
     } finally {
       setDownloadingPdf(false);
     }
@@ -267,9 +272,26 @@ export default function ScanDetailPage() {
     );
   }
 
-  const { scan, target, findings = [], aiReport, aiFixPrompt, screenshots = [], comparison } = detail;
+  const {
+    scan,
+    target,
+    findings = [],
+    aiReport,
+    aiFixPrompt,
+    aiFixPrompts,
+    screenshots = [],
+    comparison,
+  } = detail;
   const isInProgress = ['queued', 'running'].includes(scan.status);
   const isFailedOrCancelled = ['failed', 'cancelled'].includes(scan.status);
+
+  const unfixedCount = findings.filter((f) => f.status !== 'resolved').length;
+  const newOnlyCount = findings.filter((f) => f.status === 'new').length;
+  const existingOnlyCount = findings.filter((f) => f.status === 'existing').length;
+  const resolvedCount = findings.filter((f) => f.status === 'resolved').length;
+
+  const activePromptText =
+    aiFixPrompts?.[promptScope] || aiFixPrompt || '';
 
   const sevCounts = {
     critical: findings.filter((f) => f.severity === 'critical' && f.status !== 'resolved').length,
@@ -281,7 +303,8 @@ export default function ScanDetailPage() {
   const filteredFindings = findings.filter((f) => {
     if (severityFilter !== 'all' && f.severity !== severityFilter) return false;
     if (categoryFilter !== 'all' && f.category !== categoryFilter) return false;
-    if (diffFilter !== 'all' && f.status !== diffFilter) return false;
+    if (diffFilter === 'unfixed' && f.status === 'resolved') return false;
+    if (!['all', 'unfixed'].includes(diffFilter) && f.status !== diffFilter) return false;
     if (searchTerm.trim()) {
       const q = searchTerm.toLowerCase();
       const hay = `${f.title} ${f.owasp_category} ${f.url_affected} ${f.category} ${f.where_error || ''} ${f.impact_detail || ''}`.toLowerCase();
@@ -292,6 +315,13 @@ export default function ScanDetailPage() {
 
   function jumpToSeverity(sev) {
     setSeverityFilter(sev);
+    setDiffFilter('unfixed');
+    setActiveTab('findings');
+  }
+
+  function jumpToStatus(st) {
+    setSeverityFilter('all');
+    setDiffFilter(st);
     setActiveTab('findings');
   }
 
@@ -340,15 +370,83 @@ export default function ScanDetailPage() {
               Scan Ulang
             </button>
           )}
-          <button
-            type="button"
-            onClick={handleDownloadPdf}
-            disabled={downloadingPdf || isInProgress || isFailedOrCancelled}
-            className="btn-primary"
-          >
-            <Download className="h-4 w-4" />
-            {downloadingPdf ? 'Menyiapkan PDF...' : 'Download PDF + Prompt AI'}
-          </button>
+          <div className="relative">
+            <button
+              type="button"
+              onClick={() => setShowPdfMenu((v) => !v)}
+              disabled={downloadingPdf || isInProgress || isFailedOrCancelled}
+              className="btn-primary"
+            >
+              <Download className="h-4 w-4" />
+              {downloadingPdf ? 'Menyiapkan PDF...' : 'Download PDF + Prompt AI'}
+              <ChevronDown className="h-4 w-4" />
+            </button>
+
+            {showPdfMenu && (
+              <>
+                <div
+                  className="fixed inset-0 z-30"
+                  onClick={() => setShowPdfMenu(false)}
+                />
+                <div className="absolute right-0 mt-2 w-80 rounded-2xl bg-slate-900 border border-cyan-500/35 shadow-2xl shadow-black/70 p-2 z-40 space-y-1">
+                  <div className="px-3 py-1.5 text-[10px] font-bold uppercase tracking-wider text-slate-400">
+                    Pilih Isi PDF &amp; Prompt AI
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => handleDownloadPdf('unfixed')}
+                    className="w-full text-left px-3 py-2.5 rounded-xl hover:bg-cyan-500/15 transition flex items-start justify-between gap-2"
+                  >
+                    <div>
+                      <div className="text-xs font-bold text-white">
+                        Belum Diperbaiki (Baru + Masih Ada)
+                      </div>
+                      <div className="text-[11px] text-slate-400 mt-0.5">
+                        Rekomendasi — fokus celah aktif saja
+                      </div>
+                    </div>
+                    <span className="px-2 py-0.5 rounded-md text-[10px] font-mono font-bold bg-cyan-500/20 text-cyan-200 shrink-0">
+                      {unfixedCount}
+                    </span>
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={() => handleDownloadPdf('new')}
+                    className="w-full text-left px-3 py-2.5 rounded-xl hover:bg-rose-500/15 transition flex items-start justify-between gap-2"
+                  >
+                    <div>
+                      <div className="text-xs font-bold text-white">Hanya Temuan Baru</div>
+                      <div className="text-[11px] text-slate-400 mt-0.5">
+                        Khusus celah yang baru muncul di scan ini
+                      </div>
+                    </div>
+                    <span className="px-2 py-0.5 rounded-md text-[10px] font-mono font-bold bg-rose-500/20 text-rose-200 shrink-0">
+                      {newOnlyCount}
+                    </span>
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={() => handleDownloadPdf('all')}
+                    className="w-full text-left px-3 py-2.5 rounded-xl hover:bg-emerald-500/15 transition flex items-start justify-between gap-2"
+                  >
+                    <div>
+                      <div className="text-xs font-bold text-white">
+                        Semua Temuan (+ Sudah Diperbaiki)
+                      </div>
+                      <div className="text-[11px] text-slate-400 mt-0.5">
+                        Laporan lengkap termasuk bukti perbaikan
+                      </div>
+                    </div>
+                    <span className="px-2 py-0.5 rounded-md text-[10px] font-mono font-bold bg-emerald-500/20 text-emerald-200 shrink-0">
+                      {findings.length}
+                    </span>
+                  </button>
+                </div>
+              </>
+            )}
+          </div>
         </div>
       </div>
 
@@ -427,18 +525,30 @@ export default function ScanDetailPage() {
                 <div className="rounded-xl bg-slate-950/70 border border-slate-800 p-4 space-y-2">
                   <div className="flex items-center gap-2 text-xs font-semibold text-slate-300">
                     <GitCompare className="h-4 w-4 text-cyan-400" />
-                    Perbandingan antar Scan
+                    Perbandingan antar Scan (klik untuk filter)
                   </div>
-                  <div className="flex items-center justify-between text-xs pt-1">
-                    <span className="text-rose-300 font-semibold">
-                      {comparison?.summary?.newCount ?? 0} Baru
-                    </span>
-                    <span className="text-slate-300 font-semibold">
-                      {comparison?.summary?.existingCount ?? 0} Masih Ada
-                    </span>
-                    <span className="text-emerald-300 font-semibold">
-                      {comparison?.summary?.resolvedCount ?? 0} Diperbaiki
-                    </span>
+                  <div className="flex items-center justify-between gap-2 text-xs pt-1">
+                    <button
+                      type="button"
+                      onClick={() => jumpToStatus('new')}
+                      className="px-2.5 py-1 rounded-lg bg-rose-500/10 hover:bg-rose-500/20 border border-rose-500/25 text-rose-300 font-bold transition"
+                    >
+                      {comparison?.summary?.newCount ?? newOnlyCount} Baru
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => jumpToStatus('existing')}
+                      className="px-2.5 py-1 rounded-lg bg-amber-500/10 hover:bg-amber-500/20 border border-amber-500/25 text-amber-200 font-bold transition"
+                    >
+                      {comparison?.summary?.existingCount ?? existingOnlyCount} Masih Ada
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => jumpToStatus('resolved')}
+                      className="px-2.5 py-1 rounded-lg bg-emerald-500/15 hover:bg-emerald-500/25 border border-emerald-400/40 text-emerald-300 font-extrabold transition"
+                    >
+                      ✓ {comparison?.summary?.resolvedCount ?? resolvedCount} Diperbaiki
+                    </button>
                   </div>
                 </div>
 
@@ -492,6 +602,29 @@ export default function ScanDetailPage() {
           {/* TAB 1: TEMUAN KEAMANAN */}
           {activeTab === 'findings' && (
             <div className="space-y-4">
+              {/* Quick Status Filter Pills */}
+              <div className="flex flex-wrap items-center gap-2">
+                {[
+                  { id: 'all', label: `Semua (${findings.length})`, activeCls: 'bg-cyan-500/20 border-cyan-400/60 text-cyan-200' },
+                  { id: 'unfixed', label: `Belum Diperbaiki (${unfixedCount})`, activeCls: 'bg-amber-500/20 border-amber-400/60 text-amber-200' },
+                  { id: 'new', label: `Temuan Baru (${newOnlyCount})`, activeCls: 'bg-rose-500/20 border-rose-400/60 text-rose-200' },
+                  { id: 'resolved', label: `✓ Sudah Diperbaiki (${resolvedCount})`, activeCls: 'bg-emerald-500/20 border-emerald-400/60 text-emerald-200' },
+                ].map((pill) => (
+                  <button
+                    key={pill.id}
+                    type="button"
+                    onClick={() => setDiffFilter(pill.id)}
+                    className={`px-3.5 py-1.5 rounded-xl text-xs font-bold border transition ${
+                      diffFilter === pill.id
+                        ? pill.activeCls
+                        : 'bg-slate-900/70 border-slate-800 text-slate-400 hover:text-white'
+                    }`}
+                  >
+                    {pill.label}
+                  </button>
+                ))}
+              </div>
+
               {/* Filter & Search Bar */}
               <div className="glass-panel p-4 flex flex-col lg:flex-row lg:items-center justify-between gap-3">
                 <div className="relative flex-1 max-w-md">
@@ -536,21 +669,10 @@ export default function ScanDetailPage() {
                     <option value="email_security">Email SPF/DMARC</option>
                     <option value="authenticated_bot">Bot Bug Hunter v4 / DOM</option>
                   </select>
-
-                  <select
-                    value={diffFilter}
-                    onChange={(e) => setDiffFilter(e.target.value)}
-                    className="rounded-lg bg-slate-950 border border-slate-800 px-2.5 py-1.5 text-[11px] text-slate-300"
-                  >
-                    <option value="all">Semua Status</option>
-                    <option value="new">Temuan Baru</option>
-                    <option value="existing">Masih Ada</option>
-                    <option value="resolved">Sudah Diperbaiki</option>
-                  </select>
                 </div>
               </div>
 
-              {/* Finding Cards — 3-Pillar Executive View (Kesalahan di Mana | Akibatnya Apa | Solusi) */}
+              {/* Finding Cards — 3-Pillar Executive View + Banner Besar Sudah Diperbaiki */}
               <div className="space-y-5">
                 {filteredFindings.length === 0 ? (
                   <div className="glass-panel p-8 text-center text-sm text-slate-400">
@@ -558,18 +680,40 @@ export default function ScanDetailPage() {
                   </div>
                 ) : (
                   filteredFindings.map((finding) => {
-                    const riskScore = finding.risk_score ?? 45;
-                    const riskBarColor =
-                      finding.severity === 'critical'
-                        ? 'bg-rose-500'
-                        : finding.severity === 'high'
-                        ? 'bg-orange-500'
-                        : finding.severity === 'medium'
-                        ? 'bg-amber-400'
-                        : 'bg-sky-400';
+                    const isResolved = finding.status === 'resolved';
+                    const riskScore = isResolved ? 0 : finding.risk_score ?? 45;
+                    const riskBarColor = isResolved
+                      ? 'bg-emerald-400'
+                      : finding.severity === 'critical'
+                      ? 'bg-rose-500'
+                      : finding.severity === 'high'
+                      ? 'bg-orange-500'
+                      : finding.severity === 'medium'
+                      ? 'bg-amber-400'
+                      : 'bg-sky-400';
 
                     return (
-                      <div key={finding.id} className="glass-panel-hover p-6 space-y-4">
+                      <div
+                        key={finding.id}
+                        className={`glass-panel-hover p-6 space-y-4 ${
+                          isResolved
+                            ? 'border-emerald-500/45 bg-emerald-950/15 shadow-lg shadow-emerald-950/20'
+                            : ''
+                        }`}
+                      >
+                        {/* Banner Besar & Jelas jika Temuan SUDAH DIPERBAIKI */}
+                        {isResolved && (
+                          <div className="rounded-xl bg-gradient-to-r from-emerald-500/25 via-emerald-500/15 to-teal-500/10 border border-emerald-400/50 px-4 py-3 flex flex-wrap items-center justify-between gap-2">
+                            <div className="flex items-center gap-2.5 text-emerald-200 font-extrabold text-sm tracking-wide">
+                              <ShieldCheck className="h-5 w-5 text-emerald-300 shrink-0" />
+                              <span>SUDAH DIPERBAIKI — CELAH TERTUTUP &amp; AMAN</span>
+                            </div>
+                            <span className="text-[11px] font-mono font-bold text-emerald-300 bg-emerald-950/70 px-2.5 py-1 rounded-lg border border-emerald-500/40">
+                              TERATASI ✓
+                            </span>
+                          </div>
+                        )}
+
                         <div className="flex flex-col md:flex-row md:items-start justify-between gap-4">
                           <div className="space-y-2 flex-1">
                             <div className="flex flex-wrap items-center gap-2">
@@ -580,21 +724,29 @@ export default function ScanDetailPage() {
                                 {String(finding.category || '').replace(/_/g, ' ')}
                               </span>
                             </div>
-                            <h3 className="text-base sm:text-lg font-extrabold text-white">
+                            <h3
+                              className={`text-base sm:text-lg font-extrabold ${
+                                isResolved ? 'text-emerald-100/90 line-through decoration-emerald-400/70' : 'text-white'
+                              }`}
+                            >
                               {finding.title}
                             </h3>
                             <div className="flex items-center gap-3 max-w-xs pt-0.5">
                               <span className="text-[11px] text-slate-400 shrink-0">
-                                Urgensi Perbaikan:
+                                {isResolved ? 'Status Risiko:' : 'Urgensi Perbaikan:'}
                               </span>
                               <div className="h-1.5 flex-1 rounded-full bg-slate-800 overflow-hidden">
                                 <div
                                   className={`h-full rounded-full ${riskBarColor}`}
-                                  style={{ width: `${riskScore}%` }}
+                                  style={{ width: isResolved ? '100%' : `${riskScore}%` }}
                                 />
                               </div>
-                              <span className="text-[11px] font-mono font-bold text-slate-200">
-                                {riskScore}%
+                              <span
+                                className={`text-[11px] font-mono font-bold ${
+                                  isResolved ? 'text-emerald-300' : 'text-slate-200'
+                                }`}
+                              >
+                                {isResolved ? 'AMAN' : `${riskScore}%`}
                               </span>
                             </div>
                           </div>
@@ -658,9 +810,11 @@ export default function ScanDetailPage() {
                           </div>
                         </div>
 
-                        {finding.config_snippet && <CodeSnippetBox code={finding.config_snippet} />}
+                        {!isResolved && finding.config_snippet && (
+                          <CodeSnippetBox code={finding.config_snippet} />
+                        )}
 
-                        {finding.ai_fix_prompt && (
+                        {!isResolved && finding.ai_fix_prompt && (
                           <AiFixPromptBox
                             prompt={finding.ai_fix_prompt}
                             title="Prompt AI Khusus Temuan Ini (Salin ke AI Coding)"
@@ -707,12 +861,68 @@ export default function ScanDetailPage() {
             </div>
           )}
 
-          {/* TAB 3: MASTER PROMPT PERBAIKAN AI */}
+          {/* TAB 3: MASTER PROMPT PERBAIKAN AI (DENGAN PILIHAN CAKUPAN) */}
           {activeTab === 'ai_prompt' && (
-            <AiFixPromptBox
-              prompt={aiFixPrompt}
-              title="Master Prompt Perbaikan Otomatis untuk AI Coding Anda (Semua Temuan)"
-            />
+            <div className="space-y-4">
+              <div className="glass-panel p-4 flex flex-col md:flex-row md:items-center justify-between gap-3">
+                <div className="flex flex-wrap items-center gap-2">
+                  <span className="text-xs font-semibold text-slate-400 mr-1">
+                    Cakupan Prompt AI:
+                  </span>
+                  {[
+                    {
+                      id: 'unfixed',
+                      label: `Belum Diperbaiki (${unfixedCount})`,
+                      activeCls: 'bg-cyan-500/20 border-cyan-400/60 text-cyan-200',
+                    },
+                    {
+                      id: 'new',
+                      label: `Hanya Temuan Baru (${newOnlyCount})`,
+                      activeCls: 'bg-rose-500/20 border-rose-400/60 text-rose-200',
+                    },
+                    {
+                      id: 'all',
+                      label: `Semua Temuan (${findings.length})`,
+                      activeCls: 'bg-emerald-500/20 border-emerald-400/60 text-emerald-200',
+                    },
+                  ].map((opt) => (
+                    <button
+                      key={opt.id}
+                      type="button"
+                      onClick={() => setPromptScope(opt.id)}
+                      className={`px-3.5 py-1.5 rounded-xl text-xs font-bold border transition ${
+                        promptScope === opt.id
+                          ? opt.activeCls
+                          : 'bg-slate-950 border-slate-800 text-slate-400 hover:text-white'
+                      }`}
+                    >
+                      {opt.label}
+                    </button>
+                  ))}
+                </div>
+
+                <button
+                  type="button"
+                  onClick={() => handleDownloadPdf(promptScope)}
+                  disabled={downloadingPdf}
+                  className="btn-secondary text-xs py-2 shrink-0"
+                >
+                  <Download className="h-3.5 w-3.5 text-cyan-400" />
+                  Download PDF Sesuai Filter Ini
+                </button>
+              </div>
+
+              <AiFixPromptBox
+                prompt={activePromptText}
+                title={
+                  promptScope === 'new'
+                    ? `Prompt Perbaikan AI — Khusus Temuan Baru (${newOnlyCount} item)`
+                    : promptScope === 'all'
+                    ? `Prompt Perbaikan AI — Semua Temuan Termasuk Konteks Diperbaiki (${findings.length} item)`
+                    : `Prompt Perbaikan AI — Belum Diperbaiki / Baru + Masih Ada (${unfixedCount} item)`
+                }
+              />
+            </div>
           )}
 
           {/* TAB 4: SCREENSHOT BOT */}

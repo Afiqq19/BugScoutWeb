@@ -1,9 +1,19 @@
 {
-  "version": "4.2.0",
-  "codename": "Turbo Hands-Free Face ID",
-  "engine": "BugScout Engine v4.2 + Playwright Bug Hunter v4",
+  "version": "4.3.0",
+  "codename": "Smart Scoped Reports",
+  "engine": "BugScout Engine v4.3 + Playwright Bug Hunter v4",
   "releasedAt": "2026-12-25",
   "changelog": [
+    {
+      "version": "4.3.0",
+      "date": "2026-12-25",
+      "codename": "Smart Scoped Reports",
+      "highlights": [
+        "Pilihan cakupan saat Download PDF & Prompt Perbaikan AI: bisa pilih 'Belum Diperbaiki (Baru + Masih Ada)', 'Hanya Temuan Baru', atau 'Semua Temuan (+ Sudah Diperbaiki)'.",
+        "Banner besar 'SUDAH DIPERBAIKI' berwarna hijau neon yang sangat jelas pada temuan yang telah teratasi + pengurutan otomatis (temuan aktif selalu di atas, sudah diperbaiki di bawah).",
+        "Tombol filter status cepat 1-klik (Belum Diperbaiki, Temuan Baru, Sudah Diperbaiki, Semua) pada halaman Detail Pemindaian."
+      ]
+    },
     {
       "version": "4.2.0",
       "date": "2026-12-25",

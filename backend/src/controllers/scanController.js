@@ -8,7 +8,13 @@ import { isTargetVerificationActive } from '../services/verificationService.js';
 import { generateScanPdfBuffer } from '../services/pdfService.js';
 import { recordAuditLog } from '../services/auditService.js';
 import { dispatchScanJob } from '../services/scanDispatcher.js';
-import { buildMasterAiFixPrompt, buildSingleFindingAiPrompt } from '../utils/fixPromptBuilder.js';
+import {
+  REPORT_SCOPES,
+  buildMasterAiFixPrompt,
+  buildSingleFindingAiPrompt,
+  filterFindingsByScope,
+  normalizeReportScope,
+} from '../utils/fixPromptBuilder.js';
 import { enrichFindingExplanation } from '../utils/findingEnricher.js';
 
 function safeJsonParse(str, fallback = null) {
@@ -222,7 +228,11 @@ async function loadOwnedScanDetail(scanId, userId) {
   const findings = await query(
     `SELECT * FROM findings
      WHERE scan_job_id = ?
-     ORDER BY FIELD(severity, 'critical', 'high', 'medium', 'low'), id ASC`,
+     ORDER BY
+       CASE WHEN status = 'resolved' THEN 1 ELSE 0 END ASC,
+       FIELD(status, 'new', 'existing', 'resolved'),
+       FIELD(severity, 'critical', 'high', 'medium', 'low'),
+       id ASC`,
     [scan.id]
   );
 
@@ -286,15 +296,33 @@ async function loadOwnedScanDetail(scanId, userId) {
     })
   );
 
+  const aiFixPrompts = {
+    unfixed: buildMasterAiFixPrompt({
+      target: targetPayload,
+      scan: scanPayload,
+      findings,
+      scope: 'unfixed',
+    }),
+    new: buildMasterAiFixPrompt({
+      target: targetPayload,
+      scan: scanPayload,
+      findings,
+      scope: 'new',
+    }),
+    all: buildMasterAiFixPrompt({
+      target: targetPayload,
+      scan: scanPayload,
+      findings,
+      scope: 'all',
+    }),
+  };
+
   return {
     scan: scanPayload,
     target: targetPayload,
     findings: findingsWithPrompts,
-    aiFixPrompt: buildMasterAiFixPrompt({
-      target: targetPayload,
-      scan: scanPayload,
-      findings,
-    }),
+    aiFixPrompt: aiFixPrompts.unfixed,
+    aiFixPrompts,
     aiReport: aiReport || null,
     screenshots: screenshots.map((s) => ({
       ...s,
@@ -365,18 +393,28 @@ export const cancelScan = asyncHandler(async (req, res) => {
 });
 
 export const exportScanPdf = asyncHandler(async (req, res) => {
+  const scope = normalizeReportScope(req.query.scope || 'unfixed');
+  const scopeMeta = REPORT_SCOPES[scope];
   const detail = await loadOwnedScanDetail(req.params.id, req.user.id);
-  const buffer = await generateScanPdfBuffer(detail);
+  const scopedFindings = filterFindingsByScope(detail.findings, scope);
+
+  const buffer = await generateScanPdfBuffer({
+    ...detail,
+    findings: scopedFindings,
+    scope,
+    scopeLabel: scopeMeta.label,
+  });
 
   await recordAuditLog({
     userId: req.user.id,
     action: 'SCAN_PDF_EXPORTED',
     targetId: detail.target.id,
     scanJobId: detail.scan.id,
+    details: { scope, findingsCount: scopedFindings.length },
     ipAddress: req.ip,
   });
 
-  const safeFilename = `BugScoutWeb-Report-${detail.target.normalized_host}-Scan-${detail.scan.id}.pdf`;
+  const safeFilename = `BugScoutWeb-Report-${detail.target.normalized_host}-Scan-${detail.scan.id}-${scopeMeta.fileSuffix}.pdf`;
   res.setHeader('Content-Type', 'application/pdf');
   res.setHeader('Content-Disposition', `attachment; filename="${safeFilename}"`);
   res.send(buffer);

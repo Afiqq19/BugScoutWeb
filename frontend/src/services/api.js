@@ -188,12 +188,20 @@ export const api = {
     return request(`/scans/${scanId}/cancel`, { method: 'POST' });
   },
 
-  async downloadScanPdf(scanId) {
-    const blob = await request(`/scans/${scanId}/pdf`, { responseType: 'blob' });
+  async downloadScanPdf(scanId, scope = 'unfixed') {
+    const validScope = ['unfixed', 'new', 'all'].includes(scope) ? scope : 'unfixed';
+    const suffixMap = {
+      unfixed: 'Belum-Diperbaiki',
+      new: 'Temuan-Baru',
+      all: 'Semua',
+    };
+    const blob = await request(`/scans/${scanId}/pdf?scope=${validScope}`, {
+      responseType: 'blob',
+    });
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a');
     a.href = url;
-    a.download = `BugScoutWeb-Report-Scan-${scanId}.pdf`;
+    a.download = `BugScoutWeb-Report-Scan-${scanId}-${suffixMap[validScope]}.pdf`;
     document.body.appendChild(a);
     a.click();
     a.remove();
