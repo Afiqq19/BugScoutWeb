@@ -1,0 +1,94 @@
+import { exec } from 'node:child_process';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+const __filename = fileURLToPath(import.meta.url);
+const __dirname = path.dirname(__filename);
+export const REPO_ROOT = path.resolve(__dirname, '../../../');
+
+function runShellStep(command, cwd = REPO_ROOT, timeout = 120000) {
+  return new Promise((resolve) => {
+    exec(command, { cwd, timeout }, (err, stdout, stderr) => {
+      const output = [stdout, stderr].filter(Boolean).join('\n').trim();
+      resolve({
+        ok: !err,
+        error: err ? err.message : null,
+        output: output || (err ? err.message : 'OK'),
+      });
+    });
+  });
+}
+
+export function getJakartaTimestamp() {
+  return (
+    new Date().toLocaleString('id-ID', {
+      timeZone: 'Asia/Jakarta',
+      day: '2-digit',
+      month: 'short',
+      year: 'numeric',
+      hour: '2-digit',
+      minute: '2-digit',
+      second: '2-digit',
+    }) + ' WIB'
+  );
+}
+
+/**
+ * Menjalankan pipeline Auto-Deploy MSS untuk BugScoutWeb:
+ * [1/3] Git Fetch & Reset Hard origin/main
+ * [2/3] Rebuild React SPA Frontend (Vite)
+ * [3/3] Restart Container (Docker restart: always)
+ */
+export async function executeMssDeployPipeline() {
+  const timeWib = getJakartaTimestamp();
+
+  // Langkah 1: Git Pull Terbaru
+  const gitCmd = `git config --global --add safe.directory "${REPO_ROOT}" && git -C "${REPO_ROOT}" fetch origin && git -C "${REPO_ROOT}" reset --hard origin/main`;
+  const gitStep = await runShellStep(gitCmd, REPO_ROOT, 60000);
+
+  if (!gitStep.ok) {
+    return {
+      success: false,
+      time: timeWib,
+      failedStep: 'GIT PULL',
+      logs: {
+        git: gitStep.output,
+        build: 'Dilewati karena Git Pull gagal.',
+        restart: 'Dibatalkan.',
+      },
+      error: gitStep.error,
+    };
+  }
+
+  // Langkah 2: Rebuild React Frontend
+  const frontendDir = path.join(REPO_ROOT, 'frontend');
+  const buildStep = await runShellStep(
+    'VITE_API_BASE_URL=/api npm run build',
+    frontendDir,
+    180000
+  );
+
+  if (!buildStep.ok) {
+    return {
+      success: false,
+      time: timeWib,
+      failedStep: 'FRONTEND BUILD',
+      logs: {
+        git: gitStep.output,
+        build: buildStep.output,
+        restart: 'Dibatalkan karena build frontend gagal.',
+      },
+      error: buildStep.error,
+    };
+  }
+
+  return {
+    success: true,
+    time: timeWib,
+    logs: {
+      git: gitStep.output,
+      build: buildStep.output,
+      restart: 'Docker (restart: always) otomatis menghidupkan ulang BugScoutWeb dalam 1–2 detik...',
+    },
+  };
+}

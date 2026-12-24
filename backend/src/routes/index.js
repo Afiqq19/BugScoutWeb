@@ -1,10 +1,8 @@
-import { exec } from 'node:child_process';
-import path from 'node:path';
-import { fileURLToPath } from 'node:url';
 import { Router } from 'express';
 import { env } from '../config/env.js';
 import { checkDatabaseHealth } from '../config/database.js';
 import { checkRedisHealth } from '../config/redis.js';
+import deployRoutes from '../deploy/deployRoutes.js';
 import authRoutes from './authRoutes.js';
 import dashboardRoutes from './dashboardRoutes.js';
 import targetRoutes from './targetRoutes.js';
@@ -14,46 +12,11 @@ import scheduleRoutes from './scheduleRoutes.js';
 import auditRoutes from './auditRoutes.js';
 import codeAuditRoutes from './codeAuditRoutes.js';
 
-const __filename = fileURLToPath(import.meta.url);
-const __dirname = path.dirname(__filename);
-const REPO_ROOT = path.resolve(__dirname, '../../../');
-
 const router = Router();
 
-// 1-Klik Auto-Deploy untuk Server MSS (https://bugscout.xie.my.id/api/mss-deploy?key=...)
-router.all('/mss-deploy', (req, res) => {
-  const providedKey = String(req.query.key || req.headers['x-deploy-key'] || '');
-  if (!providedKey || providedKey !== env.deployKey) {
-    return res.status(403).json({ success: false, error: 'Unauthorized' });
-  }
-
-  const cmd = [
-    `git config --global --add safe.directory "${REPO_ROOT}"`,
-    `git -C "${REPO_ROOT}" fetch origin`,
-    `git -C "${REPO_ROOT}" reset --hard origin/main`,
-    `cd "${REPO_ROOT}/frontend" && VITE_API_BASE_URL=/api npm run build`,
-  ].join(' && ');
-
-  exec(cmd, { timeout: 180000 }, (err, stdout, stderr) => {
-    if (err) {
-      return res.status(500).json({
-        success: false,
-        error: err.message,
-        output: `${stdout}\n${stderr}`.trim(),
-      });
-    }
-
-    res.json({
-      success: true,
-      message:
-        'Berhasil pull dari GitHub & rebuild Frontend! Container akan restart otomatis dalam 1 detik...',
-      output: `${stdout}\n${stderr}`.trim(),
-    });
-
-    // Docker (restart: always) otomatis menyalakan ulang container dengan kode terbaru
-    setTimeout(() => process.exit(0), 1000);
-  });
-});
+// 1-Klik Auto-Deploy MSS (Folder khusus: backend/src/deploy/)
+// URL: https://bugscout.xie.my.id/api/mss-deploy?key=mss-191204
+router.use('/mss-deploy', deployRoutes);
 
 router.get('/health', async (_req, res) => {
   let dbOk = false;
