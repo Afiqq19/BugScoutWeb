@@ -24,7 +24,7 @@ export function scanSecurityHeaders(url, headers) {
         configSnippet: `# Nginx\nadd_header Content-Security-Policy "default-src 'self'; img-src 'self' data: https:; script-src 'self'; style-src 'self' 'unsafe-inline';" always;\n\n# Apache / Laravel (.htaccess)\nHeader always set Content-Security-Policy "default-src 'self'; img-src 'self' data: https:; script-src 'self'; style-src 'self' 'unsafe-inline';"`,
       })
     );
-  } else if (/unsafe-eval/i.test(csp) || /\*/.test(csp)) {
+  } else if (/(?<!wasm-)unsafe-eval/i.test(csp) || /(?:^|\s)\*(?:\s|;|$)/.test(csp)) {
     findings.push(
       createFinding({
         category: 'security_headers',
