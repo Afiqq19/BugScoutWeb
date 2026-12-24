@@ -1,9 +1,17 @@
 {
-  "version": "4.3.0",
-  "codename": "Smart Scoped Reports",
+  "version": "4.3.1",
+  "codename": "Smart DNS & Subdomain SPF/DMARC",
   "engine": "BugScout Engine v4.3 + Playwright Bug Hunter v4",
   "releasedAt": "2026-12-25",
   "changelog": [
+    {
+      "version": "4.3.1",
+      "date": "2026-12-25",
+      "codename": "Smart DNS & Subdomain SPF/DMARC",
+      "highlights": [
+        "Upgrade modul SPF & DMARC mengikuti standar RFC 7489: otomatis cek domain induk (misal xie.my.id) saat memindai subdomain Cloudflare Tunnel CNAME seperti bugscout.xie.my.id."
+      ]
+    },
     {
       "version": "4.3.0",
       "date": "2026-12-25",
