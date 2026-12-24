@@ -8,7 +8,7 @@ import {
   Bot,
   CalendarClock,
   History,
-  UserCog,
+  Settings,
   LogOut,
   Radar,
   Search,
@@ -19,7 +19,6 @@ import {
   Sparkles,
   GitCommit,
   CheckCircle2,
-  Rocket,
 } from 'lucide-react';
 import { useAuth } from '../../context/AuthContext.jsx';
 import { api } from '../../services/api.js';
@@ -44,8 +43,7 @@ const NAV_GROUPS = [
     title: 'Laporan & Pengaturan',
     items: [
       { to: '/history', label: 'Riwayat & Audit', icon: History },
-      { to: '/profile', label: 'Profil & Keamanan', icon: UserCog },
-      { to: '/profile?tab=deploy', label: 'Deploy & Update', icon: Rocket },
+      { to: '/profile', label: 'Pengaturan', icon: Settings },
     ],
   },
 ];
@@ -57,7 +55,7 @@ const PAGE_TITLES = {
   '/bot': 'Bot Playwright & Uji Login',
   '/schedules': 'Jadwal & Notifikasi Alert',
   '/history': 'Riwayat Scan & Audit Log',
-  '/profile': 'Profil Admin & Keamanan Sistem',
+  '/profile': 'Pengaturan (Profil, Keamanan & Deploy)',
 };
 
 export default function AppLayout({ children }) {
@@ -87,11 +85,15 @@ export default function AppLayout({ children }) {
       .catch(() => {});
   }, []);
 
-  const isDeployTab = location.pathname === '/profile' && location.search.includes('tab=deploy');
-  const pageTitle = isDeployTab
-    ? 'Deploy & Update Server MSS'
-    : PAGE_TITLES[location.pathname] ||
-      (location.pathname.startsWith('/scans/') ? 'Laporan Detail Pemindaian' : 'BugScoutWeb Console');
+  const pageTitle =
+    location.pathname === '/profile'
+      ? location.search.includes('tab=deploy')
+        ? 'Pengaturan — Deploy & Update Server'
+        : location.search.includes('tab=security')
+        ? 'Pengaturan — Keamanan & Face ID'
+        : 'Pengaturan — Profil & Password'
+      : PAGE_TITLES[location.pathname] ||
+        (location.pathname.startsWith('/scans/') ? 'Laporan Detail Pemindaian' : 'BugScoutWeb Console');
 
   function handleLogout() {
     logout();
@@ -153,11 +155,7 @@ export default function AppLayout({ children }) {
               </div>
               {group.items.map(({ to, label, icon: Icon }) => {
                 const isItemActive =
-                  to === '/profile?tab=deploy'
-                    ? location.pathname === '/profile' && location.search.includes('tab=deploy')
-                    : to === '/profile'
-                    ? location.pathname === '/profile' && !location.search.includes('tab=deploy')
-                    : location.pathname === to || location.pathname.startsWith(`${to}/`);
+                  location.pathname === to || location.pathname.startsWith(`${to}/`);
 
                 return (
                   <NavLink

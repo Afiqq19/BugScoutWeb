@@ -1,9 +1,17 @@
 {
-  "version": "4.1.0",
-  "codename": "Deploy & Settings Center",
+  "version": "4.1.1",
+  "codename": "Unified Settings Menu",
   "engine": "BugScout Engine v4.1 + Playwright Bug Hunter v4",
   "releasedAt": "2026-12-25",
   "changelog": [
+    {
+      "version": "4.1.1",
+      "date": "2026-12-25",
+      "codename": "Unified Settings Menu",
+      "highlights": [
+        "Menyatukan menu Profil, Keamanan, dan Deploy & Update menjadi 1 menu 'Pengaturan' di Sidebar agar tidak dobel dan lebih rapi."
+      ]
+    },
     {
       "version": "4.1.0",
       "date": "2026-12-25",
