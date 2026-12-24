@@ -261,16 +261,17 @@ export const api = {
     });
   },
 
-  async downloadCodeAuditPdf(projectPath) {
+  async downloadCodeAuditPdf(projectPath, auditData = null) {
     const blob = await request('/code-audit/pdf', {
       method: 'POST',
-      body: JSON.stringify({ projectPath }),
+      body: JSON.stringify(auditData ? { auditData } : { projectPath }),
       responseType: 'blob',
     });
+    const safeName = String(auditData?.projectName || 'CodeAudit').replace(/[^a-zA-Z0-9_-]/g, '_');
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a');
     a.href = url;
-    a.download = `BugScoutWeb-CodeAudit.pdf`;
+    a.download = `BugScoutWeb-CodeAudit-${safeName}.pdf`;
     document.body.appendChild(a);
     a.click();
     a.remove();

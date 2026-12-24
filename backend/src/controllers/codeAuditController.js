@@ -65,16 +65,28 @@ export const scanSourceCode = asyncHandler(async (req, res) => {
 });
 
 export const exportCodeAuditPdf = asyncHandler(async (req, res) => {
-  const { projectPath } = req.body || {};
-  if (!projectPath || !String(projectPath).trim()) {
-    throw new AppError('Path folder proyek website wajib diisi.', 400, 'VALIDATION_ERROR');
-  }
+  const { projectPath, auditData } = req.body || {};
 
-  let result;
-  try {
-    result = await runSourceCodeAudit(projectPath);
-  } catch (err) {
-    throw new AppError(err.message, 400, 'CODE_AUDIT_ERROR');
+  let result = null;
+  if (auditData && typeof auditData === 'object' && auditData.summary) {
+    // Mendukung cetak PDF langsung untuk hasil Audit Lokal Laptop (client-side, tanpa upload file!)
+    result = {
+      projectName: String(auditData.projectName || 'Proyek_Lokal'),
+      projectPath: String(auditData.projectPath || 'Lokal Laptop'),
+      scannedAt: auditData.scannedAt || new Date().toISOString(),
+      summary: auditData.summary,
+      findings: Array.isArray(auditData.findings) ? auditData.findings : [],
+      aiFixPrompt: String(auditData.aiFixPrompt || ''),
+    };
+  } else {
+    if (!projectPath || !String(projectPath).trim()) {
+      throw new AppError('Path folder proyek website wajib diisi.', 400, 'VALIDATION_ERROR');
+    }
+    try {
+      result = await runSourceCodeAudit(projectPath);
+    } catch (err) {
+      throw new AppError(err.message, 400, 'CODE_AUDIT_ERROR');
+    }
   }
 
   const buffer = await generateCodeAuditPdfBuffer(result);

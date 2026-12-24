@@ -1,6 +1,6 @@
 {
   "name": "bugscoutweb-worker",
-  "version": "4.3.3",
+  "version": "4.4.0",
   "description": "BugScoutWeb Background Scanner Worker & Playwright Authenticated Bot Engine",
   "type": "module",
   "main": "src/index.js",

@@ -1,9 +1,19 @@
 {
-  "version": "4.3.3",
-  "codename": "Clean SAST 100%",
-  "engine": "BugScout Engine v4.3 + Playwright Bug Hunter v4",
+  "version": "4.4.0",
+  "codename": "Dual-Mode SAST Pro",
+  "engine": "BugScout Engine v4.4 + SAST 30 Rules + Bot v4",
   "releasedAt": "2026-12-25",
   "changelog": [
+    {
+      "version": "4.4.0",
+      "date": "2026-12-25",
+      "codename": "Dual-Mode SAST Pro",
+      "highlights": [
+        "Memisahkan Audit Kodingan (SAST) menjadi 2 mode jelas: 'Server MSS (/var/www/)' dan 'Folder Lokal Laptop Anda'.",
+        "Mode Folder Lokal Laptop memakai File System Access API — tinggal pilih folder mana saja di laptop (E:\\projeck_web\\...) dan langsung dipindai 1–2 detik di browser TANPA UPLOAD!",
+        "Upgrade aturan SAST dari 15 menjadi 30 Aturan OWASP Pro (Laravel DB::raw, $guarded=[], CSRF wildcard, upload file mentah, SSRF fetch, chmod 777, JWT decode, weak random, dd()/var_dump(), dll.) dengan kapasitas hingga 1.500 file."
+      ]
+    },
     {
       "version": "4.3.3",
       "date": "2026-12-25",

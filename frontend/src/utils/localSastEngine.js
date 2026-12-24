@@ -1,0 +1,698 @@
+/**
+ * BugScoutWeb Client-Side SAST Engine v4.4 (30 Aturan OWASP Pro)
+ * Memindai folder proyek langsung di laptop pengguna menggunakan File System Access API
+ * (tanpa upload ke server — selesai dalam 1–2 detik & 100% privat!).
+ */
+
+const IGNORED_DIRS = new Set([
+  'node_modules',
+  '.git',
+  'vendor',
+  'dist',
+  'build',
+  '.next',
+  '.nuxt',
+  'storage',
+  'coverage',
+  '__pycache__',
+  '.venv',
+  'venv',
+  '.idea',
+  '.vscode',
+]);
+
+const SCANNABLE_EXTENSIONS = new Set([
+  '.js',
+  '.mjs',
+  '.cjs',
+  '.jsx',
+  '.ts',
+  '.tsx',
+  '.php',
+  '.py',
+  '.html',
+  '.htm',
+  '.vue',
+  '.svelte',
+  '.sql',
+  '.conf',
+  '.htaccess',
+  '.env',
+  '.yml',
+  '.yaml',
+  '.json',
+]);
+
+const MAX_FILE_BYTES = 512 * 1024;
+const MAX_FILES = 1500;
+
+export const LOCAL_SAST_RULES = [
+  {
+    id: 'SQLI_CONCAT',
+    title: 'Potensi SQL Injection (Penggabungan Variabel Langsung ke Query SQL)',
+    severity: 'critical',
+    owasp: 'A03:2021 - Injection',
+    category: 'sql_injection',
+    exts: ['.js', '.mjs', '.cjs', '.ts', '.php', '.py'],
+    regex:
+      /(?:SELECT|INSERT\s+INTO|UPDATE\s+\w+\s+SET|DELETE\s+FROM)[^\n;]{0,160}(?:\$\{[^}]+\}|\.\s*\$_(?:GET|POST|REQUEST)\b|\+\s*(?:req\.|params\.|query\.|body\.|user)|["']\s*\.\s*\$(?!this\b))/i,
+    remediation:
+      'Gunakan Prepared Statement / Parameterized Query (tanda `?` atau `:param` pada PDO/mysql2/ORM) dan jangan pernah menyambung input pengguna langsung ke string SQL.',
+    safeExample: `// Aman (Prepared Statement):\nconst [rows] = await pool.execute('SELECT * FROM users WHERE email = ?', [email]);`,
+  },
+  {
+    id: 'LARAVEL_RAW_SQL',
+    title: 'Potensi SQL Injection di Laravel Raw Query (DB::raw / whereRaw dengan Variabel)',
+    severity: 'critical',
+    owasp: 'A03:2021 - Injection',
+    category: 'sql_injection',
+    exts: ['.php'],
+    regex:
+      /\b(?:DB::raw|whereRaw|orWhereRaw|orderByRaw|havingRaw|selectRaw)\s*\(\s*["'][^"']*\$[a-zA-Z_]/i,
+    remediation:
+      'Gunakan parameter binding array pada raw query Laravel (`whereRaw("email = ?", [$email])`) alih-alih menyisipkan variabel PHP langsung di dalam string.',
+    safeExample: `User::whereRaw('status = ? AND role = ?', [$status, $role])->get();`,
+  },
+  {
+    id: 'XSS_DANGEROUS_HTML',
+    title: 'Potensi Cross-Site Scripting (XSS) via Injeksi HTML Mentah',
+    severity: 'high',
+    owasp: 'A03:2021 - Injection',
+    category: 'xss',
+    exts: ['.js', '.jsx', '.ts', '.tsx', '.vue', '.html', '.php'],
+    regex:
+      /(?:dangerouslySetInnerHTML\s*=\s*\{\{|innerHTML\s*=|outerHTML\s*=|document\.write\s*\(|\{!!\s*\$|echo\s+\$_(?:GET|POST|REQUEST)\b)/i,
+    remediation:
+      'Hindari merender HTML mentah dari input pengguna. Gunakan escaping otomatis framework (React `{text}`, Blade `{{ $var }}`, PHP `htmlspecialchars($val, ENT_QUOTES, "UTF-8")`) atau sanitasi dengan DOMPurify.',
+    safeExample: `echo htmlspecialchars($input, ENT_QUOTES, 'UTF-8');`,
+  },
+  {
+    id: 'CODE_EXEC_EVAL',
+    title: 'Eksekusi Kode / Perintah Berbahaya (eval / shell_exec / exec)',
+    severity: 'critical',
+    owasp: 'A03:2021 - Injection',
+    category: 'command_injection',
+    exts: ['.js', '.mjs', '.cjs', '.ts', '.php', '.py'],
+    regex:
+      /(?:(?<![$.])\beval\s*\(|\bnew\s+Function\s*\(|\b(?:shell_exec|passthru|proc_open)\s*\(|\bchild_process\.(?:exec|execSync)\s*\(|\bos\.system\s*\()/i,
+    remediation:
+      'Hindari penggunaan eval() atau eksekusi shell dengan string dinamis. Gunakan execFile/spawn dengan argumen statis tanpa shell.',
+    safeExample: `execFile('git', ['status'], callback);`,
+  },
+  {
+    id: 'PHP_LFI',
+    title: 'Potensi Local File Inclusion / Path Traversal (include/require Input User)',
+    severity: 'critical',
+    owasp: 'A01:2021 - Broken Access Control',
+    category: 'path_traversal',
+    exts: ['.php'],
+    regex:
+      /\b(?:include|include_once|require|require_once|file_get_contents|readfile)\s*\(?\s*[^;\n]*\$_(?:GET|POST|REQUEST|COOKIE)\b/i,
+    remediation:
+      'Jangan pernah memasukkan parameter user langsung ke include/require/file_get_contents. Gunakan whitelist halaman yang diizinkan.',
+    safeExample: `$allowed = ['home' => 'pages/home.php'];\ninclude $allowed[$_GET['page'] ?? 'home'] ?? 'pages/home.php';`,
+  },
+  {
+    id: 'HARDCODED_SECRET',
+    title: 'Kredensial / API Key / Secret Tertanam Langsung di Kode Sumber (Hardcoded)',
+    severity: 'high',
+    owasp: 'A02:2021 - Cryptographic Failures',
+    category: 'hardcoded_secrets',
+    exts: ['.js', '.mjs', '.cjs', '.jsx', '.ts', '.tsx', '.php', '.py', '.yml', '.yaml'],
+    regex:
+      /(?:(?:api[_-]?key|secret[_-]?key|jwt[_-]?secret|db[_-]?pass(?:word)?|private[_-]?key|client[_-]?secret|access[_-]?token)\s*[:=]\s*['"`](?!your_|change_me|example|placeholder|xxx|process\.env)[A-Za-z0-9_\-!@#$%^&*+=]{10,}['"`]|\b(?:sk-[A-Za-z0-9]{20,}|AIza[0-9A-Za-z_-]{30,}|AKIA[0-9A-Z]{16}|ghp_[A-Za-z0-9]{20,})\b)/i,
+    remediation:
+      'Pindahkan seluruh API key, JWT secret, dan password ke file environment (.env) yang tidak di-commit ke Git, lalu segera rotasi kredensial.',
+    safeExample: `const apiKey = process.env.GEMINI_API_KEY;`,
+  },
+  {
+    id: 'WEAK_PASSWORD_HASH',
+    title: 'Algoritma Hashing Lemah (MD5 / SHA1) Terdeteksi untuk Password/Auth',
+    severity: 'high',
+    owasp: 'A02:2021 - Cryptographic Failures',
+    category: 'weak_crypto',
+    exts: ['.js', '.ts', '.php', '.py'],
+    regex:
+      /(?:\b(?:md5|sha1)\s*\([^)\n]*(?:pass|pwd|secret|user)|\bcreateHash\s*\(\s*['"](?:md5|sha1)['"]\s*\)[^\n]*(?:pass|pwd))/i,
+    remediation:
+      'Jangan gunakan MD5 atau SHA1 untuk hashing password. Gunakan bcrypt, Argon2id, atau PHP password_hash($pwd, PASSWORD_BCRYPT).',
+    safeExample: `$hash = password_hash($password, PASSWORD_BCRYPT);`,
+  },
+  {
+    id: 'INSECURE_DESERIALIZE',
+    title: 'Potensi Insecure Deserialization (unserialize / pickle.loads / yaml.load)',
+    severity: 'critical',
+    owasp: 'A08:2021 - Software and Data Integrity Failures',
+    category: 'deserialization',
+    exts: ['.php', '.py'],
+    regex:
+      /(?:\bunserialize\s*\(\s*\$_(?:GET|POST|REQUEST|COOKIE)|\bpickle\.loads\s*\(|\byaml\.load\s*\([^)\n]*(?!SafeLoader))/i,
+    remediation:
+      'Gunakan format pertukaran data yang aman seperti JSON (`json_decode` / `json.loads`) atau `yaml.safe_load()`.',
+    safeExample: `$data = json_decode($payload, true, 512, JSON_THROW_ON_ERROR);`,
+  },
+  {
+    id: 'SSL_VERIFY_DISABLED',
+    title: 'Validasi Sertifikat SSL/TLS Dinonaktifkan di Kode',
+    severity: 'high',
+    owasp: 'A02:2021 - Cryptographic Failures',
+    category: 'ssl_tls',
+    exts: ['.js', '.mjs', '.ts', '.php', '.py'],
+    regex:
+      /(?:NODE_TLS_REJECT_UNAUTHORIZED\s*=\s*['"]?0|CURLOPT_SSL_VERIFYPEER\s*,\s*(?:false|0)|verify\s*=\s*False\b|withoutVerifying\s*\(\s*\))/i,
+    remediation:
+      'Jangan menonaktifkan verifikasi sertifikat SSL/TLS pada client HTTP di produksi karena membuka serangan Man-in-the-Middle (MitM).',
+    safeExample: `curl_setopt($ch, CURLOPT_SSL_VERIFYPEER, true);`,
+  },
+  {
+    id: 'SSRF_DYNAMIC_FETCH',
+    title: 'Potensi SSRF (Permintaan HTTP Langsung ke URL Input Pengguna)',
+    severity: 'high',
+    owasp: 'A10:2021 - Server-Side Request Forgery',
+    category: 'ssrf',
+    exts: ['.js', '.mjs', '.ts', '.php', '.py'],
+    regex:
+      /\b(?:fetch|axios\.(?:get|post|request)|Http::(?:get|post)|requests\.(?:get|post))\s*\(\s*(?:req\.(?:body|query|params)|\$request->(?:input|get|query)|\$_(?:GET|POST))/i,
+    remediation:
+      'Validasi URL tujuan dengan SSRF Guard (tolak localhost, IP privat 127.0.0.0/8, 10.0.0.0/8, 192.168.0.0/16, dan metadata cloud 169.254.169.254).',
+    safeExample: `await assertSafeUrl(targetUrl);`,
+  },
+  {
+    id: 'UNSAFE_FILE_UPLOAD',
+    title: 'Upload File Memakai Nama File Mentah dari Pengguna (Risiko Eksekusi / Overwrite)',
+    severity: 'high',
+    owasp: 'A04:2021 - Insecure Design',
+    category: 'file_upload',
+    exts: ['.php', '.js', '.ts'],
+    regex:
+      /(?:move_uploaded_file\s*\([^;\n]*\$_FILES|->storeAs\s*\([^;\n]*getClientOriginalName\s*\(\s*\)|->move\s*\([^;\n]*getClientOriginalName\s*\(\s*\))/i,
+    remediation:
+      'Validasi ekstensi & MIME type di server, lalu simpan file upload menggunakan nama acak (UUID/hash) — jangan gunakan nama asli user.',
+    safeExample: `$path = $request->file('file')->store('uploads', 'public');`,
+  },
+  {
+    id: 'JWT_NONE_OR_NO_VERIFY',
+    title: 'Verifikasi JWT Tidak Aman (jwt.decode tanpa verify / algoritma none)',
+    severity: 'high',
+    owasp: 'A07:2021 - Identification and Authentication Failures',
+    category: 'auth_jwt',
+    exts: ['.js', '.mjs', '.ts', '.php', '.py'],
+    regex:
+      /(?:\bjwt\.decode\s*\([^)\n]*req\.|algorithms\s*:\s*\[\s*['"]none['"]\s*\]|verify_signature['"]?\s*[:=]\s*False)/i,
+    remediation:
+      'Selalu gunakan `jwt.verify(token, secret)` dengan algoritma eksplisit (HS256/RS256), jangan hanya `jwt.decode()`.',
+    safeExample: `const payload = jwt.verify(token, process.env.JWT_SECRET, { algorithms: ['HS256'] });`,
+  },
+  {
+    id: 'DEBUG_MODE_ENABLED',
+    title: 'Mode Debug Aktif (APP_DEBUG / display_errors) — Risiko Kebocoran Stack Trace',
+    severity: 'medium',
+    owasp: 'A05:2021 - Security Misconfiguration',
+    category: 'misconfiguration',
+    exts: ['.env', '.php', '.py', '.yml', '.yaml'],
+    regex:
+      /(?:^\s*APP_DEBUG\s*=\s*true\b|^\s*DEBUG\s*=\s*True\b|ini_set\s*\(\s*['"]display_errors['"]\s*,\s*['"]?1)/i,
+    remediation:
+      'Pastikan APP_DEBUG=false dan display_errors=0 di server produksi agar stack trace tidak bocor ke publik.',
+    safeExample: `APP_ENV=production\nAPP_DEBUG=false`,
+  },
+  {
+    id: 'PHPINFO_LEFT',
+    title: 'Fungsi Debug phpinfo() Tertinggal di Kode Sumber',
+    severity: 'high',
+    owasp: 'A05:2021 - Security Misconfiguration',
+    category: 'misconfiguration',
+    exts: ['.php'],
+    regex: /\bphpinfo\s*\(\s*\)/i,
+    remediation:
+      'Hapus seluruh pemanggilan phpinfo() sebelum deploy ke produksi.',
+    safeExample: `// Hapus phpinfo();`,
+  },
+  {
+    id: 'DEBUG_LEAK_DD_DUMP',
+    title: 'Fungsi Debug (dd / dump / var_dump) Tertinggal di Kode PHP/Laravel',
+    severity: 'low',
+    owasp: 'A05:2021 - Security Misconfiguration',
+    category: 'misconfiguration',
+    exts: ['.php'],
+    regex: /(?:^|[;\s])(?:dd|dump|var_dump|print_r)\s*\(/,
+    remediation:
+      'Hapus pemanggilan dd(), dump(), var_dump(), atau print_r() sebelum deploy ke produksi.',
+    safeExample: `// Gunakan Log::info(...) di server ketimbang dd().`,
+  },
+  {
+    id: 'PERMISSIVE_CORS',
+    title: 'Konfigurasi CORS Terlalu Longgar (Wildcard Origin *)',
+    severity: 'medium',
+    owasp: 'A05:2021 - Security Misconfiguration',
+    category: 'cors',
+    exts: ['.js', '.mjs', '.ts', '.php', '.py', '.conf', '.htaccess'],
+    regex:
+      /(?:Access-Control-Allow-Origin['":\s=]+['"]?\*['"]?|origin\s*:\s*['"]\*['"]|allowed_origins['"\s=>]+\[\s*['"]\*['"]\s*\])/i,
+    remediation:
+      'Batasi Access-Control-Allow-Origin hanya ke daftar domain frontend resmi milik Anda (whitelist).',
+    safeExample: `app.use(cors({ origin: ['https://domain-anda.com'], credentials: true }));`,
+  },
+  {
+    id: 'INSECURE_COOKIE_FLAG',
+    title: 'Atribut Keamanan Cookie Dimatikan (httpOnly: false / secure: false)',
+    severity: 'medium',
+    owasp: 'A07:2021 - Identification and Authentication Failures',
+    category: 'cookie_security',
+    exts: ['.js', '.mjs', '.ts', '.php'],
+    regex:
+      /(?:httpOnly\s*:\s*false|['"]http_only['"]\s*=>\s*false|['"]secure['"]\s*=>\s*false\b)/i,
+    remediation:
+      'Aktifkan flag HttpOnly, Secure, dan SameSite=Lax pada cookie sesi.',
+    safeExample: `res.cookie('session', token, { httpOnly: true, secure: true, sameSite: 'lax' });`,
+  },
+  {
+    id: 'OPEN_REDIRECT',
+    title: 'Potensi Open Redirect (Redirect Langsung ke Parameter URL User)',
+    severity: 'medium',
+    owasp: 'A01:2021 - Broken Access Control',
+    category: 'open_redirect',
+    exts: ['.js', '.ts', '.php', '.py'],
+    regex:
+      /(?:res\.redirect\s*\(\s*req\.(?:query|body|params)\b|header\s*\(\s*['"]Location:\s*['"]\s*\.\s*\$_(?:GET|POST|REQUEST)\b|redirect\s*\(\s*\$request->(?:input|get|query)\b)/i,
+    remediation:
+      'Validasi URL tujuan redirect agar hanya mengizinkan path internal yang diawali `/` atau domain whitelist.',
+    safeExample: `const safePath = nextPath.startsWith('/') && !nextPath.startsWith('//') ? nextPath : '/';`,
+  },
+  {
+    id: 'MASS_ASSIGNMENT_LARAVEL',
+    title: 'Potensi Mass Assignment ($request->all() langsung ke Model::create/update)',
+    severity: 'medium',
+    owasp: 'A01:2021 - Broken Access Control',
+    category: 'access_control',
+    exts: ['.php'],
+    regex: /(?:::create|->update|->fill)\s*\(\s*\$request->all\s*\(\s*\)\s*\)/i,
+    remediation:
+      'Gunakan `$request->validated()` atau `$request->only([...])` serta definisikan `$fillable` secara ketat.',
+    safeExample: `User::create($request->validated());`,
+  },
+  {
+    id: 'LARAVEL_UNGUARDED_MODEL',
+    title: 'Model Laravel Tidak Terproteksi ($guarded = [] / Model::unguard())',
+    severity: 'medium',
+    owasp: 'A01:2021 - Broken Access Control',
+    category: 'access_control',
+    exts: ['.php'],
+    regex: /(?:protected\s+\$guarded\s*=\s*\[\s*\]|Model::unguard\s*\(\s*\))/i,
+    remediation:
+      'Ganti `protected $guarded = [];` dengan `protected $fillable = [...]` berisi kolom aman saja.',
+    safeExample: `protected $fillable = ['name', 'email'];`,
+  },
+  {
+    id: 'CSRF_EXEMPT_WILDCARD',
+    title: 'Pengecualian Proteksi CSRF Terlalu Luas (Wildcard * di VerifyCsrfToken)',
+    severity: 'high',
+    owasp: 'A01:2021 - Broken Access Control',
+    category: 'csrf',
+    exts: ['.php'],
+    regex: /protected\s+\$except\s*=\s*\[\s*['"]\*['"]/i,
+    remediation:
+      'Jangan menonaktifkan proteksi CSRF secara global (`"*"`). Kecualikan hanya endpoint webhook tertentu.',
+    safeExample: `protected $except = ['webhook/payment-callback'];`,
+  },
+  {
+    id: 'DANGEROUS_CHMOD',
+    title: 'Izin File/Folder Terlalu Bebas (chmod 0777)',
+    severity: 'medium',
+    owasp: 'A05:2021 - Security Misconfiguration',
+    category: 'misconfiguration',
+    exts: ['.php', '.js', '.mjs', '.ts', '.py', '.yml', '.yaml'],
+    regex: /\bchmod\s*\([^)\n]*0?777\b|\bchmod\s+(?:-R\s+)?0?777\b/i,
+    remediation:
+      'Gunakan izin minimal seperti `0755` untuk direktori dan `0644` untuk file.',
+    safeExample: `chmod($dir, 0755);`,
+  },
+  {
+    id: 'CONSOLE_SENSITIVE_LOG',
+    title: 'Logging Data Sensitif (Password / Token / Secret) ke Console',
+    severity: 'low',
+    owasp: 'A09:2021 - Security Logging and Monitoring Failures',
+    category: 'sensitive_logging',
+    exts: ['.js', '.jsx', '.mjs', '.ts', '.tsx', '.vue'],
+    regex:
+      /\bconsole\.(?:log|debug|info)\s*\([^)\n]*(?:password|passwd|jwt_?secret|access_?token|api_?key|private_?key)\b/i,
+    remediation:
+      'Hapus console.log yang mencetak password, token, atau API key.',
+    safeExample: `// Jangan cetak kredensial ke console.log()`,
+  },
+  {
+    id: 'WEB_STORAGE_SECRET',
+    title: 'Menyimpan Token / Data Sensitif di localStorage / sessionStorage',
+    severity: 'low',
+    owasp: 'A07:2021 - Identification and Authentication Failures',
+    category: 'client_storage',
+    exts: ['.js', '.jsx', '.ts', '.tsx', '.vue'],
+    regex:
+      /\b(?:localStorage|sessionStorage)\.setItem\s*\(\s*['"][^'"]*(?:password|secret|private_?key|api_?key)['"]/i,
+    remediation:
+      'Jangan simpan password, secret key, atau API key di localStorage/sessionStorage.',
+    safeExample: `// Simpan kredensial rahasia hanya di backend (.env) atau HttpOnly Cookie.`,
+  },
+  {
+    id: 'WEAK_RANDOM_TOKEN',
+    title: 'Generator Acak Tidak Kriptografis (Math.random / rand) Dipakai untuk Token/OTP',
+    severity: 'medium',
+    owasp: 'A02:2021 - Cryptographic Failures',
+    category: 'weak_crypto',
+    exts: ['.js', '.mjs', '.ts', '.php'],
+    regex:
+      /(?:token|otp|secret|reset|verify|nonce|code)[^\n=]{0,25}=\s*[^\n;]*(?:Math\.random\s*\(\s*\)|\b(?:mt_)?rand\s*\()/i,
+    remediation:
+      'Gunakan `crypto.randomBytes(32)` di Node.js atau `random_bytes(32)` / `Str::random(40)` di PHP/Laravel.',
+    safeExample: `const token = crypto.randomBytes(32).toString('hex');`,
+  },
+  {
+    id: 'WEAK_BCRYPT_ROUNDS',
+    title: 'Cost Factor Bcrypt Terlalu Rendah (< 8 rounds)',
+    severity: 'low',
+    owasp: 'A02:2021 - Cryptographic Failures',
+    category: 'weak_crypto',
+    exts: ['.js', '.mjs', '.ts'],
+    regex: /\bbcrypt\.(?:hash|hashSync|genSalt|genSaltSync)\s*\([^)\n]*,\s*[1-7]\s*\)/i,
+    remediation:
+      'Gunakan cost factor bcrypt minimal 10–12 rounds.',
+    safeExample: `const hash = await bcrypt.hash(password, 10);`,
+  },
+  {
+    id: 'TARGET_BLANK_NOOPENER',
+    title: 'Tautan target="_blank" Tanpa rel="noopener" (Reverse Tabnabbing)',
+    severity: 'low',
+    owasp: 'A05:2021 - Security Misconfiguration',
+    category: 'xss',
+    exts: ['.html', '.htm', '.jsx', '.tsx', '.vue', '.php'],
+    regex: /<a\b[^>]*target\s*=\s*["']_blank["'](?![^>]*rel\s*=\s*["'][^"']*noopener)/i,
+    remediation:
+      'Tambahkan `rel="noopener noreferrer"` pada setiap tag `<a>` yang memakai `target="_blank"`.',
+    safeExample: `<a href="https://example.com" target="_blank" rel="noopener noreferrer">Link</a>`,
+  },
+  {
+    id: 'MIXED_CONTENT_HTTP',
+    title: 'URL Aset Eksternal Memakai HTTP Tidak Terenkripsi (Mixed Content)',
+    severity: 'low',
+    owasp: 'A02:2021 - Cryptographic Failures',
+    category: 'ssl_tls',
+    exts: ['.html', '.htm', '.jsx', '.tsx', '.vue', '.php'],
+    regex:
+      /<(?:script|iframe|link)\b[^>]*(?:src|href)\s*=\s*["']http:\/\/(?!localhost|127\.0\.0\.1|192\.168\.|www\.w3\.org)/i,
+    remediation:
+      'Ubah URL aset eksternal dari `http://` menjadi `https://`.',
+    safeExample: `<script src="https://cdn.example.com/app.js"></script>`,
+  },
+  {
+    id: 'WEAK_DEFAULT_ENV',
+    title: 'Kunci Keamanan Default/Lemah di File Konfigurasi (.env)',
+    severity: 'medium',
+    owasp: 'A07:2021 - Identification and Authentication Failures',
+    category: 'weak_secret',
+    exts: ['.env'],
+    regex:
+      /^\s*(?:JWT_SECRET|APP_KEY|ENCRYPTION_KEY)\s*=\s*(?:change_me|secret|123456|0123456789abcdef)/i,
+    remediation:
+      'Ganti kunci default dengan string acak kriptografis minimal 32 byte (`openssl rand -hex 32`).',
+    safeExample: `openssl rand -hex 32`,
+  },
+  {
+    id: 'SQL_SELECT_STAR_USERS',
+    title: 'Query SELECT * pada Tabel Users (Risiko Mengikutsertakan Password Hash/Secret)',
+    severity: 'low',
+    owasp: 'A01:2021 - Broken Access Control',
+    category: 'data_exposure',
+    exts: ['.js', '.mjs', '.ts', '.php', '.py'],
+    regex: /SELECT\s+\*\s+FROM\s+[`"]?users[`"]?\b/i,
+    remediation:
+      'Pilih kolom secara eksplisit (misal `SELECT id, name, email, role FROM users`) agar kolom sensitif tidak ikut terkirim.',
+    safeExample: `SELECT id, name, email, role FROM users WHERE id = ?`,
+  },
+];
+
+function redactLine(text) {
+  return String(text || '')
+    .replace(/(password|passwd|secret|token|api_?key|jwt_?secret)\s*([:=])\s*(['"`])[^'"`\n]{6,}\3/gi, '$1$2$3[REDACTED]$3')
+    .replace(/\b(?:sk-[A-Za-z0-9]{20,}|AIza[0-9A-Za-z_-]{30,}|AKIA[0-9A-Z]{16}|ghp_[A-Za-z0-9]{20,})\b/g, '[REDACTED_KEY]');
+}
+
+function scoreToGrade(score) {
+  if (score >= 90) return 'A';
+  if (score >= 80) return 'B';
+  if (score >= 65) return 'C';
+  if (score >= 50) return 'D';
+  if (score >= 35) return 'E';
+  return 'F';
+}
+
+function getFileExtension(name) {
+  const lower = name.toLowerCase();
+  if (lower === '.env' || lower.startsWith('.env.')) return '.env';
+  if (lower === '.htaccess') return '.htaccess';
+  const dot = lower.lastIndexOf('.');
+  return dot >= 0 ? lower.slice(dot) : '';
+}
+
+function isScannableFileName(name) {
+  const lower = name.toLowerCase();
+  if (lower === '.env' || lower === '.htaccess' || lower.endsWith('.blade.php')) return true;
+  const ext = getFileExtension(name);
+  return SCANNABLE_EXTENSIONS.has(ext);
+}
+
+function scanTextContent({ relPath, ext, content, findings }) {
+  if (
+    relPath.endsWith('codeAuditService.js') ||
+    relPath.endsWith('localSastEngine.js') ||
+    relPath.includes('/tests/')
+  ) {
+    return 0;
+  }
+
+  const lines = content.split(/\r?\n/);
+  const effectiveExt = relPath.endsWith('.env')
+    ? '.env'
+    : relPath.endsWith('.htaccess')
+    ? '.htaccess'
+    : ext;
+  const applicableRules = LOCAL_SAST_RULES.filter((r) => r.exts.includes(effectiveExt));
+
+  for (let i = 0; i < lines.length; i += 1) {
+    const lineText = lines[i];
+    const trimmed = lineText.trim();
+    if (!trimmed || trimmed.startsWith('//') || trimmed.startsWith('*') || trimmed.startsWith('#')) {
+      continue;
+    }
+
+    const isDocMessageLine =
+      /^(?:remediation|evidenceSummary|description|title|message|summary|hint|safeExample)\s*:/i.test(
+        trimmed
+      ) ||
+      (/^['"`]/.test(trimmed) && /['"`],?$/.test(trimmed));
+
+    for (const rule of applicableRules) {
+      if (
+        isDocMessageLine &&
+        !['HARDCODED_SECRET', 'WEAK_DEFAULT_ENV', 'DEBUG_MODE_ENABLED'].includes(rule.id)
+      ) {
+        continue;
+      }
+      if (rule.regex.test(lineText)) {
+        const lineNumber = i + 1;
+        const contextStart = Math.max(0, i - 1);
+        const contextEnd = Math.min(lines.length - 1, i + 2);
+        const snippetLines = [];
+        for (let ln = contextStart; ln <= contextEnd; ln += 1) {
+          const prefix = ln === i ? '>> ' : '   ';
+          snippetLines.push(`${prefix}${ln + 1} | ${redactLine(lines[ln]).slice(0, 220)}`);
+        }
+
+        const safeMatched = redactLine(trimmed).slice(0, 200);
+        const findingObj = {
+          id: `${rule.id}-${findings.length + 1}`,
+          rule_id: rule.id,
+          title: rule.title,
+          severity: rule.severity,
+          owasp_category: rule.owasp,
+          category: rule.category,
+          file_path: relPath,
+          line_number: lineNumber,
+          matched_line: safeMatched,
+          code_context: snippetLines.join('\n'),
+          remediation: rule.remediation,
+          safe_example: rule.safeExample,
+        };
+
+        findingObj.ai_fix_prompt =
+          `Tolong perbaiki celah keamanan di file \`${findingObj.file_path}\` pada baris ${lineNumber}:\n` +
+          `- Temuan : ${findingObj.title} (${findingObj.owasp_category})\n` +
+          `- Kode   : ${safeMatched}\n` +
+          `- Arahan : ${findingObj.remediation}`;
+
+        findings.push(findingObj);
+        break;
+      }
+    }
+  }
+
+  return lines.length;
+}
+
+function finalizeAuditResult({ projectName, projectPath, filesScanned, linesScanned, findings }) {
+  const severityOrder = { critical: 0, high: 1, medium: 2, low: 3 };
+  findings.sort((a, b) => severityOrder[a.severity] - severityOrder[b.severity]);
+
+  const counts = {
+    critical: findings.filter((f) => f.severity === 'critical').length,
+    high: findings.filter((f) => f.severity === 'high').length,
+    medium: findings.filter((f) => f.severity === 'medium').length,
+    low: findings.filter((f) => f.severity === 'low').length,
+  };
+
+  const deduction = counts.critical * 20 + counts.high * 10 + counts.medium * 4 + counts.low * 2;
+  const score = Math.max(0, Math.min(100, 100 - deduction));
+  const grade = scoreToGrade(score);
+
+  const masterPrompt = !findings.length
+    ? `Audit kodingan lokal (SAST) pada proyek ${projectPath} menghasilkan skor ${score}/100 (Grade ${grade}) tanpa temuan pola kerentanan statis.`
+    : [
+        `Tolong perbaiki celah keamanan kodingan hasil SAST BugScoutWeb pada proyek lokal saya (${projectPath}).`,
+        `Skor keamanan kodingan saat ini: ${score}/100 (Grade ${grade}), total ${findings.length} temuan.`,
+        '',
+        'Instruksi untuk AI:',
+        '1. Buka setiap file pada nomor baris yang tercantum di bawah.',
+        '2. Perbaiki langsung celah keamanannya tanpa merusak logika bisnis yang ada.',
+        '3. Setelah selesai, rangkum daftar file yang diperbaiki agar saya bisa audit ulang.',
+        '',
+        `=== DAFTAR CELAH KODINGAN (${findings.length} TEMUAN) ===`,
+        '',
+        findings
+          .slice(0, 40)
+          .map(
+            (f, idx) =>
+              `${idx + 1}. [${f.severity.toUpperCase()}] ${f.title}\n` +
+              `   - File & Baris : ${f.file_path} (Baris ${f.line_number})\n` +
+              `   - OWASP        : ${f.owasp_category}\n` +
+              `   - Potongan Kode: ${f.matched_line}\n` +
+              `   - Perbaikan    : ${f.remediation}`
+          )
+          .join('\n\n'),
+      ].join('\n');
+
+  return {
+    sourceType: 'local_laptop',
+    projectName,
+    projectPath,
+    scannedAt: new Date().toISOString(),
+    rulesCount: LOCAL_SAST_RULES.length,
+    summary: {
+      filesScanned,
+      linesScanned,
+      totalFindings: findings.length,
+      score,
+      grade,
+      severityBreakdown: counts,
+    },
+    findings,
+    aiFixPrompt: masterPrompt,
+  };
+}
+
+/**
+ * Scan folder lokal menggunakan File System Access API (showDirectoryPicker) — 100% instan, ZERO upload!
+ */
+export async function scanLocalDirectoryHandle(dirHandle, onProgress = () => {}) {
+  const findings = [];
+  let filesScanned = 0;
+  let linesScanned = 0;
+
+  async function walk(handle, prefix = '') {
+    if (filesScanned >= MAX_FILES) return;
+    for await (const [name, entry] of handle.entries()) {
+      if (filesScanned >= MAX_FILES) break;
+
+      if (entry.kind === 'directory') {
+        if (IGNORED_DIRS.has(name)) continue;
+        await walk(entry, prefix ? `${prefix}/${name}` : name);
+      } else if (entry.kind === 'file') {
+        if (!isScannableFileName(name)) continue;
+        try {
+          const file = await entry.getFile();
+          if (file.size > MAX_FILE_BYTES) continue;
+          const content = await file.text();
+          const relPath = prefix ? `${prefix}/${name}` : name;
+          filesScanned += 1;
+          linesScanned += scanTextContent({
+            relPath,
+            ext: getFileExtension(name),
+            content,
+            findings,
+          });
+          if (filesScanned % 15 === 0) {
+            onProgress({ filesScanned, linesScanned, currentFile: relPath });
+          }
+        } catch {
+          // lewati file yang tidak dapat dibaca
+        }
+      }
+    }
+  }
+
+  await walk(dirHandle, '');
+  onProgress({ filesScanned, linesScanned, currentFile: 'Selesai' });
+
+  return finalizeAuditResult({
+    projectName: dirHandle.name,
+    projectPath: `Lokal Laptop: ${dirHandle.name}`,
+    filesScanned,
+    linesScanned,
+    findings,
+  });
+}
+
+/**
+ * Fallback scan dari <input type="file" webkitdirectory /> — tetap 100% di browser, ZERO upload!
+ */
+export async function scanLocalFileList(fileList, onProgress = () => {}) {
+  const files = Array.from(fileList || []);
+  const findings = [];
+  let filesScanned = 0;
+  let linesScanned = 0;
+
+  const firstRel = files[0]?.webkitRelativePath || '';
+  const rootFolderName = firstRel.includes('/') ? firstRel.split('/')[0] : 'Proyek_Lokal';
+
+  for (const file of files) {
+    if (filesScanned >= MAX_FILES) break;
+    const rawRel = file.webkitRelativePath || file.name;
+    const pathParts = rawRel.split('/');
+    if (pathParts.some((seg) => IGNORED_DIRS.has(seg))) continue;
+    if (!isScannableFileName(file.name)) continue;
+    if (file.size > MAX_FILE_BYTES) continue;
+
+    try {
+      const content = await file.text();
+      const relPath = pathParts.length > 1 ? pathParts.slice(1).join('/') : rawRel;
+      filesScanned += 1;
+      linesScanned += scanTextContent({
+        relPath,
+        ext: getFileExtension(file.name),
+        content,
+        findings,
+      });
+      if (filesScanned % 15 === 0) {
+        onProgress({ filesScanned, linesScanned, currentFile: relPath });
+      }
+    } catch {
+      // skip unreadable file
+    }
+  }
+
+  return finalizeAuditResult({
+    projectName: rootFolderName,
+    projectPath: `Lokal Laptop: ${rootFolderName}`,
+    filesScanned,
+    linesScanned,
+    findings,
+  });
+}
