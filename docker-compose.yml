@@ -32,6 +32,7 @@ services:
       - /app/backend/node_modules
       - /app/worker/node_modules
       - /app/frontend/node_modules
+      - /app/frontend/dist
       - ./storage:/app/storage
       # Read-only mount agar Audit Kodingan (SAST) bisa memindai semua proyek di /var/www/
       - /var/www:/host-www:ro

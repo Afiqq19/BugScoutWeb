@@ -1,3 +1,4 @@
+import fs from 'node:fs';
 import { exec } from 'node:child_process';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -60,13 +61,13 @@ export async function executeMssDeployPipeline() {
     };
   }
 
-  // Langkah 2: Rebuild React Frontend
+  // Langkah 2: Rebuild React Frontend (auto-install devDependencies jika vite belum ada)
   const frontendDir = path.join(REPO_ROOT, 'frontend');
-  const buildStep = await runShellStep(
-    'VITE_API_BASE_URL=/api npm run build',
-    frontendDir,
-    180000
-  );
+  const viteBinPath = path.join(frontendDir, 'node_modules', '.bin', 'vite');
+  const buildCmd = fs.existsSync(viteBinPath)
+    ? 'VITE_API_BASE_URL=/api npm run build'
+    : 'npm ci --include=dev && VITE_API_BASE_URL=/api npm run build';
+  const buildStep = await runShellStep(buildCmd, frontendDir, 240000);
 
   if (!buildStep.ok) {
     return {
