@@ -176,23 +176,20 @@ export default function AuthPage() {
       >
         <div className="neon-frame">
           <div className="rounded-[1.2rem] bg-slate-950/92 backdrop-blur-xl p-6 sm:p-8 space-y-5">
-            {/* Brand Header */}
-            <div className="flex items-center gap-3.5">
-              <div className="h-12 w-12 rounded-2xl bg-gradient-to-br from-cyan-400 via-sky-400 to-emerald-400 flex items-center justify-center text-slate-950 shadow-lg shadow-cyan-500/30 shrink-0">
-                <Shield className="h-6 w-6 stroke-[2.5]" />
-              </div>
-              <div>
-                <h1 className="text-xl font-extrabold text-white tracking-tight">
-                  BugScout<span className="text-cyan-400">Web</span> Admin
-                </h1>
-                <p className="text-xs text-slate-400">
-                  {step === 'face_verify'
-                    ? 'Verifikasi Wajah Biometrik untuk Masuk Beranda'
-                    : step === 'face_enroll'
-                    ? 'Langkah Wajib: Daftarkan Wajah Admin Anda'
-                    : 'Masuk dengan Username / Email & Password'}
-                </p>
-              </div>
+            {/* Brand Header dengan Logo Resmi BugScout */}
+            <div className="flex flex-col items-center text-center space-y-3">
+              <img
+                src="/assets/branding/bugscout-logo.svg"
+                alt="BugScout Web Vulnerability Scanner"
+                className="w-full max-w-[260px] h-auto rounded-2xl border border-cyan-500/25 shadow-xl shadow-cyan-950/60"
+              />
+              <p className="text-xs text-slate-400">
+                {step === 'face_verify'
+                  ? 'Verifikasi Wajah Biometrik untuk Masuk Beranda'
+                  : step === 'face_enroll'
+                  ? 'Langkah Wajib: Daftarkan Wajah Admin Anda'
+                  : 'Masuk dengan Username / Email & Password Admin'}
+              </p>
             </div>
 
             {statusLoading ? (

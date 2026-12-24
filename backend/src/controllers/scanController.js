@@ -9,6 +9,7 @@ import { generateScanPdfBuffer } from '../services/pdfService.js';
 import { recordAuditLog } from '../services/auditService.js';
 import { dispatchScanJob } from '../services/scanDispatcher.js';
 import { buildMasterAiFixPrompt, buildSingleFindingAiPrompt } from '../utils/fixPromptBuilder.js';
+import { enrichFindingExplanation } from '../utils/findingEnricher.js';
 
 function safeJsonParse(str, fallback = null) {
   if (!str) return fallback;
@@ -278,10 +279,12 @@ async function loadOwnedScanDetail(scanId, userId) {
     normalized_host: scan.normalized_host,
   };
 
-  const findingsWithPrompts = findings.map((f) => ({
-    ...f,
-    ai_fix_prompt: buildSingleFindingAiPrompt({ target: targetPayload, finding: f }),
-  }));
+  const findingsWithPrompts = findings.map((f) =>
+    enrichFindingExplanation({
+      ...f,
+      ai_fix_prompt: buildSingleFindingAiPrompt({ target: targetPayload, finding: f }),
+    })
+  );
 
   return {
     scan: scanPayload,

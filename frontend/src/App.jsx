@@ -16,8 +16,13 @@ function ProtectedRoute({ children }) {
   const { user, loading } = useAuth();
   if (loading) {
     return (
-      <div className="min-h-screen cyber-bg flex items-center justify-center text-sm text-slate-400">
-        Memuat sesi BugScoutWeb...
+      <div className="min-h-screen cyber-bg flex flex-col items-center justify-center gap-3 text-sm text-slate-400">
+        <img
+          src="/assets/branding/bugscout-icon.svg"
+          alt="BugScout"
+          className="h-14 w-14 rounded-2xl animate-pulse shadow-lg shadow-cyan-500/25"
+        />
+        <span>Memuat sesi BugScoutWeb...</span>
       </div>
     );
   }

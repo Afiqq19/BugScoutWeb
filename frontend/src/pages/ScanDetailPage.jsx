@@ -18,6 +18,10 @@ import {
   ShieldAlert,
   Search,
   BarChart3,
+  MapPin,
+  Flame,
+  Wrench,
+  FileCode2,
 } from 'lucide-react';
 import { api } from '../services/api.js';
 import StatusBadge from '../components/common/StatusBadge.jsx';
@@ -183,6 +187,7 @@ export default function ScanDetailPage() {
   const [error, setError] = useState(null);
   const [activeTab, setActiveTab] = useState('findings');
   const [severityFilter, setSeverityFilter] = useState('all');
+  const [categoryFilter, setCategoryFilter] = useState('all');
   const [diffFilter, setDiffFilter] = useState('all');
   const [searchTerm, setSearchTerm] = useState('');
   const [activeChatFinding, setActiveChatFinding] = useState(null);
@@ -270,10 +275,11 @@ export default function ScanDetailPage() {
 
   const filteredFindings = findings.filter((f) => {
     if (severityFilter !== 'all' && f.severity !== severityFilter) return false;
+    if (categoryFilter !== 'all' && f.category !== categoryFilter) return false;
     if (diffFilter !== 'all' && f.status !== diffFilter) return false;
     if (searchTerm.trim()) {
       const q = searchTerm.toLowerCase();
-      const hay = `${f.title} ${f.owasp_category} ${f.url_affected} ${f.category}`.toLowerCase();
+      const hay = `${f.title} ${f.owasp_category} ${f.url_affected} ${f.category} ${f.where_error || ''} ${f.impact_detail || ''}`.toLowerCase();
       if (!hay.includes(q)) return false;
     }
     return true;
@@ -301,7 +307,11 @@ export default function ScanDetailPage() {
             </h1>
             <StatusBadge status={scan.status} />
             <span className="text-xs font-mono px-2.5 py-0.5 rounded-lg bg-slate-800 border border-slate-700 text-slate-200 uppercase">
-              {scan.scan_mode} scan
+              {scan.use_auth_bot
+                ? 'AUTH BOT + DEEP SCAN'
+                : scan.scan_mode === 'deep'
+                ? 'DEEP SCAN + BOT'
+                : 'QUICK SCAN'}
             </span>
           </div>
           <p className="text-xs text-slate-400">
@@ -310,6 +320,10 @@ export default function ScanDetailPage() {
         </div>
 
         <div className="flex items-center gap-2.5 flex-wrap">
+          <Link to="/code-audit" className="btn-secondary text-xs">
+            <FileCode2 className="h-4 w-4 text-cyan-400" />
+            Audit Kodingan
+          </Link>
           {!isInProgress && (
             <button
               type="button"
@@ -503,6 +517,21 @@ export default function ScanDetailPage() {
                   ))}
 
                   <select
+                    value={categoryFilter}
+                    onChange={(e) => setCategoryFilter(e.target.value)}
+                    className="rounded-lg bg-slate-950 border border-slate-800 px-2.5 py-1.5 text-[11px] text-slate-300"
+                  >
+                    <option value="all">Semua Kategori</option>
+                    <option value="security_headers">Security Headers</option>
+                    <option value="ssl_tls">SSL / TLS</option>
+                    <option value="cookie_cors">Cookie & CORS</option>
+                    <option value="exposed_paths">Exposed Paths</option>
+                    <option value="outdated_js">JS Library / SRI</option>
+                    <option value="email_security">Email SPF/DMARC</option>
+                    <option value="authenticated_bot">Bot Playwright / DOM</option>
+                  </select>
+
+                  <select
                     value={diffFilter}
                     onChange={(e) => setDiffFilter(e.target.value)}
                     className="rounded-lg bg-slate-950 border border-slate-800 px-2.5 py-1.5 text-[11px] text-slate-300"
@@ -515,66 +544,126 @@ export default function ScanDetailPage() {
                 </div>
               </div>
 
-              {/* Finding Cards */}
-              <div className="space-y-4">
+              {/* Finding Cards — 3-Pillar Executive View (Kesalahan di Mana | Akibatnya Apa | Solusi) */}
+              <div className="space-y-5">
                 {filteredFindings.length === 0 ? (
                   <div className="glass-panel p-8 text-center text-sm text-slate-400">
                     Tidak ada temuan yang cocok dengan filter saat ini.
                   </div>
                 ) : (
-                  filteredFindings.map((finding) => (
-                    <div key={finding.id} className="glass-panel-hover p-6 space-y-3.5">
-                      <div className="flex flex-col md:flex-row md:items-start justify-between gap-3">
-                        <div className="space-y-2">
-                          <div className="flex flex-wrap items-center gap-2">
-                            <SeverityBadge severity={finding.severity} />
-                            <OwaspBadge owasp={finding.owasp_category} />
-                            <DiffStatusBadge status={finding.status} />
+                  filteredFindings.map((finding) => {
+                    const riskScore = finding.risk_score ?? 45;
+                    const riskBarColor =
+                      finding.severity === 'critical'
+                        ? 'bg-rose-500'
+                        : finding.severity === 'high'
+                        ? 'bg-orange-500'
+                        : finding.severity === 'medium'
+                        ? 'bg-amber-400'
+                        : 'bg-sky-400';
+
+                    return (
+                      <div key={finding.id} className="glass-panel-hover p-6 space-y-4">
+                        <div className="flex flex-col md:flex-row md:items-start justify-between gap-4">
+                          <div className="space-y-2 flex-1">
+                            <div className="flex flex-wrap items-center gap-2">
+                              <SeverityBadge severity={finding.severity} />
+                              <OwaspBadge owasp={finding.owasp_category} />
+                              <DiffStatusBadge status={finding.status} />
+                              <span className="px-2 py-0.5 rounded-md text-[10px] font-mono uppercase bg-slate-800 text-slate-300 border border-slate-700">
+                                {String(finding.category || '').replace(/_/g, ' ')}
+                              </span>
+                            </div>
+                            <h3 className="text-base sm:text-lg font-extrabold text-white">
+                              {finding.title}
+                            </h3>
+                            <div className="flex items-center gap-3 max-w-xs pt-0.5">
+                              <span className="text-[11px] text-slate-400 shrink-0">
+                                Urgensi Perbaikan:
+                              </span>
+                              <div className="h-1.5 flex-1 rounded-full bg-slate-800 overflow-hidden">
+                                <div
+                                  className={`h-full rounded-full ${riskBarColor}`}
+                                  style={{ width: `${riskScore}%` }}
+                                />
+                              </div>
+                              <span className="text-[11px] font-mono font-bold text-slate-200">
+                                {riskScore}%
+                              </span>
+                            </div>
                           </div>
-                          <h3 className="text-base font-bold text-white">{finding.title}</h3>
-                          <div className="text-xs font-mono text-slate-400 break-all">
-                            URL: {finding.url_affected}
+
+                          <button
+                            type="button"
+                            onClick={() => setActiveChatFinding(finding)}
+                            className="btn-secondary text-xs shrink-0"
+                          >
+                            <MessageSquare className="h-4 w-4 text-cyan-400" />
+                            Tanya AI soal Temuan Ini
+                          </button>
+                        </div>
+
+                        {/* 3-Pillar Penjelasan Lengkap: Dimana Kesalahannya | Akibatnya | Solusinya */}
+                        <div className="grid grid-cols-1 lg:grid-cols-3 gap-3.5 text-xs">
+                          {/* Pilar 1: Dimana Kesalahannya */}
+                          <div className="rounded-xl bg-cyan-950/20 border border-cyan-500/25 p-4 space-y-2">
+                            <div className="font-bold text-cyan-300 flex items-center gap-1.5 uppercase tracking-wide text-[11px]">
+                              <MapPin className="h-3.5 w-3.5" /> 1. Dimana Kesalahannya
+                            </div>
+                            <p className="text-slate-200 font-medium leading-relaxed">
+                              {finding.where_error || finding.url_affected}
+                            </p>
+                            <div className="text-[11px] font-mono text-cyan-200/80 break-all bg-slate-950/70 rounded-lg px-2.5 py-1.5 border border-slate-800">
+                              {finding.url_affected}
+                            </div>
+                            <p className="text-slate-400 leading-relaxed">
+                              <strong className="text-slate-300">Bukti:</strong>{' '}
+                              {finding.evidence_summary}
+                            </p>
+                          </div>
+
+                          {/* Pilar 2: Akibat Jika Dibiarkan */}
+                          <div className="rounded-xl bg-rose-950/20 border border-rose-500/25 p-4 space-y-2">
+                            <div className="font-bold text-rose-300 flex items-center gap-1.5 uppercase tracking-wide text-[11px]">
+                              <Flame className="h-3.5 w-3.5" /> 2. Akibat Jika Dibiarkan
+                            </div>
+                            <p className="text-slate-200 leading-relaxed">
+                              {finding.impact_detail ||
+                                'Celah ini dapat melemahkan keamanan website dan berpotensi dimanfaatkan penyerang.'}
+                            </p>
+                          </div>
+
+                          {/* Pilar 3: Solusi & Langkah Perbaikan */}
+                          <div className="rounded-xl bg-emerald-950/20 border border-emerald-500/25 p-4 space-y-2">
+                            <div className="font-bold text-emerald-300 flex items-center gap-1.5 uppercase tracking-wide text-[11px]">
+                              <Wrench className="h-3.5 w-3.5" /> 3. Solusi & Cara Perbaiki
+                            </div>
+                            <p className="text-slate-200 leading-relaxed">{finding.remediation}</p>
+                            {Array.isArray(finding.solution_steps) &&
+                              finding.solution_steps.length > 0 && (
+                                <ol className="list-decimal list-inside space-y-1 text-slate-300 pt-1">
+                                  {finding.solution_steps.map((stepText, idx) => (
+                                    <li key={idx} className="leading-relaxed">
+                                      {stepText}
+                                    </li>
+                                  ))}
+                                </ol>
+                              )}
                           </div>
                         </div>
 
-                        <button
-                          type="button"
-                          onClick={() => setActiveChatFinding(finding)}
-                          className="btn-secondary text-xs shrink-0"
-                        >
-                          <MessageSquare className="h-4 w-4 text-cyan-400" />
-                          Tanya AI soal Temuan Ini
-                        </button>
+                        {finding.config_snippet && <CodeSnippetBox code={finding.config_snippet} />}
+
+                        {finding.ai_fix_prompt && (
+                          <AiFixPromptBox
+                            prompt={finding.ai_fix_prompt}
+                            title="Prompt AI Khusus Temuan Ini (Salin ke AI Coding)"
+                            compact
+                          />
+                        )}
                       </div>
-
-                      <div className="grid grid-cols-1 md:grid-cols-2 gap-4 pt-1 text-xs">
-                        <div className="rounded-xl bg-slate-950/75 border border-slate-800 p-4">
-                          <div className="font-semibold text-slate-300 mb-1">
-                            Ringkasan Bukti (Tersensor)
-                          </div>
-                          <p className="text-slate-400 leading-relaxed">
-                            {finding.evidence_summary}
-                          </p>
-                        </div>
-                        <div className="rounded-xl bg-slate-950/75 border border-slate-800 p-4">
-                          <div className="font-semibold text-emerald-300 mb-1">
-                            Rekomendasi Perbaikan
-                          </div>
-                          <p className="text-slate-300 leading-relaxed">{finding.remediation}</p>
-                        </div>
-                      </div>
-
-                      {finding.config_snippet && <CodeSnippetBox code={finding.config_snippet} />}
-
-                      {finding.ai_fix_prompt && (
-                        <AiFixPromptBox
-                          prompt={finding.ai_fix_prompt}
-                          title="Prompt AI Khusus Temuan Ini"
-                          compact
-                        />
-                      )}
-                    </div>
-                  ))
+                    );
+                  })
                 )}
               </div>
             </div>

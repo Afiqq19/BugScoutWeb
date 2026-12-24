@@ -15,15 +15,16 @@ import {
 import {
   auditBrowserStorageAndCookies,
   auditPageDomAndHealth,
+  injectVisualAuditOverlay,
+  removeVisualAuditOverlay,
 } from './domSecurityAuditor.js';
 
 /**
- * Next-Gen Authenticated Playwright Bot Crawler:
- * - Login aman dengan akun uji coba terenkripsi
- * - Audit Storage & Cookies pasca-login (JWT di localStorage, HttpOnly/Secure/SameSite)
- * - Audit DOM & QA di tiap halaman (Mixed Content, SRI, Tabnabbing, CSRF, Stack-Trace Leaks, Broken Images, Load Time)
- * - Multi-Page BFS Crawler (<a href>) + SPA Safe Menu Explorer (navbar/sidebar/tabs) dengan deduplikasi view
- * - Merekam screenshot + pesan detail console error & failed HTTP/API requests (4xx/5xx)
+ * BugScoutWeb Bot v3 — Visual Error Highlighting + Authenticated Proof + Deep DOM/QA Auditor
+ * - Menandai elemen bermasalah langsung dengan kotak merah & HUD Error di atas screenshot!
+ * - Bukti Login Terautentikasi (sebelum & sesudah login + status berhasil/gagal + Cache-Control check)
+ * - Audit Storage & Cookies pasca-login + Audit DOM mendalam di setiap halaman
+ * - Eksplorasi link <a href> + tombol/tab navigasi SPA aman tanpa duplikat
  */
 export async function runPlaywrightAuthenticatedCrawl({
   scanJobId,
@@ -46,7 +47,7 @@ export async function runPlaywrightAuthenticatedCrawl({
   const pageTimeout = Math.min(timeoutMs, 10000);
   const safeMaxPages = Math.min(maxPages || 8, 12);
 
-  await onProgress(62, 'Bot Playwright: Menyalakan browser headless Chromium...');
+  await onProgress(62, 'Bot Playwright v3: Menyalakan browser Chromium...');
 
   const browser = await chromium.launch({
     headless: env.botHeadless,
@@ -56,12 +57,13 @@ export async function runPlaywrightAuthenticatedCrawl({
   let isLoginPhase = false;
   let shotCounter = 0;
   let storageAudited = false;
+  let loginSucceeded = false;
   const capturedSignatures = new Set();
 
   try {
     const context = await browser.newContext({
       viewport: { width: 1280, height: 800 },
-      userAgent: 'BugScoutWeb-AuthBot/2.0 (+https://bugscoutweb.local/bot-policy)',
+      userAgent: 'BugScoutWeb-AuthBot/3.0 (+https://bugscoutweb.local/bot-policy)',
       ignoreHTTPSErrors: true,
     });
 
@@ -92,15 +94,17 @@ export async function runPlaywrightAuthenticatedCrawl({
       return route.continue();
     });
 
-    // Helper: audit DOM, capture screenshot & record telemetry + exact errors
+    // Helper: audit DOM, gambar kotak merah penanda error di atas halaman, ambil screenshot, lalu bersihkan
     async function inspectAndCapturePage({
       url,
       status = 200,
       loadTimeMs = 0,
       labelOverride = null,
+      phaseLabel = 'Deep Scan DOM',
       errors = [],
+      forceCapture = false,
+      responseHeaders = null,
     }) {
-      // Hindari screenshot duplikat untuk view yang identik
       const viewSig = await page
         .evaluate(() => {
           const h1 = document.querySelector('h1, h2')?.innerText?.trim()?.slice(0, 60) || '';
@@ -108,21 +112,49 @@ export async function runPlaywrightAuthenticatedCrawl({
         })
         .catch(() => url);
 
-      if (capturedSignatures.has(viewSig)) {
+      if (!forceCapture && capturedSignatures.has(viewSig)) {
         return false;
       }
       capturedSignatures.add(viewSig);
 
-      // Jalankan audit storage & cookies pasca-login sekali setelah halaman terautentikasi dimuat
-      if (!storageAudited) {
+      if (!storageAudited && (!credentials || loginSucceeded)) {
         storageAudited = true;
         const storageFindings = await auditBrowserStorageAndCookies({ page, context, url });
         findings.push(...storageFindings);
       }
 
-      // Jalankan audit DOM & QA mendalam pada halaman ini
+      // Cek Cache-Control pada halaman internal setelah login (mencegah kebocoran cache browser)
+      if (loginSucceeded && responseHeaders) {
+        const cc = (responseHeaders.get('cache-control') || '').toLowerCase();
+        if (!cc.includes('no-store') && !cc.includes('private')) {
+          findings.push(
+            createFinding({
+              category: 'authenticated_bot',
+              title: 'Halaman Internal Pasca-Login Belum Memakai Cache-Control: no-store',
+              severity: 'low',
+              owaspKey: 'A01',
+              urlAffected: url,
+              evidenceSummary: `Header Cache-Control pada halaman terautentikasi: "${cc || '(kosong)'}".`,
+              remediation:
+                'Tambahkan header `Cache-Control: no-store, no-cache, must-revalidate, private` pada halaman internal agar data privat tidak tersimpan di cache browser bersama.',
+              configSnippet: `# Laravel Middleware / Nginx untuk area login\nadd_header Cache-Control "no-store, no-cache, must-revalidate, private" always;`,
+            })
+          );
+        }
+      }
+
       const domAudit = await auditPageDomAndHealth({ page, url, loadTimeMs });
       findings.push(...domAudit.findings);
+
+      const uniqueErrors = Array.from(new Set(errors)).slice(0, 12);
+
+      // Gambar kotak merah & HUD status langsung di atas halaman sebelum screenshot!
+      const visualHighlights = await injectVisualAuditOverlay(page, {
+        errors: uniqueErrors,
+        loadTimeMs,
+        httpStatus: status,
+        phaseLabel,
+      });
 
       shotCounter += 1;
       const pageTitle =
@@ -136,7 +168,8 @@ export async function runPlaywrightAuthenticatedCrawl({
         .then(() => true)
         .catch(() => false);
 
-      const uniqueErrors = Array.from(new Set(errors)).slice(0, 12);
+      // Bersihkan overlay visual sementara agar halaman kembali normal
+      await removeVisualAuditOverlay(page);
 
       if (shotOk) {
         screenshots.push({
@@ -147,6 +180,9 @@ export async function runPlaywrightAuthenticatedCrawl({
           console_errors_count: uniqueErrors.length,
           console_errors: uniqueErrors,
           page_metrics: {
+            phaseLabel,
+            loginSucceeded,
+            highlightedIssues: visualHighlights,
             domNodes: domAudit.metrics.domNodes,
             brokenImagesCount: domAudit.metrics.brokenImagesCount,
             mixedContentCount: domAudit.metrics.mixedContentCount,
@@ -168,7 +204,7 @@ export async function runPlaywrightAuthenticatedCrawl({
             urlAffected: url,
             evidenceSummary: `Detail error: ${uniqueErrors.slice(0, 3).join(' | ')}`,
             remediation:
-              'Perbaiki error JavaScript atau resource 4xx/5xx yang tercatat pada console browser agar semua fitur berjalan stabil dan aman.',
+              'Perbaiki error JavaScript atau resource 4xx/5xx yang tercatat pada console browser (lihat kotak sorotan merah pada tab Screenshot Bot).',
           })
         );
       }
@@ -176,14 +212,38 @@ export async function runPlaywrightAuthenticatedCrawl({
       return true;
     }
 
-    // Fase 1: Login menggunakan akun uji coba jika tersedia
+    // Fase 1: Login menggunakan akun uji coba + Bukti Halaman Login
     if (credentials?.loginUrl && credentials?.username && credentials?.password) {
       isLoginPhase = true;
-      await onProgress(65, `Bot Playwright: Login di ${credentials.loginUrl}...`);
+      await onProgress(65, `Bot Playwright v3: Membuka & login di ${credentials.loginUrl}...`);
+      const loginErrors = [];
+      const onLoginConsole = (msg) => {
+        if (msg.type() === 'error') {
+          loginErrors.push(`[Console Error] ${redactSensitiveText(msg.text()).slice(0, 220)}`);
+        }
+      };
+      page.on('console', onLoginConsole);
+
       try {
         await assertSafeUrl(credentials.loginUrl);
-        await page.goto(credentials.loginUrl, { waitUntil: 'domcontentloaded', timeout: pageTimeout });
-        await sleep(1200);
+        const loginNavStart = Date.now();
+        const loginRes = await page.goto(credentials.loginUrl, {
+          waitUntil: 'domcontentloaded',
+          timeout: pageTimeout,
+        });
+        const loginLoadMs = Date.now() - loginNavStart;
+        await sleep(1000);
+
+        // Ambil screenshot bukti halaman login sebelum submit
+        await inspectAndCapturePage({
+          url: credentials.loginUrl,
+          status: loginRes ? loginRes.status() : 200,
+          loadTimeMs: loginLoadMs,
+          labelOverride: '1. Halaman Login (Sebelum Masuk)',
+          phaseLabel: 'Auth Bot — Pra-Login',
+          errors: loginErrors,
+          forceCapture: true,
+        });
 
         const userSel =
           credentials.usernameSelector ||
@@ -201,7 +261,28 @@ export async function runPlaywrightAuthenticatedCrawl({
           page.locator(submitSel).first().click({ timeout: 6000 }),
         ]);
 
-        await sleep(Math.min(2000, Math.max(1000, rateLimitMs)));
+        await sleep(Math.min(2200, Math.max(1200, rateLimitMs)));
+
+        const afterLoginUrl = page.url();
+        const hasPasswordFieldStill = (await page.locator('input[type="password"]').count().catch(() => 0)) > 0;
+        loginSucceeded =
+          afterLoginUrl !== credentials.loginUrl || !hasPasswordFieldStill;
+
+        if (!loginSucceeded) {
+          findings.push(
+            createFinding({
+              category: 'authenticated_bot',
+              title: 'Login Akun Uji Coba Tidak Berpindah dari Halaman Login',
+              severity: 'low',
+              owaspKey: 'A07',
+              urlAffected: credentials.loginUrl,
+              evidenceSummary:
+                'Setelah mengirim form login, bot masih berada di halaman login. Kemungkinan kredensial salah, ada CAPTCHA, atau butuh CSS selector custom.',
+              remediation:
+                'Periksa kredensial akun uji coba di menu Bot & Uji Login dan atur Selector Form Login Custom jika diperlukan.',
+            })
+          );
+        }
       } catch (err) {
         findings.push(
           createFinding({
@@ -216,6 +297,7 @@ export async function runPlaywrightAuthenticatedCrawl({
           })
         );
       } finally {
+        page.off('console', onLoginConsole);
         isLoginPhase = false;
       }
     }
@@ -238,7 +320,7 @@ export async function runPlaywrightAuthenticatedCrawl({
       const crawlPct = Math.min(82, 68 + Math.round((visited.size / safeMaxPages) * 14));
       await onProgress(
         crawlPct,
-        `Bot Playwright: Mengaudit DOM, error & screenshot halaman ${visited.size}/${safeMaxPages} (${new URL(currentUrl).pathname || '/'})`
+        `Bot Playwright v3: Mengaudit DOM & menandai error di halaman ${visited.size}/${safeMaxPages} (${new URL(currentUrl).pathname || '/'})`
       );
 
       const pageErrors = [];
@@ -271,11 +353,15 @@ export async function runPlaywrightAuthenticatedCrawl({
         await sleep(950);
 
         const status = response ? response.status() : 200;
+        const respHeaders = response ? new Headers(response.headers()) : null;
+
         await inspectAndCapturePage({
           url: page.url() || currentUrl,
           status,
           loadTimeMs,
+          phaseLabel: loginSucceeded ? 'Auth Bot — Halaman Internal' : 'Deep Scan — Halaman Publik',
           errors: pageErrors,
+          responseHeaders: respHeaders,
         });
 
         if (status >= 500) {
@@ -293,8 +379,8 @@ export async function runPlaywrightAuthenticatedCrawl({
           );
         }
 
-        if (response) {
-          findings.push(...scanSecurityHeaders(currentUrl, new Headers(response.headers())));
+        if (respHeaders) {
+          findings.push(...scanSecurityHeaders(currentUrl, respHeaders));
         }
 
         const anchors = await page
@@ -374,7 +460,7 @@ export async function runPlaywrightAuthenticatedCrawl({
           page.on('response', onResponse);
 
           try {
-            await onProgress(85, `Bot Playwright: Memeriksa fitur & DOM menu "${btn.text}"...`);
+            await onProgress(85, `Bot Playwright v3: Memeriksa fitur & menandai error menu "${btn.text}"...`);
             const clickStart = Date.now();
             const locator = page
               .locator('header button, nav button, aside button, [role="tab"], [role="menuitem"]')
@@ -390,7 +476,8 @@ export async function runPlaywrightAuthenticatedCrawl({
                 url: afterUrl,
                 status: 200,
                 loadTimeMs: clickMs,
-                labelOverride: `Menu: ${btn.text}`,
+                labelOverride: `Menu Fitur: ${btn.text}`,
+                phaseLabel: loginSucceeded ? 'Auth Bot — SPA Menu' : 'Deep Scan — SPA Menu',
                 errors: spaErrors,
               });
             }

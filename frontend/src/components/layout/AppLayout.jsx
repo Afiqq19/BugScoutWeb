@@ -101,23 +101,19 @@ export default function AppLayout({ children }) {
   const SidebarInner = () => (
     <div className="flex flex-col justify-between h-full">
       <div>
-        {/* Brand */}
-        <div className="p-5 flex items-center justify-between border-b border-slate-800/70">
-          <Link to="/dashboard" className="flex items-center gap-3 group">
-            <div className="h-10 w-10 rounded-xl bg-gradient-to-br from-cyan-400 via-sky-400 to-emerald-400 flex items-center justify-center text-slate-950 shadow-lg shadow-cyan-500/25 group-hover:scale-105 transition">
-              <Shield className="h-5 w-5 stroke-[2.5]" />
-            </div>
-            <div>
-              <div className="font-extrabold text-base tracking-tight text-white leading-tight">
-                BugScout<span className="text-cyan-400">Web</span>
-              </div>
-              <div className="text-[11px] text-slate-400">AI Security Platform</div>
-            </div>
+        {/* Brand Logo */}
+        <div className="p-4 flex items-center justify-between gap-2 border-b border-slate-800/70">
+          <Link to="/dashboard" className="block flex-1 group">
+            <img
+              src="/assets/branding/bugscout-logo.svg"
+              alt="BugScout Web Vulnerability Scanner"
+              className="w-full max-w-[196px] h-auto rounded-xl border border-cyan-500/20 shadow-lg shadow-cyan-950/50 group-hover:border-cyan-400/50 transition"
+            />
           </Link>
           <button
             type="button"
             onClick={() => setMobileOpen(false)}
-            className="lg:hidden p-1.5 rounded-lg text-slate-400 hover:text-white"
+            className="lg:hidden p-1.5 rounded-lg text-slate-400 hover:text-white shrink-0"
           >
             <X className="h-5 w-5" />
           </button>
@@ -243,6 +239,11 @@ export default function AppLayout({ children }) {
             >
               <Menu className="h-5 w-5" />
             </button>
+            <img
+              src="/assets/branding/bugscout-icon.svg"
+              alt="BugScout"
+              className="lg:hidden h-8 w-8 rounded-lg border border-cyan-500/30 shrink-0"
+            />
             <div className="min-w-0">
               <div className="text-sm font-bold text-white truncate">{pageTitle}</div>
               <div className="text-[11px] text-emerald-400 flex items-center gap-1.5">

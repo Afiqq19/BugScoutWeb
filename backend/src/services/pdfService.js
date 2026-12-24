@@ -129,11 +129,14 @@ export function generateScanPdfBuffer({ scan, target, findings, aiReport, compar
           .fillColor('#475569')
           .fontSize(9)
           .font('Helvetica')
-          .text(`OWASP: ${finding.owasp_category}  |  Kategori: ${finding.category}`)
-          .text(`URL  : ${redactSensitiveText(finding.url_affected)}`)
-          .text(`Bukti: ${redactSensitiveText(finding.evidence_summary)}`)
+          .text(`OWASP   : ${finding.owasp_category}  |  Kategori: ${finding.category}`)
+          .text(`Lokasi  : ${finding.where_error || redactSensitiveText(finding.url_affected)}`)
+          .text(`URL     : ${redactSensitiveText(finding.url_affected)}`)
+          .text(`Bukti   : ${redactSensitiveText(finding.evidence_summary)}`)
+          .fillColor('#991B1B')
+          .text(`Akibat  : ${finding.impact_detail || 'Berpotensi menurunkan keamanan aplikasi.'}`)
           .fillColor('#0F172A')
-          .text(`Perbaikan: ${finding.remediation}`);
+          .text(`Solusi  : ${finding.remediation}`);
 
         if (finding.config_snippet) {
           doc
