@@ -90,9 +90,22 @@ export const exportCodeAuditPdf = asyncHandler(async (req, res) => {
   }
 
   const buffer = await generateCodeAuditPdfBuffer(result);
-  const safeName = result.projectName.replace(/[^a-zA-Z0-9_-]/g, '_');
+  const safeName = result.projectName.replace(/[^a-zA-Z0-9._-]/g, '-');
+  const sourceSlug = auditData?.sourceType === 'local_laptop' ? 'lokal' : 'server';
+  const dateParts = new Intl.DateTimeFormat('en-GB', {
+    timeZone: 'Asia/Jakarta',
+    day: '2-digit',
+    month: '2-digit',
+    year: 'numeric',
+  }).formatToParts(new Date());
+  const dateSlug = `${dateParts.find((p) => p.type === 'day')?.value || '01'}-${
+    dateParts.find((p) => p.type === 'month')?.value || '01'
+  }-${dateParts.find((p) => p.type === 'year')?.value || '2026'}`;
 
   res.setHeader('Content-Type', 'application/pdf');
-  res.setHeader('Content-Disposition', `attachment; filename="BugScoutWeb-CodeAudit-${safeName}.pdf"`);
+  res.setHeader(
+    'Content-Disposition',
+    `attachment; filename="BugScoutWeb-sast-${sourceSlug}-${safeName}-${dateSlug}.pdf"`
+  );
   res.send(buffer);
 });

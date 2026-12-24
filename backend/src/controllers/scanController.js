@@ -392,6 +392,19 @@ export const cancelScan = asyncHandler(async (req, res) => {
   });
 });
 
+function formatJakartaDateSlug(dateInput = new Date()) {
+  const parts = new Intl.DateTimeFormat('en-GB', {
+    timeZone: 'Asia/Jakarta',
+    day: '2-digit',
+    month: '2-digit',
+    year: 'numeric',
+  }).formatToParts(new Date(dateInput));
+  const dd = parts.find((p) => p.type === 'day')?.value || '01';
+  const mm = parts.find((p) => p.type === 'month')?.value || '01';
+  const yyyy = parts.find((p) => p.type === 'year')?.value || '2026';
+  return `${dd}-${mm}-${yyyy}`;
+}
+
 export const exportScanPdf = asyncHandler(async (req, res) => {
   const scope = normalizeReportScope(req.query.scope || 'unfixed');
   const scopeMeta = REPORT_SCOPES[scope];
@@ -414,7 +427,16 @@ export const exportScanPdf = asyncHandler(async (req, res) => {
     ipAddress: req.ip,
   });
 
-  const safeFilename = `BugScoutWeb-Report-${detail.target.normalized_host}-Scan-${detail.scan.id}-${scopeMeta.fileSuffix}.pdf`;
+  const modeSlug = detail.scan.use_auth_bot
+    ? 'bot'
+    : detail.scan.scan_mode === 'deep'
+    ? 'deep'
+    : 'quick';
+  const hostSlug = String(detail.target.normalized_host || 'website').replace(/[^a-zA-Z0-9.-]/g, '-');
+  const scopeSlug = scopeMeta.fileSuffix.toLowerCase();
+  const dateSlug = formatJakartaDateSlug(detail.scan.finished_at || detail.scan.created_at || new Date());
+  const safeFilename = `BugScoutWeb-${modeSlug}-${hostSlug}-${scopeSlug}-${dateSlug}.pdf`;
+
   res.setHeader('Content-Type', 'application/pdf');
   res.setHeader('Content-Disposition', `attachment; filename="${safeFilename}"`);
   res.send(buffer);

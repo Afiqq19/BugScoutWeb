@@ -1,9 +1,17 @@
 {
-  "version": "4.4.0",
-  "codename": "Dual-Mode SAST Pro",
+  "version": "4.4.1",
+  "codename": "Clean Report Naming",
   "engine": "BugScout Engine v4.4 + SAST 30 Rules + Bot v4",
   "releasedAt": "2026-12-25",
   "changelog": [
+    {
+      "version": "4.4.1",
+      "date": "2026-12-25",
+      "codename": "Clean Report Naming",
+      "highlights": [
+        "Format nama file PDF rapi otomatis: BugScoutWeb-<quick|deep|bot>-<domain>-<belum-diperbaiki|temuan-baru|semua>-<DD-MM-YYYY>.pdf dan BugScoutWeb-sast-<server|lokal>-<proyek>-<DD-MM-YYYY>.pdf."
+      ]
+    },
     {
       "version": "4.4.0",
       "date": "2026-12-25",

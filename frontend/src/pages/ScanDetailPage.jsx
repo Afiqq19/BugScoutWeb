@@ -250,7 +250,12 @@ export default function ScanDetailPage() {
     setShowPdfMenu(false);
     setDownloadingPdf(true);
     try {
-      await api.downloadScanPdf(scanId, scope);
+      await api.downloadScanPdf(scanId, scope, {
+        scanMode: detail?.scan?.scan_mode,
+        useAuthBot: Boolean(detail?.scan?.use_auth_bot),
+        host: detail?.target?.normalized_host,
+        date: detail?.scan?.finished_at || detail?.scan?.created_at,
+      });
     } finally {
       setDownloadingPdf(false);
     }

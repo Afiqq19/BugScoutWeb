@@ -188,20 +188,37 @@ export const api = {
     return request(`/scans/${scanId}/cancel`, { method: 'POST' });
   },
 
-  async downloadScanPdf(scanId, scope = 'unfixed') {
+  async downloadScanPdf(scanId, scope = 'unfixed', meta = {}) {
     const validScope = ['unfixed', 'new', 'all'].includes(scope) ? scope : 'unfixed';
     const suffixMap = {
-      unfixed: 'Belum-Diperbaiki',
-      new: 'Temuan-Baru',
-      all: 'Semua',
+      unfixed: 'belum-diperbaiki',
+      new: 'temuan-baru',
+      all: 'semua',
     };
     const blob = await request(`/scans/${scanId}/pdf?scope=${validScope}`, {
       responseType: 'blob',
     });
+
+    const modeSlug = meta.useAuthBot
+      ? 'bot'
+      : meta.scanMode === 'deep'
+      ? 'deep'
+      : 'quick';
+    const hostSlug = String(meta.host || `scan-${scanId}`).replace(/[^a-zA-Z0-9.-]/g, '-');
+    const nowParts = new Intl.DateTimeFormat('en-GB', {
+      timeZone: 'Asia/Jakarta',
+      day: '2-digit',
+      month: '2-digit',
+      year: 'numeric',
+    }).formatToParts(meta.date ? new Date(meta.date) : new Date());
+    const dateSlug = `${nowParts.find((p) => p.type === 'day')?.value || '01'}-${
+      nowParts.find((p) => p.type === 'month')?.value || '01'
+    }-${nowParts.find((p) => p.type === 'year')?.value || '2026'}`;
+
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a');
     a.href = url;
-    a.download = `BugScoutWeb-Report-Scan-${scanId}-${suffixMap[validScope]}.pdf`;
+    a.download = `BugScoutWeb-${modeSlug}-${hostSlug}-${suffixMap[validScope]}-${dateSlug}.pdf`;
     document.body.appendChild(a);
     a.click();
     a.remove();
@@ -267,11 +284,26 @@ export const api = {
       body: JSON.stringify(auditData ? { auditData } : { projectPath }),
       responseType: 'blob',
     });
-    const safeName = String(auditData?.projectName || 'CodeAudit').replace(/[^a-zA-Z0-9_-]/g, '_');
+    const rawName =
+      auditData?.projectName ||
+      String(projectPath || 'proyek').split(/[\\/]/).filter(Boolean).pop() ||
+      'proyek';
+    const safeName = rawName.replace(/[^a-zA-Z0-9._-]/g, '-');
+    const sourceSlug = auditData?.sourceType === 'local_laptop' ? 'lokal' : 'server';
+    const nowParts = new Intl.DateTimeFormat('en-GB', {
+      timeZone: 'Asia/Jakarta',
+      day: '2-digit',
+      month: '2-digit',
+      year: 'numeric',
+    }).formatToParts(new Date());
+    const dateSlug = `${nowParts.find((p) => p.type === 'day')?.value || '01'}-${
+      nowParts.find((p) => p.type === 'month')?.value || '01'
+    }-${nowParts.find((p) => p.type === 'year')?.value || '2026'}`;
+
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a');
     a.href = url;
-    a.download = `BugScoutWeb-CodeAudit-${safeName}.pdf`;
+    a.download = `BugScoutWeb-sast-${sourceSlug}-${safeName}-${dateSlug}.pdf`;
     document.body.appendChild(a);
     a.click();
     a.remove();
