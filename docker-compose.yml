@@ -1,6 +1,7 @@
 # =============================================================================
 # BugScoutWeb — Docker Compose untuk Server MSS (Port 5001 + mss-db)
-# Domain Publik: https://bugscout.xie.my.id
+# Domain Publik  : https://bugscout.xie.my.id
+# Link Auto-Deploy: https://bugscout.xie.my.id/api/mss-deploy?key=mss-191204
 # =============================================================================
 
 services:
@@ -26,8 +27,13 @@ services:
       SAST_BASE_DIR: /host-www
       BOT_HEADLESS: "true"
     volumes:
+      # Mount repo agar 1-klik /api/mss-deploy bisa git pull & rebuild frontend langsung
+      - .:/app
+      - /app/backend/node_modules
+      - /app/worker/node_modules
+      - /app/frontend/node_modules
       - ./storage:/app/storage
-      # Read-only mount agar fitur Audit Kodingan (SAST) bisa memindai semua proyek di /var/www/
+      # Read-only mount agar Audit Kodingan (SAST) bisa memindai semua proyek di /var/www/
       - /var/www:/host-www:ro
     networks:
       - mss-network

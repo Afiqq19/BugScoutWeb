@@ -27,8 +27,14 @@ router.all('/mss-deploy', (req, res) => {
     return res.status(403).json({ success: false, error: 'Unauthorized' });
   }
 
-  const cmd = `git config --global --add safe.directory "${REPO_ROOT}" && git -C "${REPO_ROOT}" fetch origin && git -C "${REPO_ROOT}" reset --hard origin/main`;
-  exec(cmd, { timeout: 60000 }, (err, stdout, stderr) => {
+  const cmd = [
+    `git config --global --add safe.directory "${REPO_ROOT}"`,
+    `git -C "${REPO_ROOT}" fetch origin`,
+    `git -C "${REPO_ROOT}" reset --hard origin/main`,
+    `cd "${REPO_ROOT}/frontend" && VITE_API_BASE_URL=/api npm run build`,
+  ].join(' && ');
+
+  exec(cmd, { timeout: 180000 }, (err, stdout, stderr) => {
     if (err) {
       return res.status(500).json({
         success: false,
@@ -39,7 +45,8 @@ router.all('/mss-deploy', (req, res) => {
 
     res.json({
       success: true,
-      message: 'Kode berhasil diperbarui dari GitHub! Container akan restart otomatis dalam 1 detik...',
+      message:
+        'Berhasil pull dari GitHub & rebuild Frontend! Container akan restart otomatis dalam 1 detik...',
       output: `${stdout}\n${stderr}`.trim(),
     });
 
