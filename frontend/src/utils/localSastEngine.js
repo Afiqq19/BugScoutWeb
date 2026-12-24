@@ -12,6 +12,7 @@ const IGNORED_DIRS = new Set([
   'build',
   '.next',
   '.nuxt',
+  'out',
   'storage',
   'coverage',
   '__pycache__',
@@ -19,7 +20,22 @@ const IGNORED_DIRS = new Set([
   'venv',
   '.idea',
   '.vscode',
+  'cache',
 ]);
+
+const IGNORED_PATH_PATTERNS = [
+  /(?:^|\/)public\/assets\//i,
+  /(?:^|\/)public\/build\//i,
+  /(?:^|\/)bootstrap\/cache\//i,
+  /(?:^|\/)assets\/index-[A-Za-z0-9_-]{6,}\.js$/i,
+  /\.min\.(?:js|css)$/i,
+  /\.bundle\.js$/i,
+  /-[A-Za-z0-9_-]{8}\.(?:js|mjs|css)$/i,
+];
+
+function isCompiledOrMinifiedPath(relPath) {
+  return IGNORED_PATH_PATTERNS.some((re) => re.test(relPath));
+}
 
 const SCANNABLE_EXTENSIONS = new Set([
   '.js',
@@ -88,16 +104,16 @@ export const LOCAL_SAST_RULES = [
   },
   {
     id: 'CODE_EXEC_EVAL',
-    title: 'Eksekusi Kode / Perintah Berbahaya (eval / shell_exec / exec)',
+    title: 'Eksekusi Kode / Perintah Dinamis Berbahaya (eval / shell_exec dengan Variabel)',
     severity: 'critical',
     owasp: 'A03:2021 - Injection',
     category: 'command_injection',
     exts: ['.js', '.mjs', '.cjs', '.ts', '.php', '.py'],
     regex:
-      /(?:(?<![$.])\beval\s*\(|\bnew\s+Function\s*\(|\b(?:shell_exec|passthru|proc_open)\s*\(|\bchild_process\.(?:exec|execSync)\s*\(|\bos\.system\s*\()/i,
+      /(?:(?<![$.])\beval\s*\(|\bnew\s+Function\s*\(|\b(?:shell_exec|passthru|proc_open)\s*\([^)\n]*(?:\$[a-zA-Z_]|(?<!escapeshellarg)\(\s*\$)|\bchild_process\.(?:exec|execSync)\s*\([^)\n]*(?:\$\{|\+\s*[a-zA-Z_])|\bos\.system\s*\([^)\n]*(?:\+|f['"]|%s|\.format))/i,
     remediation:
-      'Hindari penggunaan eval() atau eksekusi shell dengan string dinamis. Gunakan execFile/spawn dengan argumen statis tanpa shell.',
-    safeExample: `execFile('git', ['status'], callback);`,
+      'Hindari eval() atau menyisipkan variabel mentah ke shell_exec/exec. Gunakan escapeshellarg() pada setiap argumen PHP atau execFile/spawn dengan array argumen statis tanpa shell.',
+    safeExample: `// PHP Aman:\n$safe = escapeshellarg($arg);\n// Node.js Aman:\nexecFile('git', ['status'], callback);`,
   },
   {
     id: 'PHP_LFI',
@@ -466,10 +482,15 @@ function scanTextContent({ relPath, ext, content, findings }) {
     relPath.endsWith('localSastEngine.js') ||
     relPath.includes('/tests/')
   ) {
-    return 0;
+    return { linesCount: 0, skippedMinified: false };
   }
 
   const lines = content.split(/\r?\n/);
+  const avgLineLen = content.length / Math.max(1, lines.length);
+  if (['.js', '.mjs', '.cjs'].includes(ext) && avgLineLen > 600) {
+    return { linesCount: 0, skippedMinified: true };
+  }
+
   const effectiveExt = relPath.endsWith('.env')
     ? '.env'
     : relPath.endsWith('.htaccess')
@@ -479,6 +500,7 @@ function scanTextContent({ relPath, ext, content, findings }) {
 
   for (let i = 0; i < lines.length; i += 1) {
     const lineText = lines[i];
+    if (lineText.length > 1200) continue; // Lewati baris minified
     const trimmed = lineText.trim();
     if (!trimmed || trimmed.startsWith('//') || trimmed.startsWith('*') || trimmed.startsWith('#')) {
       continue;
@@ -495,6 +517,9 @@ function scanTextContent({ relPath, ext, content, findings }) {
         isDocMessageLine &&
         !['HARDCODED_SECRET', 'WEAK_DEFAULT_ENV', 'DEBUG_MODE_ENABLED'].includes(rule.id)
       ) {
+        continue;
+      }
+      if (rule.id === 'CODE_EXEC_EVAL' && /\bescapeshellarg\s*\(/i.test(lineText)) {
         continue;
       }
       if (rule.regex.test(lineText)) {
@@ -535,10 +560,17 @@ function scanTextContent({ relPath, ext, content, findings }) {
     }
   }
 
-  return lines.length;
+  return { linesCount: lines.length, skippedMinified: false };
 }
 
-function finalizeAuditResult({ projectName, projectPath, filesScanned, linesScanned, findings }) {
+function finalizeAuditResult({
+  projectName,
+  projectPath,
+  filesScanned,
+  skippedCompiledFiles = 0,
+  linesScanned,
+  findings,
+}) {
   const severityOrder = { critical: 0, high: 1, medium: 2, low: 3 };
   findings.sort((a, b) => severityOrder[a.severity] - severityOrder[b.severity]);
 
@@ -587,6 +619,7 @@ function finalizeAuditResult({ projectName, projectPath, filesScanned, linesScan
     rulesCount: LOCAL_SAST_RULES.length,
     summary: {
       filesScanned,
+      skippedCompiledFiles,
       linesScanned,
       totalFindings: findings.length,
       score,
@@ -604,6 +637,7 @@ function finalizeAuditResult({ projectName, projectPath, filesScanned, linesScan
 export async function scanLocalDirectoryHandle(dirHandle, onProgress = () => {}) {
   const findings = [];
   let filesScanned = 0;
+  let skippedCompiledFiles = 0;
   let linesScanned = 0;
 
   async function walk(handle, prefix = '') {
@@ -615,21 +649,30 @@ export async function scanLocalDirectoryHandle(dirHandle, onProgress = () => {})
         if (IGNORED_DIRS.has(name)) continue;
         await walk(entry, prefix ? `${prefix}/${name}` : name);
       } else if (entry.kind === 'file') {
+        const relPath = prefix ? `${prefix}/${name}` : name;
+        if (isCompiledOrMinifiedPath(relPath)) {
+          skippedCompiledFiles += 1;
+          continue;
+        }
         if (!isScannableFileName(name)) continue;
         try {
           const file = await entry.getFile();
           if (file.size > MAX_FILE_BYTES) continue;
           const content = await file.text();
-          const relPath = prefix ? `${prefix}/${name}` : name;
-          filesScanned += 1;
-          linesScanned += scanTextContent({
+          const res = scanTextContent({
             relPath,
             ext: getFileExtension(name),
             content,
             findings,
           });
-          if (filesScanned % 15 === 0) {
-            onProgress({ filesScanned, linesScanned, currentFile: relPath });
+          if (res.skippedMinified) {
+            skippedCompiledFiles += 1;
+          } else {
+            filesScanned += 1;
+            linesScanned += res.linesCount;
+          }
+          if ((filesScanned + skippedCompiledFiles) % 10 === 0) {
+            onProgress({ filesScanned, skippedCompiledFiles, linesScanned, currentFile: relPath });
           }
         } catch {
           // lewati file yang tidak dapat dibaca
@@ -639,12 +682,13 @@ export async function scanLocalDirectoryHandle(dirHandle, onProgress = () => {})
   }
 
   await walk(dirHandle, '');
-  onProgress({ filesScanned, linesScanned, currentFile: 'Selesai' });
+  onProgress({ filesScanned, skippedCompiledFiles, linesScanned, currentFile: 'Selesai' });
 
   return finalizeAuditResult({
     projectName: dirHandle.name,
     projectPath: `Lokal Laptop: ${dirHandle.name}`,
     filesScanned,
+    skippedCompiledFiles,
     linesScanned,
     findings,
   });
@@ -657,6 +701,7 @@ export async function scanLocalFileList(fileList, onProgress = () => {}) {
   const files = Array.from(fileList || []);
   const findings = [];
   let filesScanned = 0;
+  let skippedCompiledFiles = 0;
   let linesScanned = 0;
 
   const firstRel = files[0]?.webkitRelativePath || '';
@@ -667,21 +712,30 @@ export async function scanLocalFileList(fileList, onProgress = () => {}) {
     const rawRel = file.webkitRelativePath || file.name;
     const pathParts = rawRel.split('/');
     if (pathParts.some((seg) => IGNORED_DIRS.has(seg))) continue;
+    const relPath = pathParts.length > 1 ? pathParts.slice(1).join('/') : rawRel;
+    if (isCompiledOrMinifiedPath(relPath)) {
+      skippedCompiledFiles += 1;
+      continue;
+    }
     if (!isScannableFileName(file.name)) continue;
     if (file.size > MAX_FILE_BYTES) continue;
 
     try {
       const content = await file.text();
-      const relPath = pathParts.length > 1 ? pathParts.slice(1).join('/') : rawRel;
-      filesScanned += 1;
-      linesScanned += scanTextContent({
+      const res = scanTextContent({
         relPath,
         ext: getFileExtension(file.name),
         content,
         findings,
       });
-      if (filesScanned % 15 === 0) {
-        onProgress({ filesScanned, linesScanned, currentFile: relPath });
+      if (res.skippedMinified) {
+        skippedCompiledFiles += 1;
+      } else {
+        filesScanned += 1;
+        linesScanned += res.linesCount;
+      }
+      if ((filesScanned + skippedCompiledFiles) % 10 === 0) {
+        onProgress({ filesScanned, skippedCompiledFiles, linesScanned, currentFile: relPath });
       }
     } catch {
       // skip unreadable file
@@ -692,6 +746,7 @@ export async function scanLocalFileList(fileList, onProgress = () => {}) {
     projectName: rootFolderName,
     projectPath: `Lokal Laptop: ${rootFolderName}`,
     filesScanned,
+    skippedCompiledFiles,
     linesScanned,
     findings,
   });

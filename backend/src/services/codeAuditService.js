@@ -11,6 +11,7 @@ const IGNORED_DIRS = new Set([
   'build',
   '.next',
   '.nuxt',
+  'out',
   'storage',
   'coverage',
   '__pycache__',
@@ -18,7 +19,22 @@ const IGNORED_DIRS = new Set([
   'venv',
   '.idea',
   '.vscode',
+  'cache',
 ]);
+
+const IGNORED_PATH_PATTERNS = [
+  /(?:^|\/)public\/assets\//i,
+  /(?:^|\/)public\/build\//i,
+  /(?:^|\/)bootstrap\/cache\//i,
+  /(?:^|\/)assets\/index-[A-Za-z0-9_-]{6,}\.js$/i,
+  /\.min\.(?:js|css)$/i,
+  /\.bundle\.js$/i,
+  /-[A-Za-z0-9_-]{8}\.(?:js|mjs|css)$/i,
+];
+
+function isCompiledOrMinifiedPath(relPath) {
+  return IGNORED_PATH_PATTERNS.some((re) => re.test(relPath));
+}
 
 const SCANNABLE_EXTENSIONS = new Set([
   '.js',
@@ -91,16 +107,16 @@ export const SAST_RULES = [
   },
   {
     id: 'CODE_EXEC_EVAL',
-    title: 'Eksekusi Kode / Perintah Berbahaya (eval / shell_exec / exec)',
+    title: 'Eksekusi Kode / Perintah Dinamis Berbahaya (eval / shell_exec dengan Variabel)',
     severity: 'critical',
     owasp: 'A03:2021 - Injection',
     category: 'command_injection',
     exts: ['.js', '.mjs', '.cjs', '.ts', '.php', '.py'],
     regex:
-      /(?:(?<![$.])\beval\s*\(|\bnew\s+Function\s*\(|\b(?:shell_exec|passthru|proc_open)\s*\(|\bchild_process\.(?:exec|execSync)\s*\(|\bos\.system\s*\()/i,
+      /(?:(?<![$.])\beval\s*\(|\bnew\s+Function\s*\(|\b(?:shell_exec|passthru|proc_open)\s*\([^)\n]*(?:\$[a-zA-Z_]|(?<!escapeshellarg)\(\s*\$)|\bchild_process\.(?:exec|execSync)\s*\([^)\n]*(?:\$\{|\+\s*[a-zA-Z_])|\bos\.system\s*\([^)\n]*(?:\+|f['"]|%s|\.format))/i,
     remediation:
-      'Hindari penggunaan eval() atau eksekusi shell dengan string dinamis. Gunakan execFile/spawn dengan daftar argumen statis tanpa shell.',
-    safeExample: `// Aman (tanpa shell interpolation):\nimport { execFile } from 'node:child_process';\nexecFile('git', ['status'], callback);`,
+      'Hindari eval() atau menyisipkan variabel mentah ke shell_exec/exec. Gunakan escapeshellarg() pada setiap argumen PHP atau execFile/spawn dengan array argumen statis tanpa shell.',
+    safeExample: `// PHP Aman:\n$safe = escapeshellarg($arg);\n// Node.js Aman:\nexecFile('git', ['status'], callback);`,
   },
   {
     id: 'PHP_LFI',
@@ -530,8 +546,14 @@ export async function runSourceCodeAudit(projectPath) {
   const findings = [];
   let totalLinesScanned = 0;
   let scannedFilesCount = 0;
+  let skippedCompiledFiles = 0;
 
   for (const file of files) {
+    if (isCompiledOrMinifiedPath(file.relPath)) {
+      skippedCompiledFiles += 1;
+      continue;
+    }
+
     const fStat = await fs.stat(file.fullPath).catch(() => null);
     if (!fStat || fStat.size > MAX_FILE_BYTES) continue;
 
@@ -547,8 +569,15 @@ export async function runSourceCodeAudit(projectPath) {
     const content = await fs.readFile(file.fullPath, 'utf8').catch(() => null);
     if (content === null) continue;
 
-    scannedFilesCount += 1;
     const lines = content.split(/\r?\n/);
+    // Deteksi otomatis file JS minified (rata-rata panjang baris > 600 karakter)
+    const avgLineLen = content.length / Math.max(1, lines.length);
+    if (['.js', '.mjs', '.cjs'].includes(file.ext) && avgLineLen > 600) {
+      skippedCompiledFiles += 1;
+      continue;
+    }
+
+    scannedFilesCount += 1;
     totalLinesScanned += lines.length;
 
     const effectiveExt = file.relPath.endsWith('.env')
@@ -561,6 +590,7 @@ export async function runSourceCodeAudit(projectPath) {
 
     for (let i = 0; i < lines.length; i += 1) {
       const lineText = lines[i];
+      if (lineText.length > 1200) continue; // Lewati baris bundle minified
       const trimmed = lineText.trim();
       if (!trimmed || trimmed.startsWith('//') || trimmed.startsWith('*') || trimmed.startsWith('#')) {
         continue;
@@ -577,6 +607,10 @@ export async function runSourceCodeAudit(projectPath) {
           isDocMessageLine &&
           !['HARDCODED_SECRET', 'WEAK_DEFAULT_ENV', 'DEBUG_MODE_ENABLED'].includes(rule.id)
         ) {
+          continue;
+        }
+        // Khusus PHP shell_exec yang sudah memakai escapeshellarg secara eksplisit, lewati
+        if (rule.id === 'CODE_EXEC_EVAL' && /\bescapeshellarg\s*\(/i.test(lineText)) {
           continue;
         }
         if (rule.regex.test(lineText)) {
@@ -641,6 +675,7 @@ export async function runSourceCodeAudit(projectPath) {
     rulesCount: SAST_RULES.length,
     summary: {
       filesScanned: scannedFilesCount,
+      skippedCompiledFiles,
       linesScanned: totalLinesScanned,
       totalFindings: findings.length,
       score,

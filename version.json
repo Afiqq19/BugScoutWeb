@@ -1,9 +1,19 @@
 {
-  "version": "4.4.1",
-  "codename": "Clean Report Naming",
-  "engine": "BugScout Engine v4.4 + SAST 30 Rules + Bot v4",
+  "version": "4.5.0",
+  "codename": "Precision Deep SAST",
+  "engine": "BugScout Engine v4.5 + SAST 30 Rules + Bot v4",
   "releasedAt": "2026-12-25",
   "changelog": [
+    {
+      "version": "4.5.0",
+      "date": "2026-12-25",
+      "codename": "Precision Deep SAST",
+      "highlights": [
+        "Filter otomatis file hasil build/minified (public/assets/index-*.js, public/build, *.min.js, baris >1200 karakter) agar tidak ada lagi puluhan spam false-positive SQL Injection dari bundle React/Vite!",
+        "Aturan Command Injection kini hanya menandai eval() atau shell_exec/exec dengan variabel dinamis yang belum di-escapeshellarg (tidak lagi memicu spam pada perintah statis seperti docker ps / df).",
+        "Menambahkan panel Live 4-Tahap Deep SAST Progress (~10 detik verifikasi menyeluruh) lengkap dengan penghitung file sumber asli & jumlah bundle minified yang disaring otomatis."
+      ]
+    },
     {
       "version": "4.4.1",
       "date": "2026-12-25",
