@@ -1,92 +1,38 @@
-version: "3.9"
+# =============================================================================
+# BugScoutWeb — Docker Compose untuk Server MSS (Port 5001 + mss-db)
+# Domain Publik: https://bugscout.xie.my.id
+# =============================================================================
 
 services:
-  mariadb:
-    image: mariadb:10.11
-    container_name: bugscout-mariadb
-    restart: unless-stopped
-    environment:
-      MARIADB_ROOT_PASSWORD: root_secret_password
-      MARIADB_DATABASE: ${DB_NAME:-bugscoutweb}
-      MARIADB_USER: ${DB_USER:-bugscout_user}
-      MARIADB_PASSWORD: ${DB_PASSWORD:-change_me_strong_db_password}
-    command: --character-set-server=utf8mb4 --collation-server=utf8mb4_unicode_ci
-    ports:
-      - "3306:3306"
-    volumes:
-      - mariadb_data:/var/lib/mysql
-      - ./database/migrations/001_initial_schema.sql:/docker-entrypoint-initdb.d/001_initial_schema.sql:ro
-    healthcheck:
-      test: ["CMD", "healthcheck.sh", "--connect", "--innodb_initialized"]
-      interval: 10s
-      timeout: 5s
-      retries: 5
-
-  redis:
-    image: redis:7-alpine
-    container_name: bugscout-redis
-    restart: unless-stopped
-    ports:
-      - "6379:6379"
-    volumes:
-      - redis_data:/data
-    healthcheck:
-      test: ["CMD", "redis-cli", "ping"]
-      interval: 10s
-      timeout: 5s
-      retries: 5
-
-  backend:
+  bugscoutweb:
     build:
-      context: ./backend
-    container_name: bugscout-backend
-    restart: unless-stopped
+      context: .
+      dockerfile: Dockerfile
+    container_name: bugscoutweb
+    restart: always
+    ports:
+      - "5001:5001"
     env_file:
       - .env
     environment:
-      DB_HOST: mariadb
-      REDIS_HOST: redis
+      NODE_ENV: production
+      PORT: 5001
+      FRONTEND_URL: https://bugscout.xie.my.id
+      DB_HOST: ${DB_HOST:-mss-db}
+      DB_PORT: ${DB_PORT:-3306}
+      DB_NAME: ${DB_NAME:-db_bugscoutweb}
+      USE_REDIS_QUEUE: "false"
       STORAGE_DIR: /app/storage
-    ports:
-      - "4000:4000"
+      SAST_BASE_DIR: /host-www
+      BOT_HEADLESS: "true"
     volumes:
-      - shared_storage:/app/storage
-    depends_on:
-      mariadb:
-        condition: service_healthy
-      redis:
-        condition: service_healthy
+      - ./storage:/app/storage
+      # Read-only mount agar fitur Audit Kodingan (SAST) bisa memindai semua proyek di /var/www/
+      - /var/www:/host-www:ro
+    networks:
+      - mss-network
 
-  worker:
-    build:
-      context: ./worker
-    container_name: bugscout-worker
-    restart: unless-stopped
-    env_file:
-      - .env
-    environment:
-      DB_HOST: mariadb
-      REDIS_HOST: redis
-      STORAGE_DIR: /app/storage
-    volumes:
-      - shared_storage:/app/storage
-    depends_on:
-      mariadb:
-        condition: service_healthy
-      redis:
-        condition: service_healthy
-
-  frontend:
-    build:
-      context: ./frontend
-    container_name: bugscout-frontend
-    restart: unless-stopped
-    ports:
-      - "5173:80"
-    depends_on:
-      - backend
-
-volumes:
-  mariadb_data:
-  redis_data:
-  shared_storage:
+networks:
+  mss-network:
+    external: true
+    name: mss-server-panel_mss-network

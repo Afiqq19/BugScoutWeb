@@ -1,5 +1,7 @@
+import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { env } from '../config/env.js';
 import { AppError, asyncHandler } from '../middleware/errorHandler.js';
 import { listSiblingWorkspaces, runSourceCodeAudit } from '../services/codeAuditService.js';
 import { generateCodeAuditPdfBuffer } from '../services/pdfService.js';
@@ -8,14 +10,24 @@ import { recordAuditLog } from '../services/auditService.js';
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 const PROJECT_ROOT = path.resolve(__dirname, '../../../');
-const PARENT_WORKSPACE_DIR = path.dirname(PROJECT_ROOT);
+
+function resolveWorkspacesBaseDir() {
+  if (env.sastBaseDir && fs.existsSync(env.sastBaseDir)) {
+    return env.sastBaseDir;
+  }
+  if (fs.existsSync('/host-www')) {
+    return '/host-www';
+  }
+  return path.dirname(PROJECT_ROOT);
+}
 
 export const getWorkspaces = asyncHandler(async (_req, res) => {
-  const workspaces = await listSiblingWorkspaces(PARENT_WORKSPACE_DIR);
+  const baseDir = resolveWorkspacesBaseDir();
+  const workspaces = await listSiblingWorkspaces(baseDir);
   res.json({
     success: true,
-    baseDir: PARENT_WORKSPACE_DIR,
-    currentProject: PROJECT_ROOT,
+    baseDir,
+    currentProject: fs.existsSync('/host-www/BugScoutWeb') ? '/host-www/BugScoutWeb' : PROJECT_ROOT,
     workspaces,
   });
 });

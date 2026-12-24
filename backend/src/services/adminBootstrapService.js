@@ -1,6 +1,47 @@
+import fs from 'node:fs/promises';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
 import bcrypt from 'bcryptjs';
+import mysql from 'mysql2/promise';
 import { query } from '../config/database.js';
 import { env } from '../config/env.js';
+
+const __filename = fileURLToPath(import.meta.url);
+const __dirname = path.dirname(__filename);
+
+async function ensureInitialSchemaLoaded() {
+  const tableCheck = await query(
+    `SELECT COUNT(*) AS cnt
+     FROM INFORMATION_SCHEMA.TABLES
+     WHERE TABLE_SCHEMA = ? AND TABLE_NAME = 'users'`,
+    [env.db.database]
+  );
+
+  if (Number(tableCheck?.[0]?.cnt || 0) > 0) {
+    return;
+  }
+
+  console.log(`[Bootstrap] Tabel belum ada di '${env.db.database}', menjalankan migrasi otomatis...`);
+  const sqlPath = path.resolve(__dirname, '../../../database/migrations/001_initial_schema.sql');
+  const sql = await fs.readFile(sqlPath, 'utf8');
+
+  const conn = await mysql.createConnection({
+    host: env.db.host,
+    port: env.db.port,
+    user: env.db.user,
+    password: env.db.password,
+    database: env.db.database,
+    multipleStatements: true,
+    charset: 'utf8mb4',
+  });
+
+  try {
+    await conn.query(sql);
+    console.log(`[Bootstrap] Migrasi otomatis 001_initial_schema.sql selesai di '${env.db.database}'.`);
+  } finally {
+    await conn.end();
+  }
+}
 
 async function ensureUserColumn(columnName, definitionSql, afterColumn) {
   const colCheck = await query(
@@ -20,10 +61,12 @@ async function ensureUserColumn(columnName, definitionSql, afterColumn) {
 }
 
 /**
- * Memastikan kolom `username` dan kolom Face ID tersedia di tabel `users`,
- * serta akun Admin awal sudah ada tanpa menimpa perubahan profil/password dari UI.
+ * Memastikan seluruh skema tabel, kolom Face ID, kolom telemetri bot,
+ * dan akun Admin awal tersedia otomatis saat server/Docker mulai berjalan.
  */
 export async function ensureAdminAccount() {
+  await ensureInitialSchemaLoaded();
+
   const addedUsername = await ensureUserColumn('username', 'VARCHAR(80) NULL DEFAULT NULL', 'name');
   if (addedUsername) {
     await query('ALTER TABLE `users` ADD UNIQUE KEY `uq_users_username` (`username`)').catch(() => {});
@@ -34,7 +77,6 @@ export async function ensureAdminAccount() {
   await ensureUserColumn('face_failed_attempts', 'INT UNSIGNED NOT NULL DEFAULT 0', 'face_registered_at');
   await ensureUserColumn('face_locked_until', 'DATETIME NULL DEFAULT NULL', 'face_failed_attempts');
 
-  // Pastikan kolom progress real-time ada di tabel scan_jobs
   for (const [col, def, afterCol] of [
     ['progress_percent', 'TINYINT UNSIGNED NOT NULL DEFAULT 0', 'status'],
     ['progress_message', 'VARCHAR(255) NULL DEFAULT NULL', 'progress_percent'],
@@ -50,7 +92,6 @@ export async function ensureAdminAccount() {
     }
   }
 
-  // Pastikan kolom telemetri bot ada di tabel scan_screenshots
   for (const [col, def, afterCol] of [
     ['load_time_ms', 'INT UNSIGNED NULL DEFAULT NULL', 'http_status'],
     ['console_errors_json', 'TEXT NULL DEFAULT NULL', 'console_errors_count'],

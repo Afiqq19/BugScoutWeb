@@ -13,6 +13,8 @@ export const env = {
   nodeEnv: process.env.NODE_ENV || 'development',
   port: Number(process.env.PORT || 4000),
   frontendUrl: process.env.FRONTEND_URL || 'http://localhost:5173',
+  deployKey: process.env.DEPLOY_KEY || 'mss-191204',
+  sastBaseDir: process.env.SAST_BASE_DIR || '',
   storageDir: path.resolve(
     __dirname,
     '../../../',
