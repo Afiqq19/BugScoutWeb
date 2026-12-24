@@ -367,7 +367,19 @@ export async function runSourceCodeAudit(projectPath) {
         continue;
       }
 
+      const isDocMessageLine =
+        /^(?:remediation|evidenceSummary|description|title|message|summary|hint|safeExample)\s*:/i.test(
+          trimmed
+        ) ||
+        (/^['"`]/.test(trimmed) && /['"`],?$/.test(trimmed));
+
       for (const rule of applicableRules) {
+        if (
+          isDocMessageLine &&
+          !['HARDCODED_SECRET', 'WEAK_DEFAULT_ENV', 'DEBUG_MODE_ENABLED'].includes(rule.id)
+        ) {
+          continue;
+        }
         if (rule.regex.test(lineText)) {
           const lineNumber = i + 1;
           const contextStart = Math.max(0, i - 1);

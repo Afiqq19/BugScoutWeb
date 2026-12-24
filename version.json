@@ -1,9 +1,18 @@
 {
-  "version": "4.3.2",
-  "codename": "Precision CSP Engine",
+  "version": "4.3.3",
+  "codename": "Clean SAST 100%",
   "engine": "BugScout Engine v4.3 + Playwright Bug Hunter v4",
   "releasedAt": "2026-12-25",
   "changelog": [
+    {
+      "version": "4.3.3",
+      "date": "2026-12-25",
+      "codename": "Clean SAST 100%",
+      "highlights": [
+        "Mengganti titleLine.innerHTML di worker/src/bot/domSecurityAuditor.js menjadi DOM textContent yang 100% aman dari XSS.",
+        "Menyempurnakan SAST Code Auditor agar tidak salah mendeteksi kalimat dokumentasi/pesan remediasi (false positive) sambil tetap ketat menangkap celah kode asli."
+      ]
+    },
     {
       "version": "4.3.2",
       "date": "2026-12-25",

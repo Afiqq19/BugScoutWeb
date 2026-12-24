@@ -646,10 +646,13 @@ export async function injectVisualAuditOverlay(
         const titleLine = document.createElement('div');
         titleLine.style.cssText =
           'display:flex;align-items:center;gap:8px;font-size:12px;font-weight:800;letter-spacing:0.3px;';
-        titleLine.innerHTML =
+        const titleBadge = document.createElement('span');
+        titleBadge.style.color = totalIssues > 0 ? '#fb7185' : '#34d399';
+        titleBadge.textContent =
           totalIssues > 0
-            ? `<span style="color:#fb7185;">● BUGSCOUT BOT v4 — ${totalIssues} BUG / MASALAH TERDETEKSI</span>`
-            : `<span style="color:#34d399;">● BUGSCOUT BOT v4 — FITUR BERSIH</span>`;
+            ? `● BUGSCOUT BOT v4 — ${totalIssues} BUG / MASALAH TERDETEKSI`
+            : '● BUGSCOUT BOT v4 — FITUR BERSIH';
+        titleLine.appendChild(titleBadge);
 
         const metaLine = document.createElement('div');
         metaLine.style.cssText = 'font-size:10px;color:#94a3b8;margin-top:3px;';
