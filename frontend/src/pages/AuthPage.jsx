@@ -305,7 +305,7 @@ export default function AuthPage() {
                           autoComplete="username"
                           value={identifier}
                           onChange={(e) => setIdentifier(e.target.value)}
-                          placeholder="msyafiq19 atau projek.msyafiq19@gmail.com"
+                          placeholder="Masukkan username atau email admin"
                           className="input-field py-3"
                         />
                       </div>
@@ -382,7 +382,7 @@ export default function AuthPage() {
                         onClick={() => navigate('/dashboard', { replace: true })}
                         className="text-[11px] text-slate-500 hover:text-slate-300 underline"
                       >
-                        Lewati dulu (bisa daftar nanti di Profil & Keamanan)
+                        Lewati dulu (bisa daftar nanti di Pengaturan)
                       </button>
                     </div>
                   </div>

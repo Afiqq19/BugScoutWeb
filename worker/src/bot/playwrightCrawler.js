@@ -12,6 +12,7 @@ import {
   isMutatingHttpMethod,
   isSafeCrawlUrl,
 } from './botSafetyGuard.js';
+import { resolveChromiumExecutablePath } from './chromiumLocator.js';
 import {
   auditBrowserStorageAndCookies,
   auditPageDomAndHealth,
@@ -52,7 +53,9 @@ export async function runPlaywrightAuthenticatedCrawl({
 
   await onProgress(62, 'Bot Playwright v4: Menyalakan Chromium Visual Bug Hunter...');
 
+  const chromiumExecutablePath = resolveChromiumExecutablePath(chromium);
   const browser = await chromium.launch({
+    ...(chromiumExecutablePath ? { executablePath: chromiumExecutablePath } : {}),
     headless: env.botHeadless,
     args: ['--no-sandbox', '--disable-setuid-sandbox', '--disable-dev-shm-usage'],
   });

@@ -1,9 +1,18 @@
 {
-  "version": "4.1.1",
-  "codename": "Unified Settings Menu",
+  "version": "4.1.2",
+  "codename": "Hardened Login & Chromium Auto-Detect",
   "engine": "BugScout Engine v4.1 + Playwright Bug Hunter v4",
   "releasedAt": "2026-12-25",
   "changelog": [
+    {
+      "version": "4.1.2",
+      "date": "2026-12-25",
+      "codename": "Hardened Login & Chromium Auto-Detect",
+      "highlights": [
+        "Menghapus bocoran username/email asli dari placeholder halaman Login agar identitas Admin tetap rahasia.",
+        "Menambahkan Auto-Detect binary Chromium Playwright (/ms-playwright) agar status Playwright Chromium Engine hijau & Bot Bug Hunter v4 berjalan mulus di Docker MSS."
+      ]
+    },
     {
       "version": "4.1.1",
       "date": "2026-12-25",

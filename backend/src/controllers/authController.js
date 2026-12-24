@@ -94,8 +94,11 @@ async function resetAuthLockout(userId) {
 
 async function checkPlaywrightChromiumReady() {
   try {
-    const { chromium } = await import('../../../worker/node_modules/playwright/index.mjs');
-    const exePath = chromium.executablePath();
+    const [{ chromium }, { resolveChromiumExecutablePath }] = await Promise.all([
+      import('../../../worker/node_modules/playwright/index.mjs'),
+      import('../../../worker/src/bot/chromiumLocator.js'),
+    ]);
+    const exePath = resolveChromiumExecutablePath(chromium);
     return Boolean(exePath && fs.existsSync(exePath));
   } catch {
     return false;
