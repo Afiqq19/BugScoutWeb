@@ -78,6 +78,16 @@ const ENRICHMENT_PATTERNS = [
     ],
   },
   {
+    match: /cors|arbitrary origin|access-control-allow-origin/i,
+    where: 'Konfigurasi CORS Backend / API / Web Server (Access-Control-Allow-Origin)',
+    impact:
+      'Konfigurasi CORS terlalu longgar (wildcard `*` atau memantulkan Origin sembarang bersamaan dengan Access-Control-Allow-Credentials: true) memungkinkan website asing membaca data sensitif API pengguna yang sedang login di browsernya.',
+    steps: [
+      'Ganti refleksi Origin otomatis / wildcard `*` dengan daftar whitelist domain resmi frontend Anda saja.',
+      'Kembalikan `false` (tolak) untuk Origin di luar whitelist agar header `Access-Control-Allow-Origin` tidak pernah dipantulkan ke situs asing.',
+    ],
+  },
+  {
     match: /cookie|xsrf-token|session/i,
     where: 'Konfigurasi Session Cookie Aplikasi (Backend / Laravel config/session.php / Express cookie options)',
     impact:
@@ -86,16 +96,6 @@ const ENRICHMENT_PATTERNS = [
       'Di Laravel: buka `.env` lalu atur `SESSION_SECURE_COOKIE=true`, dan di `config/session.php` pastikan `http_only => true` serta `same_site => \'lax\'`.',
       'Di Express.js/Node.js: atur opsi cookie `{ httpOnly: true, secure: true, sameSite: \'lax\' }`.',
       'Setelah mengubah konfigurasi, jalankan clear cache (`php artisan config:clear`) dan login ulang untuk memverifikasi atribut cookie baru.',
-    ],
-  },
-  {
-    match: /cors/i,
-    where: 'Konfigurasi CORS Backend / API / Web Server (Access-Control-Allow-Origin)',
-    impact:
-      'Konfigurasi CORS terlalu longgar (wildcard `*` atau memantulkan Origin sembarang dengan credentials) memungkinkan website asing membaca data sensitif API pengguna yang sedang login di browsernya.',
-    steps: [
-      'Ganti wildcard `*` dengan daftar whitelist domain resmi frontend Anda saja.',
-      'Jangan pernah mengaktifkan `Access-Control-Allow-Credentials: true` bersamaan dengan Origin yang tidak diverifikasi ketat.',
     ],
   },
   {

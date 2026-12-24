@@ -20,17 +20,41 @@ export function createApp() {
   app.use(
     helmet({
       crossOriginResourcePolicy: { policy: 'cross-origin' },
-      // Izinkan model AI wajah (blob/wasm/camera) & font Google berjalan mulus di SPA
-      contentSecurityPolicy: false,
+      crossOriginOpenerPolicy: { policy: 'same-origin-allow-popups' },
+      contentSecurityPolicy: {
+        useDefaults: false,
+        directives: {
+          defaultSrc: ["'self'"],
+          scriptSrc: ["'self'", "'wasm-unsafe-eval'"],
+          styleSrc: ["'self'", "'unsafe-inline'", 'https://fonts.googleapis.com'],
+          fontSrc: ["'self'", 'data:', 'https://fonts.gstatic.com'],
+          imgSrc: ["'self'", 'data:', 'blob:', 'https:'],
+          connectSrc: ["'self'", 'data:', 'blob:'],
+          mediaSrc: ["'self'", 'blob:'],
+          workerSrc: ["'self'", 'blob:'],
+          objectSrc: ["'none'"],
+          baseUri: ["'self'"],
+          frameAncestors: ["'self'"],
+        },
+      },
     })
   );
 
-  // Izinkan domain produksi (bugscout.xie.my.id), IP LAN MSS, dan localhost dev
+  // Batasi izin perangkat browser (izinkan kamera hanya untuk domain sendiri demi Face ID)
+  app.use((_req, res, next) => {
+    res.setHeader(
+      'Permissions-Policy',
+      'camera=(self), microphone=(), geolocation=(), payment=(), usb=()'
+    );
+    next();
+  });
+
+  // Whitelist ketat CORS: hanya domain resmi BugScoutWeb & localhost dev (blokir origin asing!)
   const allowedOrigins = new Set(
     [
       ...String(env.frontendUrl || '')
         .split(',')
-        .map((s) => s.trim())
+        .map((s) => s.trim().replace(/\/$/, ''))
         .filter(Boolean),
       'https://bugscout.xie.my.id',
       'http://192.168.1.100:5001',
@@ -42,10 +66,15 @@ export function createApp() {
   app.use(
     cors({
       origin(origin, callback) {
-        if (!origin || allowedOrigins.has(origin)) {
+        if (!origin) {
           return callback(null, true);
         }
-        return callback(null, true); // Same-host proxy / Cloudflare Tunnel kompatibel
+        const normalizedOrigin = origin.replace(/\/$/, '');
+        if (allowedOrigins.has(normalizedOrigin)) {
+          return callback(null, true);
+        }
+        // Tolak origin asing agar tidak memantulkan Access-Control-Allow-Origin sembarang
+        return callback(null, false);
       },
       credentials: true,
     })

@@ -1,9 +1,19 @@
 {
-  "version": "4.1.2",
-  "codename": "Hardened Login & Chromium Auto-Detect",
+  "version": "4.1.3",
+  "codename": "Self-Audit Hardened",
   "engine": "BugScout Engine v4.1 + Playwright Bug Hunter v4",
   "releasedAt": "2026-12-25",
   "changelog": [
+    {
+      "version": "4.1.3",
+      "date": "2026-12-25",
+      "codename": "Self-Audit Hardened",
+      "highlights": [
+        "Menutup celah CRITICAL CORS Arbitrary Origin Reflection di backend/src/app.js dengan whitelist domain ketat.",
+        "Mengaktifkan header Content-Security-Policy (CSP) ketat yang tetap kompatibel dengan Face ID (WASM/Kamera) & Three.js.",
+        "Menambahkan header Permissions-Policy (camera=(self), microphone=(), geolocation=()) & memperbaiki akurasi penjelasan temuan CORS."
+      ]
+    },
     {
       "version": "4.1.2",
       "date": "2026-12-25",
