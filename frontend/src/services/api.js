@@ -62,6 +62,20 @@ export const api = {
     return request('/version');
   },
 
+  getHealth() {
+    return request('/health');
+  },
+
+  getDeployInfo() {
+    return request('/mss-deploy/info');
+  },
+
+  triggerDeploy() {
+    return request('/mss-deploy/trigger', {
+      method: 'POST',
+    });
+  },
+
   login(identifier, password) {
     return request('/auth/login', {
       method: 'POST',

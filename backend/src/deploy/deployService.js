@@ -1,11 +1,42 @@
 import fs from 'node:fs';
-import { exec } from 'node:child_process';
+import { exec, execSync } from 'node:child_process';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 export const REPO_ROOT = path.resolve(__dirname, '../../../');
+
+function safeGitExec(args) {
+  try {
+    return execSync(`git -C "${REPO_ROOT}" ${args}`, {
+      stdio: ['ignore', 'pipe', 'ignore'],
+      timeout: 3000,
+    })
+      .toString()
+      .trim();
+  } catch {
+    return '';
+  }
+}
+
+export function getDeployGitMetadata() {
+  const branch = safeGitExec('rev-parse --abbrev-ref HEAD') || 'main';
+  const commit = safeGitExec('rev-parse --short HEAD') || 'live';
+  const lastCommitMessage = safeGitExec('log -1 --pretty=%s') || 'Build produksi aktif';
+  const lastCommitDate = safeGitExec('log -1 --pretty=%ci') || '';
+
+  return {
+    branch,
+    commit,
+    lastCommitMessage,
+    lastCommitDate,
+    nodeVersion: process.version,
+    uptimeSeconds: Math.floor(process.uptime()),
+    platform: process.platform,
+    repoRoot: REPO_ROOT,
+  };
+}
 
 function runShellStep(command, cwd = REPO_ROOT, timeout = 120000) {
   return new Promise((resolve) => {

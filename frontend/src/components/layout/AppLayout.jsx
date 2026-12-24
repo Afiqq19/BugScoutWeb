@@ -19,6 +19,7 @@ import {
   Sparkles,
   GitCommit,
   CheckCircle2,
+  Rocket,
 } from 'lucide-react';
 import { useAuth } from '../../context/AuthContext.jsx';
 import { api } from '../../services/api.js';
@@ -40,10 +41,11 @@ const NAV_GROUPS = [
     ],
   },
   {
-    title: 'Laporan & Keamanan',
+    title: 'Laporan & Pengaturan',
     items: [
       { to: '/history', label: 'Riwayat & Audit', icon: History },
       { to: '/profile', label: 'Profil & Keamanan', icon: UserCog },
+      { to: '/profile?tab=deploy', label: 'Deploy & Update', icon: Rocket },
     ],
   },
 ];
@@ -85,9 +87,11 @@ export default function AppLayout({ children }) {
       .catch(() => {});
   }, []);
 
-  const pageTitle =
-    PAGE_TITLES[location.pathname] ||
-    (location.pathname.startsWith('/scans/') ? 'Laporan Detail Pemindaian' : 'BugScoutWeb Console');
+  const isDeployTab = location.pathname === '/profile' && location.search.includes('tab=deploy');
+  const pageTitle = isDeployTab
+    ? 'Deploy & Update Server MSS'
+    : PAGE_TITLES[location.pathname] ||
+      (location.pathname.startsWith('/scans/') ? 'Laporan Detail Pemindaian' : 'BugScoutWeb Console');
 
   function handleLogout() {
     logout();
@@ -147,32 +151,37 @@ export default function AppLayout({ children }) {
               <div className="px-3 text-[10px] font-bold uppercase tracking-widest text-slate-500">
                 {group.title}
               </div>
-              {group.items.map(({ to, label, icon: Icon }) => (
-                <NavLink
-                  key={to}
-                  to={to}
-                  onClick={() => setMobileOpen(false)}
-                  className={({ isActive }) =>
-                    `relative flex items-center gap-3 px-3.5 py-2.5 rounded-xl text-sm font-medium transition ${
-                      isActive ? 'text-cyan-200' : 'text-slate-400 hover:text-slate-100 hover:bg-slate-800/50'
-                    }`
-                  }
-                >
-                  {({ isActive }) => (
-                    <>
-                      {isActive && (
-                        <motion.span
-                          layoutId="activeNavPill"
-                          className="absolute inset-0 rounded-xl bg-gradient-to-r from-cyan-500/20 via-sky-500/10 to-emerald-500/10 border border-cyan-400/35 shadow-md shadow-cyan-950/40"
-                          transition={{ type: 'spring', stiffness: 380, damping: 32 }}
-                        />
-                      )}
-                      <Icon className={`h-4 w-4 relative z-10 ${isActive ? 'text-cyan-300' : ''}`} />
-                      <span className="relative z-10">{label}</span>
-                    </>
-                  )}
-                </NavLink>
-              ))}
+              {group.items.map(({ to, label, icon: Icon }) => {
+                const isItemActive =
+                  to === '/profile?tab=deploy'
+                    ? location.pathname === '/profile' && location.search.includes('tab=deploy')
+                    : to === '/profile'
+                    ? location.pathname === '/profile' && !location.search.includes('tab=deploy')
+                    : location.pathname === to || location.pathname.startsWith(`${to}/`);
+
+                return (
+                  <NavLink
+                    key={to}
+                    to={to}
+                    onClick={() => setMobileOpen(false)}
+                    className={`relative flex items-center gap-3 px-3.5 py-2.5 rounded-xl text-sm font-medium transition ${
+                      isItemActive
+                        ? 'text-cyan-200'
+                        : 'text-slate-400 hover:text-slate-100 hover:bg-slate-800/50'
+                    }`}
+                  >
+                    {isItemActive && (
+                      <motion.span
+                        layoutId="activeNavPill"
+                        className="absolute inset-0 rounded-xl bg-gradient-to-r from-cyan-500/20 via-sky-500/10 to-emerald-500/10 border border-cyan-400/35 shadow-md shadow-cyan-950/40"
+                        transition={{ type: 'spring', stiffness: 380, damping: 32 }}
+                      />
+                    )}
+                    <Icon className={`h-4 w-4 relative z-10 ${isItemActive ? 'text-cyan-300' : ''}`} />
+                    <span className="relative z-10">{label}</span>
+                  </NavLink>
+                );
+              })}
             </div>
           ))}
         </nav>

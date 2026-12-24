@@ -1,9 +1,19 @@
 {
-  "version": "4.0.0",
-  "codename": "Sentinel Vision",
-  "engine": "BugScout Engine v4.0 + Playwright Bug Hunter v4",
+  "version": "4.1.0",
+  "codename": "Deploy & Settings Center",
+  "engine": "BugScout Engine v4.1 + Playwright Bug Hunter v4",
   "releasedAt": "2026-12-25",
   "changelog": [
+    {
+      "version": "4.1.0",
+      "date": "2026-12-25",
+      "codename": "Deploy & Settings Center",
+      "highlights": [
+        "Menu baru 'Deploy & Update' di Sidebar + tab khusus Auto-Deploy MSS langsung di Pengaturan.",
+        "Tombol 1-Klik 'Jalankan Auto-Deploy Sekarang' langsung dari dashboard Admin lengkap dengan terminal log live, status Git/Uptime server, link bookmark yang bisa di-mask/salin, dan riwayat deploy.",
+        "Halaman Profil & Keamanan dirapikan menjadi 3 tab modern (Profil & Password, Keamanan & Face ID, Deploy & Update) lengkap dengan header ringkas Admin & progress bar kesiapan keamanan sistem."
+      ]
+    },
     {
       "version": "4.0.0",
       "date": "2026-12-25",
