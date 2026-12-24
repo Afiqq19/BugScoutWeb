@@ -139,6 +139,27 @@ export const getFaceAuthStatus = asyncHandler(async (_req, res) => {
   }
 
   const admin = rows[0];
+  let faceEnrolled = Boolean(admin.face_descriptor_encrypted);
+  let reenrollNotice = '';
+
+  // Pastikan data wajah terenkripsi masih valid terhadap ENCRYPTION_KEY saat ini
+  if (faceEnrolled) {
+    try {
+      JSON.parse(decryptSecret(admin.face_descriptor_encrypted));
+    } catch {
+      await query(
+        `UPDATE users
+         SET face_descriptor_encrypted = NULL, face_registered_at = NULL,
+             face_failed_attempts = 0, face_locked_until = NULL
+         WHERE id = ?`,
+        [admin.id]
+      );
+      faceEnrolled = false;
+      reenrollNotice =
+        'Kunci enkripsi server telah diperbarui sehingga Face ID lama direset demi keamanan. Silakan masuk dengan Password 1x untuk mendaftarkan wajah baru.';
+    }
+  }
+
   const lock = getLockoutState(admin);
 
   // Jika masa lockout 5 menit sudah habis, reset counter gagal otomatis
@@ -150,8 +171,9 @@ export const getFaceAuthStatus = asyncHandler(async (_req, res) => {
 
   res.json({
     success: true,
-    faceEnrolled: Boolean(admin.face_descriptor_encrypted),
-    faceRegisteredAt: admin.face_registered_at,
+    faceEnrolled,
+    reenrollNotice,
+    faceRegisteredAt: faceEnrolled ? admin.face_registered_at : null,
     isLocked: lock.isLocked,
     lockedUntil: lock.lockedUntil,
     remainingSeconds: lock.remainingSeconds,
@@ -216,7 +238,23 @@ export const verifyFaceLogin = asyncHandler(async (req, res) => {
     throw new AppError(err.message, 400, 'INVALID_FACE_DESCRIPTOR');
   }
 
-  const storedVector = JSON.parse(decryptSecret(admin.face_descriptor_encrypted));
+  let storedVector;
+  try {
+    storedVector = JSON.parse(decryptSecret(admin.face_descriptor_encrypted));
+  } catch {
+    await query(
+      `UPDATE users
+       SET face_descriptor_encrypted = NULL, face_registered_at = NULL,
+           face_failed_attempts = 0, face_locked_until = NULL
+       WHERE id = ?`,
+      [admin.id]
+    );
+    throw new AppError(
+      'Kunci enkripsi server telah diperbarui. Silakan masuk dengan Password 1x lalu daftarkan ulang Face ID Anda.',
+      409,
+      'FACE_REENROLL_REQUIRED'
+    );
+  }
   const comparison = compareFaceDescriptors(storedVector, probeVector);
 
   if (!comparison.matched) {

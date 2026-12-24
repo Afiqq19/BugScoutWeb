@@ -15,7 +15,6 @@ import {
 } from 'lucide-react';
 import { useAuth } from '../context/AuthContext.jsx';
 import { api } from '../services/api.js';
-import CyberGlobeCanvas from '../components/visuals/CyberGlobeCanvas.jsx';
 import FaceScanner from '../components/auth/FaceScanner.jsx';
 
 export default function AuthPage() {
@@ -56,6 +55,9 @@ export default function AuthPage() {
         setRemainingSec(0);
       }
 
+      if (res.reenrollNotice) {
+        setError(res.reenrollNotice);
+      }
       setStep(res.faceEnrolled ? 'face_verify' : 'password');
     } catch (err) {
       setError(err.message);
@@ -98,6 +100,11 @@ export default function AuthPage() {
 
   function applyAuthError(err) {
     setError(err.message);
+    if (err.code === 'FACE_REENROLL_REQUIRED') {
+      setFaceEnrolled(false);
+      setStep('password');
+      return;
+    }
     if (err.code === 'AUTH_LOCKED' && err.details?.lockedUntil) {
       const until = new Date(err.details.lockedUntil).getTime();
       setLockedUntilMs(until);
@@ -115,9 +122,11 @@ export default function AuthPage() {
     try {
       const res = await loginWithFace(descriptor);
       setSuccessMsg(res.message || 'Verifikasi wajah berhasil! Membuka Beranda...');
-      setTimeout(() => navigate('/dashboard', { replace: true }), 650);
+      setTimeout(() => navigate('/dashboard', { replace: true }), 550);
+      return true;
     } catch (err) {
       applyAuthError(err);
+      return false;
     } finally {
       setBusy(false);
     }
@@ -162,11 +171,15 @@ export default function AuthPage() {
   }
 
   return (
-    <div className="min-h-screen cyber-bg relative overflow-hidden flex flex-col items-center justify-center p-5">
-      {/* Latar 3D Three.js */}
-      <div className="absolute inset-0 opacity-50 pointer-events-none">
-        <CyberGlobeCanvas variant="hero" />
-      </div>
+    <div className="min-h-screen cyber-bg relative overflow-hidden flex flex-col items-center justify-center p-4 sm:p-5">
+      {/* Latar Glow CSS Ringan (tanpa beban WebGL 3D ganda agar kamera Face ID super mulus di HP) */}
+      <div
+        className="absolute inset-0 pointer-events-none"
+        style={{
+          background:
+            'radial-gradient(ellipse 65% 45% at 20% 10%, rgba(34,211,238,0.14), transparent 60%), radial-gradient(ellipse 55% 45% at 85% 90%, rgba(16,185,129,0.12), transparent 60%)',
+        }}
+      />
 
       <motion.div
         initial={{ opacity: 0, y: 18, scale: 0.98 }}
@@ -261,9 +274,9 @@ export default function AuthPage() {
 
                     <FaceScanner
                       mode="verify"
+                      autoVerify
                       busy={busy}
                       disabled={isLocked}
-                      actionLabel="Verifikasi Wajah & Masuk Beranda"
                       onCaptureDescriptor={handleFaceVerify}
                     />
 

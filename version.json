@@ -1,9 +1,19 @@
 {
-  "version": "4.1.3",
-  "codename": "Self-Audit Hardened",
-  "engine": "BugScout Engine v4.1 + Playwright Bug Hunter v4",
+  "version": "4.2.0",
+  "codename": "Turbo Hands-Free Face ID",
+  "engine": "BugScout Engine v4.2 + Playwright Bug Hunter v4",
   "releasedAt": "2026-12-25",
   "changelog": [
+    {
+      "version": "4.2.0",
+      "date": "2026-12-25",
+      "codename": "Turbo Hands-Free Face ID",
+      "highlights": [
+        "Verifikasi Face ID sekarang 100% OTOMATIS (tanpa perlu tekan tombol) dengan visualisasi Live 68-Titik Mesh wajah di atas kamera!",
+        "Hapus beban WebGL 3D ganda di halaman Login + resolusi kamera ringan (480×360) sehingga super cepat & anti-lemot di HP.",
+        "Auto-recovery jika ENCRYPTION_KEY server baru diganti (tidak lagi error HTTP 500) + penghitung sisa percobaan 3/3 → 2/3 → 1/3 → Lockout 5 menit berjalan akurat."
+      ]
+    },
     {
       "version": "4.1.3",
       "date": "2026-12-25",
