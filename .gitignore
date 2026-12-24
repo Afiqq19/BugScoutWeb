@@ -1,0 +1,31 @@
+# Dependencies
+node_modules/
+frontend/node_modules/
+backend/node_modules/
+worker/node_modules/
+
+# Environment variables
+.env
+backend/.env
+worker/.env
+frontend/.env
+.env.local
+
+# Build outputs
+frontend/dist/
+dist/
+build/
+
+# Runtime storage & logs
+storage/
+logs/
+*.log
+
+# OS & IDE
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/
+
+# Local private notes (excluded from GitHub)
+PANDUAN_HOSTING_MSS_PORT_9007.txt

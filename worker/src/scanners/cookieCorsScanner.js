@@ -1,0 +1,90 @@
+import { createFinding } from '../utils/owaspMapper.js';
+
+function getSetCookieHeaders(headers) {
+  if (typeof headers.getSetCookie === 'function') {
+    return headers.getSetCookie();
+  }
+  const single = headers.get('set-cookie');
+  return single ? [single] : [];
+}
+
+/**
+ * 5. Cookie & CORS Security Scanner
+ * Memeriksa atribut Secure, HttpOnly, SameSite pada cookie dan konfigurasi CORS.
+ */
+export async function scanCookiesAndCors(url, headers, httpClient) {
+  const findings = [];
+  const isHttps = url.startsWith('https://');
+  const setCookies = getSetCookieHeaders(headers);
+
+  for (const rawCookie of setCookies) {
+    const cookieName = rawCookie.split('=')[0]?.trim() || 'cookie';
+    const lower = rawCookie.toLowerCase();
+    const missingFlags = [];
+
+    if (isHttps && !lower.includes('secure')) missingFlags.push('Secure');
+    if (!lower.includes('httponly')) missingFlags.push('HttpOnly');
+    if (!lower.includes('samesite=')) missingFlags.push('SameSite');
+
+    if (missingFlags.length > 0) {
+      const isSessionLike = /(sess|sid|token|auth|jwt|laravel|wp_logged_in)/i.test(cookieName);
+      findings.push(
+        createFinding({
+          category: 'cookie_cors',
+          title: `Atribut Keamanan Cookie '${cookieName}' Tidak Lengkap`,
+          severity: isSessionLike ? 'high' : 'medium',
+          owaspKey: 'A07',
+          urlAffected: url,
+          evidenceSummary: `Cookie '${cookieName}' tidak memiliki atribut: ${missingFlags.join(', ')}.`,
+          remediation:
+            'Tambahkan atribut Secure, HttpOnly, dan SameSite=Lax (atau Strict) pada setiap cookie sesi agar tidak dapat dicuri via JavaScript (XSS) maupun CSRF.',
+          configSnippet: `# Laravel (config/session.php)\n'secure' => true,\n'http_only' => true,\n'same_site' => 'lax',\n\n# Express.js\nres.cookie('${cookieName}', value, { httpOnly: true, secure: true, sameSite: 'lax' });`,
+        })
+      );
+    }
+  }
+
+  // Cek CORS misconfiguration dengan Origin uji coba tidak terpercaya
+  try {
+    const testOrigin = 'https://evil-cors-check.invalid';
+    const { response } = await httpClient.fetch(url, {
+      method: 'GET',
+      headers: { Origin: testOrigin },
+    });
+    const acao = response.headers.get('access-control-allow-origin');
+    const acac = response.headers.get('access-control-allow-credentials');
+
+    if (acao === testOrigin && acac?.toLowerCase() === 'true') {
+      findings.push(
+        createFinding({
+          category: 'cookie_cors',
+          title: 'Konfigurasi CORS Berbahaya: Arbitrary Origin Reflection dengan Credentials',
+          severity: 'critical',
+          owaspKey: 'A01',
+          urlAffected: url,
+          evidenceSummary: `Server memantulkan Origin sembarang (${testOrigin}) bersamaan dengan Access-Control-Allow-Credentials: true.`,
+          remediation:
+            'Gunakan whitelist domain yang eksplisit untuk Access-Control-Allow-Origin dan jangan pernah memantulkan header Origin secara otomatis jika credentials diaktifkan.',
+          configSnippet: `# Nginx whitelist CORS\nset $cors_origin "";\nif ($http_origin ~* "^https://(app|admin)\\.domain-anda\\.com$") {\n    set $cors_origin $http_origin;\n}\nadd_header Access-Control-Allow-Origin $cors_origin always;`,
+        })
+      );
+    } else if (acao === '*') {
+      findings.push(
+        createFinding({
+          category: 'cookie_cors',
+          title: 'Konfigurasi CORS Menggunakan Wildcard (*)',
+          severity: acac?.toLowerCase() === 'true' ? 'high' : 'low',
+          owaspKey: 'A05',
+          urlAffected: url,
+          evidenceSummary: `Server mengirimkan Access-Control-Allow-Origin: * (Allow-Credentials: ${acac || 'tidak ada'}).`,
+          remediation:
+            'Jika endpoint mengembalikan data privat/internal, batasi Access-Control-Allow-Origin hanya pada domain frontend resmi Anda.',
+        })
+      );
+    }
+  } catch {
+    // Abaikan jika gagal test CORS
+  }
+
+  return findings;
+}

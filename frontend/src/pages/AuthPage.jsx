@@ -1,0 +1,404 @@
+import React, { useEffect, useState } from 'react';
+import { Navigate, useNavigate } from 'react-router-dom';
+import { motion } from 'framer-motion';
+import {
+  Shield,
+  Lock,
+  Eye,
+  EyeOff,
+  ScanFace,
+  KeyRound,
+  ShieldAlert,
+  Clock,
+  CheckCircle2,
+  Loader2,
+} from 'lucide-react';
+import { useAuth } from '../context/AuthContext.jsx';
+import { api } from '../services/api.js';
+import CyberGlobeCanvas from '../components/visuals/CyberGlobeCanvas.jsx';
+import FaceScanner from '../components/auth/FaceScanner.jsx';
+
+export default function AuthPage() {
+  const { user, login, loginWithFace, refreshProfile } = useAuth();
+  const navigate = useNavigate();
+
+  // Status dari server: faceEnrolled, lockout 5 menit, sisa percobaan
+  const [statusLoading, setStatusLoading] = useState(true);
+  const [faceEnrolled, setFaceEnrolled] = useState(false);
+  const [step, setStep] = useState('password'); // 'face_verify' | 'password' | 'face_enroll'
+  const [lockedUntilMs, setLockedUntilMs] = useState(null);
+  const [remainingSec, setRemainingSec] = useState(0);
+  const [remainingAttempts, setRemainingAttempts] = useState(3);
+  const [maxAttempts, setMaxAttempts] = useState(3);
+
+  // Form password
+  const [identifier, setIdentifier] = useState('');
+  const [password, setPassword] = useState('');
+  const [showPwd, setShowPwd] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState('');
+  const [successMsg, setSuccessMsg] = useState('');
+
+  async function fetchFaceStatus() {
+    setStatusLoading(true);
+    try {
+      const res = await api.getFaceStatus();
+      setFaceEnrolled(Boolean(res.faceEnrolled));
+      setMaxAttempts(res.maxAttempts || 3);
+      setRemainingAttempts(res.remainingAttempts ?? 3);
+
+      if (res.isLocked && res.lockedUntil) {
+        const until = new Date(res.lockedUntil).getTime();
+        setLockedUntilMs(until);
+        setRemainingSec(Math.max(1, Math.ceil((until - Date.now()) / 1000)));
+      } else {
+        setLockedUntilMs(null);
+        setRemainingSec(0);
+      }
+
+      setStep(res.faceEnrolled ? 'face_verify' : 'password');
+    } catch (err) {
+      setError(err.message);
+      setStep('password');
+    } finally {
+      setStatusLoading(false);
+    }
+  }
+
+  useEffect(() => {
+    fetchFaceStatus();
+  }, []);
+
+  // Countdown timer untuk lockout 5 menit
+  useEffect(() => {
+    if (!lockedUntilMs) return;
+    const tick = () => {
+      const sec = Math.max(0, Math.ceil((lockedUntilMs - Date.now()) / 1000));
+      setRemainingSec(sec);
+      if (sec <= 0) {
+        setLockedUntilMs(null);
+        setRemainingAttempts(maxAttempts);
+        setError('');
+        fetchFaceStatus();
+      }
+    };
+    tick();
+    const timer = setInterval(tick, 1000);
+    return () => clearInterval(timer);
+  }, [lockedUntilMs, maxAttempts]);
+
+  // Jika sudah login DAN tidak sedang dalam step pendaftaran wajah wajib -> langsung ke Dashboard
+  if (user && step !== 'face_enroll') {
+    return <Navigate to="/dashboard" replace />;
+  }
+
+  const isLocked = remainingSec > 0;
+  const lockMins = String(Math.floor(remainingSec / 60)).padStart(2, '0');
+  const lockSecs = String(remainingSec % 60).padStart(2, '0');
+
+  function applyAuthError(err) {
+    setError(err.message);
+    if (err.code === 'AUTH_LOCKED' && err.details?.lockedUntil) {
+      const until = new Date(err.details.lockedUntil).getTime();
+      setLockedUntilMs(until);
+      setRemainingSec(Math.max(1, Math.ceil((until - Date.now()) / 1000)));
+      setRemainingAttempts(0);
+    } else if (err.details?.remainingAttempts !== undefined) {
+      setRemainingAttempts(err.details.remainingAttempts);
+    }
+  }
+
+  async function handleFaceVerify(descriptor) {
+    setBusy(true);
+    setError('');
+    setSuccessMsg('');
+    try {
+      const res = await loginWithFace(descriptor);
+      setSuccessMsg(res.message || 'Verifikasi wajah berhasil! Membuka Beranda...');
+      setTimeout(() => navigate('/dashboard', { replace: true }), 650);
+    } catch (err) {
+      applyAuthError(err);
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function handlePasswordSubmit(e) {
+    e.preventDefault();
+    setBusy(true);
+    setError('');
+    setSuccessMsg('');
+    try {
+      const res = await login(identifier, password);
+      if (res.requiresFaceEnrollment) {
+        setStep('face_enroll');
+        setSuccessMsg(
+          'Login password berhasil! Sekarang daftarkan wajah Anda agar login berikutnya lebih aman.'
+        );
+      } else {
+        navigate('/dashboard', { replace: true });
+      }
+    } catch (err) {
+      applyAuthError(err);
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function handleFaceEnroll(descriptor) {
+    setBusy(true);
+    setError('');
+    setSuccessMsg('');
+    try {
+      const res = await api.enrollFace(descriptor);
+      await refreshProfile().catch(() => {});
+      setSuccessMsg(res.message || 'Wajah berhasil didaftarkan! Masuk ke Beranda...');
+      setTimeout(() => navigate('/dashboard', { replace: true }), 900);
+    } catch (err) {
+      setError(err.message);
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <div className="min-h-screen cyber-bg relative overflow-hidden flex flex-col items-center justify-center p-5">
+      {/* Latar 3D Three.js */}
+      <div className="absolute inset-0 opacity-50 pointer-events-none">
+        <CyberGlobeCanvas variant="hero" />
+      </div>
+
+      <motion.div
+        initial={{ opacity: 0, y: 18, scale: 0.98 }}
+        animate={{ opacity: 1, y: 0, scale: 1 }}
+        transition={{ duration: 0.4 }}
+        className="w-full max-w-md relative z-10"
+      >
+        <div className="neon-frame">
+          <div className="rounded-[1.2rem] bg-slate-950/92 backdrop-blur-xl p-6 sm:p-8 space-y-5">
+            {/* Brand Header */}
+            <div className="flex items-center gap-3.5">
+              <div className="h-12 w-12 rounded-2xl bg-gradient-to-br from-cyan-400 via-sky-400 to-emerald-400 flex items-center justify-center text-slate-950 shadow-lg shadow-cyan-500/30 shrink-0">
+                <Shield className="h-6 w-6 stroke-[2.5]" />
+              </div>
+              <div>
+                <h1 className="text-xl font-extrabold text-white tracking-tight">
+                  BugScout<span className="text-cyan-400">Web</span> Admin
+                </h1>
+                <p className="text-xs text-slate-400">
+                  {step === 'face_verify'
+                    ? 'Verifikasi Wajah Biometrik untuk Masuk Beranda'
+                    : step === 'face_enroll'
+                    ? 'Langkah Wajib: Daftarkan Wajah Admin Anda'
+                    : 'Masuk dengan Username / Email & Password'}
+                </p>
+              </div>
+            </div>
+
+            {statusLoading ? (
+              <div className="py-12 flex flex-col items-center gap-3 text-xs text-slate-400">
+                <Loader2 className="h-7 w-7 text-cyan-400 animate-spin" />
+                Memeriksa status keamanan biometrik...
+              </div>
+            ) : isLocked ? (
+              /* LAYAR LOCKOUT 5 MENIT (SETELAH 3X GAGAL) */
+              <div className="rounded-2xl bg-rose-500/10 border border-rose-500/40 p-6 text-center space-y-4">
+                <div className="h-14 w-14 rounded-2xl bg-rose-500/20 border border-rose-500/40 flex items-center justify-center mx-auto text-rose-400">
+                  <ShieldAlert className="h-7 w-7" />
+                </div>
+                <div>
+                  <h2 className="text-base font-extrabold text-rose-200">
+                    Akses Login Dikunci Sementara
+                  </h2>
+                  <p className="text-xs text-slate-300 mt-1.5 leading-relaxed">
+                    Terdeteksi <strong>{maxAttempts}x percobaan gagal</strong>. Demi keamanan,
+                    sistem mengunci login selama <strong>5 menit</strong>.
+                  </p>
+                </div>
+
+                <div className="inline-flex items-center gap-2 px-5 py-3 rounded-xl bg-slate-950 border border-rose-500/30">
+                  <Clock className="h-5 w-5 text-rose-400 animate-pulse" />
+                  <span className="text-2xl font-mono font-black text-rose-300">
+                    {lockMins}:{lockSecs}
+                  </span>
+                </div>
+
+                <p className="text-[11px] text-slate-400">
+                  Halaman akan terbuka otomatis saat hitungan mundur mencapai 00:00.
+                </p>
+              </div>
+            ) : (
+              <>
+                {/* Pesan Sukses / Error */}
+                {successMsg && (
+                  <div className="rounded-xl bg-emerald-500/15 border border-emerald-500/40 px-3.5 py-2.5 text-xs text-emerald-200 flex items-center gap-2">
+                    <CheckCircle2 className="h-4 w-4 text-emerald-400 shrink-0" />
+                    <span>{successMsg}</span>
+                  </div>
+                )}
+
+                {error && (
+                  <div className="rounded-xl bg-rose-500/15 border border-rose-500/40 px-3.5 py-2.5 text-xs text-rose-200">
+                    {error}
+                  </div>
+                )}
+
+                {/* STEP 1A: VERIFIKASI WAJAH (JIKA WAJAH SUDAH TERDAFTAR) */}
+                {step === 'face_verify' && (
+                  <div className="space-y-4">
+                    <div className="flex items-center justify-between text-xs px-3 py-2 rounded-xl bg-slate-900/90 border border-slate-800">
+                      <span className="text-cyan-300 font-semibold flex items-center gap-1.5">
+                        <ScanFace className="h-4 w-4" /> Face ID Aktif
+                      </span>
+                      <span className="font-mono text-slate-300">
+                        Sisa percobaan:{' '}
+                        <strong
+                          className={
+                            remainingAttempts <= 1 ? 'text-rose-400' : 'text-emerald-300'
+                          }
+                        >
+                          {remainingAttempts}/{maxAttempts}
+                        </strong>
+                      </span>
+                    </div>
+
+                    <FaceScanner
+                      mode="verify"
+                      busy={busy}
+                      disabled={isLocked}
+                      actionLabel="Verifikasi Wajah & Masuk Beranda"
+                      onCaptureDescriptor={handleFaceVerify}
+                    />
+
+                    <div className="pt-2 border-t border-slate-800/80 text-center">
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setError('');
+                          setStep('password');
+                        }}
+                        className="text-xs text-slate-400 hover:text-cyan-300 inline-flex items-center gap-1.5 transition"
+                      >
+                        <KeyRound className="h-3.5 w-3.5" />
+                        Kamera bermasalah? Masuk dengan Username & Password
+                      </button>
+                    </div>
+                  </div>
+                )}
+
+                {/* STEP 1B: LOGIN PASSWORD (JIKA WAJAH BELUM TERDAFTAR ATAU FALLBACK) */}
+                {step === 'password' && (
+                  <div className="space-y-4">
+                    {!faceEnrolled && (
+                      <div className="rounded-xl bg-cyan-500/10 border border-cyan-500/30 px-3.5 py-2.5 text-xs text-cyan-200 leading-relaxed">
+                        <strong>Wajah belum terdaftar:</strong> Masuk dulu dengan Username &
+                        Password Anda, setelah itu Anda akan langsung diarahkan untuk mendaftarkan
+                        wajah (Face ID).
+                      </div>
+                    )}
+
+                    <form onSubmit={handlePasswordSubmit} className="space-y-4">
+                      <div>
+                        <label className="block text-xs font-semibold text-slate-300 mb-1.5">
+                          Username atau Email Admin
+                        </label>
+                        <input
+                          type="text"
+                          required
+                          autoComplete="username"
+                          value={identifier}
+                          onChange={(e) => setIdentifier(e.target.value)}
+                          placeholder="msyafiq19 atau projek.msyafiq19@gmail.com"
+                          className="input-field py-3"
+                        />
+                      </div>
+
+                      <div>
+                        <label className="block text-xs font-semibold text-slate-300 mb-1.5">
+                          Password Admin
+                        </label>
+                        <div className="relative">
+                          <input
+                            type={showPwd ? 'text' : 'password'}
+                            required
+                            autoComplete="current-password"
+                            value={password}
+                            onChange={(e) => setPassword(e.target.value)}
+                            placeholder="Masukkan password admin"
+                            className="input-field py-3 pr-10"
+                          />
+                          <button
+                            type="button"
+                            onClick={() => setShowPwd((v) => !v)}
+                            className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-200"
+                            tabIndex={-1}
+                          >
+                            {showPwd ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
+                          </button>
+                        </div>
+                      </div>
+
+                      <div className="flex items-center justify-between text-[11px] text-slate-400">
+                        <span>Proteksi 3x gagal = kunci 5 menit</span>
+                        <span className="font-mono">
+                          Sisa: <strong className="text-slate-200">{remainingAttempts}/{maxAttempts}</strong>
+                        </span>
+                      </div>
+
+                      <button type="submit" disabled={busy} className="btn-primary w-full py-3">
+                        <Lock className="h-4 w-4" />
+                        {busy ? 'Memeriksa...' : 'Masuk ke Command Center'}
+                      </button>
+                    </form>
+
+                    {faceEnrolled && (
+                      <div className="pt-2 border-t border-slate-800/80 text-center">
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setError('');
+                            setStep('face_verify');
+                          }}
+                          className="text-xs text-cyan-400 hover:text-cyan-300 inline-flex items-center gap-1.5 font-semibold transition"
+                        >
+                          <ScanFace className="h-4 w-4" />
+                          Kembali ke Verifikasi Wajah (Face ID)
+                        </button>
+                      </div>
+                    )}
+                  </div>
+                )}
+
+                {/* STEP 2: DAFTARKAN WAJAH (SETELAH LOGIN PERTAMA KALI) */}
+                {step === 'face_enroll' && (
+                  <div className="space-y-4">
+                    <FaceScanner
+                      mode="enroll"
+                      busy={busy}
+                      actionLabel="Daftarkan Wajah Saya & Masuk Beranda"
+                      onCaptureDescriptor={handleFaceEnroll}
+                    />
+
+                    <div className="text-center">
+                      <button
+                        type="button"
+                        onClick={() => navigate('/dashboard', { replace: true })}
+                        className="text-[11px] text-slate-500 hover:text-slate-300 underline"
+                      >
+                        Lewati dulu (bisa daftar nanti di Profil & Keamanan)
+                      </button>
+                    </div>
+                  </div>
+                )}
+              </>
+            )}
+
+            <div className="pt-3 border-t border-slate-800/70 text-center text-[11px] text-slate-500">
+              Private Admin Console • Biometrik AES-256-GCM • Lockout 3x Gagal / 5 Menit
+            </div>
+          </div>
+        </div>
+      </motion.div>
+    </div>
+  );
+}

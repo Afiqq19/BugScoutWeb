@@ -1,0 +1,254 @@
+const API_BASE = import.meta.env.VITE_API_BASE_URL || '/api';
+
+export function getAuthToken() {
+  return localStorage.getItem('bugscout_token');
+}
+
+export function clearAuthStorage() {
+  localStorage.removeItem('bugscout_token');
+  localStorage.removeItem('bugscout_demo');
+}
+
+async function request(path, options = {}) {
+  const token = getAuthToken();
+  const headers = {
+    'Content-Type': 'application/json',
+    ...(token ? { Authorization: `Bearer ${token}` } : {}),
+    ...(options.headers || {}),
+  };
+
+  let res;
+  try {
+    res = await fetch(`${API_BASE}${path}`, {
+      ...options,
+      headers,
+    });
+  } catch {
+    throw new Error(
+      'Tidak dapat terhubung ke Backend API (http://localhost:4000). Pastikan server backend sudah menyala.'
+    );
+  }
+
+  if (!res.ok) {
+    const rawText = await res.text().catch(() => '');
+    let errBody = {};
+    try {
+      errBody = rawText ? JSON.parse(rawText) : {};
+    } catch {
+      errBody = {};
+    }
+
+    const message =
+      errBody.message ||
+      (res.status >= 500 && !rawText
+        ? 'Server Backend (port 4000) belum menyala. Buka terminal baru lalu jalankan: cd backend && npm.cmd run dev'
+        : `Permintaan gagal (HTTP ${res.status})`);
+
+    const err = new Error(message);
+    err.status = res.status;
+    err.code = errBody.code;
+    err.details = errBody.details || null;
+    throw err;
+  }
+
+  if (options.responseType === 'blob') {
+    return res.blob();
+  }
+  return res.json();
+}
+
+export const api = {
+  login(identifier, password) {
+    return request('/auth/login', {
+      method: 'POST',
+      body: JSON.stringify({ identifier, password }),
+    });
+  },
+
+  getFaceStatus() {
+    return request('/auth/face-status');
+  },
+
+  verifyFaceLogin(descriptor) {
+    return request('/auth/face-verify', {
+      method: 'POST',
+      body: JSON.stringify({ descriptor }),
+    });
+  },
+
+  enrollFace(descriptor) {
+    return request('/auth/face-enroll', {
+      method: 'POST',
+      body: JSON.stringify({ descriptor }),
+    });
+  },
+
+  removeFace(currentPassword) {
+    return request('/auth/face-enroll', {
+      method: 'DELETE',
+      body: JSON.stringify({ currentPassword }),
+    });
+  },
+
+  getMe() {
+    return request('/auth/me');
+  },
+
+  updateProfile(payload) {
+    return request('/auth/profile', {
+      method: 'PATCH',
+      body: JSON.stringify(payload),
+    });
+  },
+
+  changePassword(currentPassword, newPassword) {
+    return request('/auth/change-password', {
+      method: 'POST',
+      body: JSON.stringify({ currentPassword, newPassword }),
+    });
+  },
+
+  getSecurityStatus() {
+    return request('/auth/security-status');
+  },
+
+  getDashboardOverview() {
+    return request('/dashboard/overview');
+  },
+
+  listTargets() {
+    return request('/targets');
+  },
+
+  createTarget(domainUrl, method) {
+    return request('/targets', {
+      method: 'POST',
+      body: JSON.stringify({ domainUrl, method }),
+    });
+  },
+
+  verifyTarget(targetId, method) {
+    return request(`/targets/${targetId}/verify`, {
+      method: 'POST',
+      body: JSON.stringify({ method }),
+    });
+  },
+
+  saveCredentials(targetId, payload) {
+    return request(`/targets/${targetId}/credentials`, {
+      method: 'PUT',
+      body: JSON.stringify(payload),
+    });
+  },
+
+  deleteCredentials(targetId) {
+    return request(`/targets/${targetId}/credentials`, {
+      method: 'DELETE',
+    });
+  },
+
+  deleteTarget(targetId) {
+    return request(`/targets/${targetId}`, { method: 'DELETE' });
+  },
+
+  listScans() {
+    return request('/scans');
+  },
+
+  createScan(payload) {
+    return request('/scans', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    });
+  },
+
+  getScanDetail(scanId) {
+    return request(`/scans/${scanId}`);
+  },
+
+  cancelScan(scanId) {
+    return request(`/scans/${scanId}/cancel`, { method: 'POST' });
+  },
+
+  async downloadScanPdf(scanId) {
+    const blob = await request(`/scans/${scanId}/pdf`, { responseType: 'blob' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `BugScoutWeb-Report-Scan-${scanId}.pdf`;
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    URL.revokeObjectURL(url);
+    return true;
+  },
+
+  getFindingChat(findingId) {
+    return request(`/ai/findings/${findingId}/chat`);
+  },
+
+  sendFindingChat(findingId, message) {
+    return request(`/ai/findings/${findingId}/chat`, {
+      method: 'POST',
+      body: JSON.stringify({ message }),
+    });
+  },
+
+  listSchedules() {
+    return request('/schedules');
+  },
+
+  createSchedule(payload) {
+    return request('/schedules', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    });
+  },
+
+  toggleSchedule(scheduleId, isActive) {
+    return request(`/schedules/${scheduleId}`, {
+      method: 'PATCH',
+      body: JSON.stringify({ isActive }),
+    });
+  },
+
+  deleteSchedule(scheduleId) {
+    return request(`/schedules/${scheduleId}`, { method: 'DELETE' });
+  },
+
+  listAuditLogs() {
+    return request('/audit/logs');
+  },
+
+  getQuota() {
+    return request('/audit/quota');
+  },
+
+  getCodeAuditWorkspaces() {
+    return request('/code-audit/workspaces');
+  },
+
+  runCodeAudit(projectPath) {
+    return request('/code-audit/scan', {
+      method: 'POST',
+      body: JSON.stringify({ projectPath }),
+    });
+  },
+
+  async downloadCodeAuditPdf(projectPath) {
+    const blob = await request('/code-audit/pdf', {
+      method: 'POST',
+      body: JSON.stringify({ projectPath }),
+      responseType: 'blob',
+    });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `BugScoutWeb-CodeAudit.pdf`;
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    URL.revokeObjectURL(url);
+    return true;
+  },
+};
