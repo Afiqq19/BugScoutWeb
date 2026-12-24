@@ -93,9 +93,16 @@ export async function auditBrowserStorageAndCookies({ page, context, url }) {
 }
 
 /**
- * Audit Mendalam DOM, Integritas Aset, & Kesehatan QA di Setiap Halaman yang Dikunjungi Bot
+ * Audit Mendalam DOM, Integritas Aset, & Visual Bug QA v4 di Setiap Halaman/Fitur
+ * Mendeteksi: Debug/Stack Trace Leak, UI Text Bugs (NaN/[object Object]/Undefined),
+ * Layout Horizontal Overflow, Blank Screen, Broken Images, Mixed Content, CSRF, SRI, Tabnabbing.
  */
-export async function auditPageDomAndHealth({ page, url, loadTimeMs = 0 }) {
+export async function auditPageDomAndHealth({
+  page,
+  url,
+  loadTimeMs = 0,
+  viewportLabel = 'Desktop',
+}) {
   const findings = [];
   const isHttps = String(url).startsWith('https://');
   const pageOriginHost = new URL(url).hostname.toLowerCase();
@@ -111,12 +118,29 @@ export async function auditPageDomAndHealth({ page, url, loadTimeMs = 0 }) {
     tabnabbingLinks: 0,
     formsWithoutCsrf: 0,
     debugLeakMatches: [],
+    uiBugTexts: [],
+    horizontalOverflowPx: 0,
+    overflowElementsCount: 0,
+    isBlankScreen: false,
+    hasOffscreenBug: false,
   };
 
   try {
     metrics = await page.evaluate(
       ({ isHttpsPage, currentHost }) => {
         const domNodes = document.querySelectorAll('*').length;
+        const viewW = window.innerWidth || 1280;
+        const viewH = window.innerHeight || 800;
+        let hasOffscreenBug = false;
+
+        const markOffscreen = (el) => {
+          try {
+            const r = el.getBoundingClientRect();
+            if (r.top > viewH - 20 || r.bottom < 0) hasOffscreenBug = true;
+          } catch {
+            // ignore
+          }
+        };
 
         // 1. Broken Images
         const brokenImages = [];
@@ -124,6 +148,7 @@ export async function auditPageDomAndHealth({ page, url, loadTimeMs = 0 }) {
           const src = img.getAttribute('src') || '';
           if (src && !src.startsWith('data:') && img.complete && img.naturalWidth === 0) {
             brokenImages.push(src.slice(0, 140));
+            markOffscreen(img);
           }
         });
 
@@ -134,6 +159,7 @@ export async function auditPageDomAndHealth({ page, url, loadTimeMs = 0 }) {
             const attr = el.getAttribute('src') || el.getAttribute('href') || '';
             if (/^http:\/\//i.test(attr)) {
               mixed.push(`${el.tagName.toLowerCase()}: ${attr.slice(0, 120)}`);
+              markOffscreen(el);
             }
           });
         }
@@ -176,12 +202,14 @@ export async function auditPageDomAndHealth({ page, url, loadTimeMs = 0 }) {
             );
             if (!hasTokenInput && !hasMetaCsrf) {
               formsNoCsrf += 1;
+              markOffscreen(form);
             }
           }
         });
 
         // 6. Debug Stack Trace / SQL Error Leak pada teks halaman
-        const bodyText = (document.body?.innerText || '').slice(0, 15000);
+        const bodyText = (document.body?.innerText || '').trim();
+        const bodySlice = bodyText.slice(0, 18000);
         const leakPatterns = [
           { name: 'SQLSTATE Database Error', regex: /SQLSTATE\[[0-9A-Z]+\]/i },
           { name: 'PHP Fatal/Warning Error', regex: /(?:Fatal error|Parse error|Warning):\s+[^\n]+in\s+\/[^\n]+on line\s+\d+/i },
@@ -190,8 +218,44 @@ export async function auditPageDomAndHealth({ page, url, loadTimeMs = 0 }) {
         ];
         const leaks = [];
         for (const p of leakPatterns) {
-          if (p.regex.test(bodyText)) leaks.push(p.name);
+          if (p.regex.test(bodySlice)) leaks.push(p.name);
         }
+
+        // 7. Bug Teks UI (v4): [object Object], Undefined variable/index, Cannot read properties, NaN mencolok
+        const uiBugs = [];
+        const uiBugRegexes = [
+          { label: '[object Object] bocor ke UI', regex: /\[object Object\]/ },
+          { label: 'JS Runtime Error tampil di UI', regex: /Cannot read propert(?:y|ies) of (?:undefined|null)/i },
+          { label: 'PHP Undefined Variable/Index', regex: /Undefined (?:variable|array key|index|property)/i },
+          { label: 'Template Variable Tidak Ter-render', regex: /\{\{\s*[a-zA-Z0-9_.$]+\s*\}\}/ },
+        ];
+        for (const rule of uiBugRegexes) {
+          if (rule.regex.test(bodySlice)) {
+            uiBugs.push(rule.label);
+          }
+        }
+
+        // 8. Horizontal Layout Overflow (elemen meluber keluar viewport!)
+        const scrollW = Math.max(
+          document.documentElement?.scrollWidth || 0,
+          document.body?.scrollWidth || 0
+        );
+        const horizontalOverflowPx = Math.max(0, scrollW - viewW);
+        let overflowElementsCount = 0;
+        if (horizontalOverflowPx > 14) {
+          document.querySelectorAll('div, section, table, main, form, img, pre').forEach((el) => {
+            if (overflowElementsCount >= 6) return;
+            const rect = el.getBoundingClientRect();
+            if (rect.width > 30 && rect.right > viewW + 14) {
+              overflowElementsCount += 1;
+              markOffscreen(el);
+            }
+          });
+        }
+
+        // 9. Blank Screen Detection (HTTP 200 tapi layar kosong tanpa teks/gambar/canvas)
+        const visibleMedia = document.querySelectorAll('img, canvas, svg, video, iframe').length;
+        const isBlankScreen = bodyText.length < 15 && visibleMedia < 2;
 
         return {
           domNodes,
@@ -204,6 +268,11 @@ export async function auditPageDomAndHealth({ page, url, loadTimeMs = 0 }) {
           tabnabbingLinks: tabnabbing,
           formsWithoutCsrf: formsNoCsrf,
           debugLeakMatches: leaks,
+          uiBugTexts: uiBugs,
+          horizontalOverflowPx,
+          overflowElementsCount,
+          isBlankScreen,
+          hasOffscreenBug,
         };
       },
       { isHttpsPage: isHttps, currentHost: pageOriginHost }
@@ -212,7 +281,7 @@ export async function auditPageDomAndHealth({ page, url, loadTimeMs = 0 }) {
     // ignore evaluation errors on restricted pages
   }
 
-  // Buat temuan terstruktur dari hasil audit DOM
+  // Buat temuan terstruktur dari hasil audit DOM v4
   if (metrics.debugLeakMatches.length > 0) {
     findings.push(
       createFinding({
@@ -221,10 +290,56 @@ export async function auditPageDomAndHealth({ page, url, loadTimeMs = 0 }) {
         severity: 'high',
         owaspKey: 'A05',
         urlAffected: url,
-        evidenceSummary: `Bot mendeteksi pesan error internal tampil langsung di halaman: ${metrics.debugLeakMatches.join(', ')}.`,
+        evidenceSummary: `Bot v4 mendeteksi pesan error internal tampil langsung di halaman: ${metrics.debugLeakMatches.join(', ')}.`,
         remediation:
           'Matikan mode debug di server produksi (APP_DEBUG=false, display_errors=0) dan gunakan halaman error kustom (404/500) yang ramah pengguna.',
         configSnippet: `# Laravel (.env)\nAPP_ENV=production\nAPP_DEBUG=false`,
+      })
+    );
+  }
+
+  if (metrics.uiBugTexts.length > 0) {
+    findings.push(
+      createFinding({
+        category: 'authenticated_bot',
+        title: `Bug Teks UI Terdeteksi di Halaman (${metrics.uiBugTexts.join(', ')})`,
+        severity: 'medium',
+        owaspKey: 'A05',
+        urlAffected: url,
+        evidenceSummary: `Bot v4 menangkap teks bug/template rusak tampil ke pengguna: ${metrics.uiBugTexts.join(', ')}.`,
+        remediation:
+          'Periksa komponen frontend/template Blade/React pada halaman ini dan pastikan variabel data sudah divalidasi sebelum dirender.',
+      })
+    );
+  }
+
+  if (metrics.isBlankScreen) {
+    findings.push(
+      createFinding({
+        category: 'authenticated_bot',
+        title: `Halaman Kosong / Blank Screen Terdeteksi (${viewportLabel})`,
+        severity: 'medium',
+        owaspKey: 'A05',
+        urlAffected: url,
+        evidenceSummary:
+          'Halaman merespons namun tidak menampilkan konten teks maupun elemen visual yang berarti (indikasi crash render JS/SPA atau error server kosong).',
+        remediation:
+          'Buka tab Screenshot Bot & periksa Console Error untuk melihat penyebab crash render pada rute ini.',
+      })
+    );
+  }
+
+  if (metrics.horizontalOverflowPx > 14) {
+    findings.push(
+      createFinding({
+        category: 'authenticated_bot',
+        title: `Bug Layout Overflow (${viewportLabel}: Meluber +${metrics.horizontalOverflowPx}px ke Kanan)`,
+        severity: 'low',
+        owaspKey: 'A05',
+        urlAffected: url,
+        evidenceSummary: `Lebar konten melampaui layar ${viewportLabel} sebesar ${metrics.horizontalOverflowPx}px (${metrics.overflowElementsCount} elemen terdeteksi meluber).`,
+        remediation:
+          'Tambahkan pembungkus `overflow-x-auto` pada tabel/kode lebar atau gunakan `max-w-full` / responsive grid agar tampilan tidak rusak di layar pengguna.',
       })
     );
   }
@@ -325,17 +440,72 @@ export async function auditPageDomAndHealth({ page, url, loadTimeMs = 0 }) {
 }
 
 /**
- * Menyisipkan penanda visual sementara (kotak merah + label + HUD error) langsung ke DOM
+ * Menggulir halaman langsung ke elemen bug pertama yang berada di bawah lipatan layar (below-the-fold)
+ * agar Bot v4 bisa menjepret screenshot bukti bug tersebut secara jelas.
+ */
+export async function scrollFirstBugIntoView(page) {
+  try {
+    return await page.evaluate(() => {
+      const viewH = window.innerHeight || 800;
+      const viewW = window.innerWidth || 1280;
+      const candidates = [];
+
+      // 1. Gambar rusak di bawah layar
+      document.querySelectorAll('img').forEach((img) => {
+        const src = img.getAttribute('src') || '';
+        if (src && !src.startsWith('data:') && img.complete && img.naturalWidth === 0) {
+          candidates.push({ el: img, reason: 'Gambar Rusak' });
+        }
+      });
+
+      // 2. Form POST tanpa CSRF
+      const hasMetaCsrf = Boolean(
+        document.querySelector('meta[name="csrf-token"], meta[name="xsrf-token"]')
+      );
+      if (!hasMetaCsrf) {
+        document.querySelectorAll('form').forEach((form) => {
+          if ((form.getAttribute('method') || 'GET').toUpperCase() === 'POST') {
+            const hasToken = Boolean(
+              form.querySelector('input[name*="_token" i], input[name*="csrf" i], input[name*="xsrf" i]')
+            );
+            if (!hasToken) candidates.push({ el: form, reason: 'Form Tanpa CSRF' });
+          }
+        });
+      }
+
+      // 3. Elemen yang meluber ke kanan
+      document.querySelectorAll('div, section, table, pre, img').forEach((el) => {
+        const r = el.getBoundingClientRect();
+        if (r.width > 30 && r.right > viewW + 14) {
+          candidates.push({ el, reason: 'Overflow Layout' });
+        }
+      });
+
+      for (const item of candidates) {
+        const r = item.el.getBoundingClientRect();
+        if (r.top > viewH - 30) {
+          item.el.scrollIntoView({ behavior: 'instant', block: 'center' });
+          return item.reason;
+        }
+      }
+      return null;
+    });
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * Menyisipkan penanda visual sementara (kotak merah + label + HUD Bug Hunter v4) langsung ke DOM
  * sebelum Playwright mengambil screenshot, lalu langsung dibersihkan setelah foto diambil.
- * Hasilnya: screenshot langsung menunjukkan BAGIAN MANA di halaman yang bermasalah!
  */
 export async function injectVisualAuditOverlay(
   page,
-  { errors = [], loadTimeMs = 0, httpStatus = 200, phaseLabel = 'Bot Audit' }
+  { errors = [], loadTimeMs = 0, httpStatus = 200, phaseLabel = 'Bot Audit v4', extraBugs = [] }
 ) {
   try {
     return await page.evaluate(
-      ({ errList, ms, status, phase }) => {
+      ({ errList, ms, status, phase, extraBugList }) => {
         const ROOT_ID = '__bugscout_visual_overlay_root__';
         const prev = document.getElementById(ROOT_ID);
         if (prev) prev.remove();
@@ -346,23 +516,25 @@ export async function injectVisualAuditOverlay(
           'position:fixed;inset:0;pointer-events:none;z-index:2147483647;font-family:Inter,Segoe UI,Arial,sans-serif;';
 
         const highlights = [];
+        const viewW = window.innerWidth || 1280;
+        const viewH = window.innerHeight || 800;
 
         const drawBox = (el, label, color = '#f43f5e') => {
           const rect = el.getBoundingClientRect();
           if (rect.width < 4 || rect.height < 4) return;
-          if (rect.bottom < 0 || rect.top > window.innerHeight) return;
+          if (rect.bottom < 0 || rect.top > viewH) return;
 
           const box = document.createElement('div');
           box.style.cssText = `
             position:fixed;
             left:${Math.max(2, rect.left - 3)}px;
             top:${Math.max(2, rect.top - 3)}px;
-            width:${Math.min(window.innerWidth - 4, rect.width + 6)}px;
-            height:${Math.min(window.innerHeight - 4, rect.height + 6)}px;
+            width:${Math.min(viewW - 4, rect.width + 6)}px;
+            height:${Math.min(viewH - 4, rect.height + 6)}px;
             border:3px dashed ${color};
-            background:${color}18;
+            background:${color}1c;
             border-radius:6px;
-            box-shadow:0 0 12px ${color}88;
+            box-shadow:0 0 14px ${color}99;
           `;
 
           const tag = document.createElement('div');
@@ -378,7 +550,7 @@ export async function injectVisualAuditOverlay(
             padding:2px 7px;
             border-radius:4px;
             white-space:nowrap;
-            box-shadow:0 2px 6px rgba(0,0,0,0.45);
+            box-shadow:0 2px 6px rgba(0,0,0,0.5);
           `;
           box.appendChild(tag);
           root.appendChild(box);
@@ -416,10 +588,36 @@ export async function injectVisualAuditOverlay(
           }
         });
 
-        // 4. Tandai tautan target="_blank" tanpa rel="noopener" (maks 4 agar rapi)
+        // 4. Tandai Teks Error/Bug UI langsung di elemen teksnya (maks 4)
+        let uiTextCount = 0;
+        const bugTextRe = /(SQLSTATE\[|Whoops!|Fatal error:|Undefined variable|Cannot read properties|\[object Object\])/i;
+        document.querySelectorAll('p, div, span, pre, h1, h2, h3, td, li').forEach((el) => {
+          if (uiTextCount >= 4) return;
+          if (el.children.length > 2) return;
+          const t = (el.innerText || '').trim();
+          if (t && t.length < 400 && bugTextRe.test(t)) {
+            uiTextCount += 1;
+            drawBox(el, 'BUG TEKS UI', '#e11d48');
+          }
+        });
+
+        // 5. Tandai elemen yang meluber keluar layar (Overflow Layout, maks 3)
+        if ((document.documentElement?.scrollWidth || 0) > viewW + 14) {
+          let ovCount = 0;
+          document.querySelectorAll('table, pre, div, section, img').forEach((el) => {
+            if (ovCount >= 3) return;
+            const r = el.getBoundingClientRect();
+            if (r.width > 30 && r.right > viewW + 14 && r.height < viewH * 0.85) {
+              ovCount += 1;
+              drawBox(el, 'OVERFLOW LAYOUT', '#fb923c');
+            }
+          });
+        }
+
+        // 6. Tandai tautan target="_blank" tanpa rel="noopener" (maks 3 agar tidak penuh)
         let tabCount = 0;
         document.querySelectorAll('a[target="_blank"]').forEach((a) => {
-          if (tabCount >= 4) return;
+          if (tabCount >= 3) return;
           const rel = (a.getAttribute('rel') || '').toLowerCase();
           if (!rel.includes('noopener')) {
             tabCount += 1;
@@ -427,21 +625,22 @@ export async function injectVisualAuditOverlay(
           }
         });
 
-        // 5. Floating HUD Banner (Pojok Kiri Bawah) menunjukkan status + detail error di foto
-        const totalIssues = errList.length + highlights.length;
+        // 7. Floating HUD Banner v4 (Pojok Kiri Bawah) menunjukkan status + detail bug tepat di foto
+        const combinedBugSummary = [...errList, ...extraBugList];
+        const totalIssues = combinedBugSummary.length + highlights.length + (status >= 400 ? 1 : 0);
         const hud = document.createElement('div');
         const borderCol = totalIssues > 0 ? '#f43f5e' : '#10b981';
         hud.style.cssText = `
           position:fixed;
-          left:14px;
-          bottom:14px;
-          max-width:620px;
-          background:rgba(5, 10, 22, 0.92);
+          left:12px;
+          bottom:12px;
+          max-width:${Math.min(640, viewW - 24)}px;
+          background:rgba(5, 10, 22, 0.94);
           border:2px solid ${borderCol};
           border-radius:12px;
           padding:10px 14px;
           color:#f8fafc;
-          box-shadow:0 10px 30px rgba(0,0,0,0.6);
+          box-shadow:0 10px 30px rgba(0,0,0,0.65);
         `;
 
         const titleLine = document.createElement('div');
@@ -449,21 +648,21 @@ export async function injectVisualAuditOverlay(
           'display:flex;align-items:center;gap:8px;font-size:12px;font-weight:800;letter-spacing:0.3px;';
         titleLine.innerHTML =
           totalIssues > 0
-            ? `<span style="color:#fb7185;">● BUGSCOUT BOT v3 — ${totalIssues} MASALAH TERDETEKSI</span>`
-            : `<span style="color:#34d399;">● BUGSCOUT BOT v3 — HALAMAN BERSIH</span>`;
+            ? `<span style="color:#fb7185;">● BUGSCOUT BOT v4 — ${totalIssues} BUG / MASALAH TERDETEKSI</span>`
+            : `<span style="color:#34d399;">● BUGSCOUT BOT v4 — FITUR BERSIH</span>`;
 
         const metaLine = document.createElement('div');
         metaLine.style.cssText = 'font-size:10px;color:#94a3b8;margin-top:3px;';
-        metaLine.textContent = `${phase}  •  HTTP ${status}  •  Muat ${ms} ms  •  Console/API Error: ${errList.length}  •  DOM Sorotan: ${highlights.length}`;
+        metaLine.textContent = `${phase}  •  HTTP ${status}  •  Muat ${ms} ms  •  Console/API Error: ${errList.length}  •  Sorotan Visual: ${highlights.length}`;
 
         hud.appendChild(titleLine);
         hud.appendChild(metaLine);
 
-        if (errList.length > 0) {
+        if (combinedBugSummary.length > 0) {
           const errBox = document.createElement('div');
           errBox.style.cssText =
-            'margin-top:7px;padding:6px 8px;background:rgba(244,63,94,0.16);border-left:3px solid #f43f5e;border-radius:4px;font-family:Consolas,monospace;font-size:10px;color:#fecdd3;line-height:1.4;word-break:break-all;';
-          errBox.textContent = errList.slice(0, 2).join('\n');
+            'margin-top:7px;padding:6px 8px;background:rgba(244,63,94,0.18);border-left:3px solid #f43f5e;border-radius:4px;font-family:Consolas,monospace;font-size:10px;color:#fecdd3;line-height:1.4;word-break:break-all;';
+          errBox.textContent = combinedBugSummary.slice(0, 3).join('\n');
           hud.appendChild(errBox);
         }
 
@@ -471,7 +670,13 @@ export async function injectVisualAuditOverlay(
         document.body.appendChild(root);
         return highlights;
       },
-      { errList: errors, ms: Math.round(loadTimeMs || 0), status: httpStatus, phase: phaseLabel }
+      {
+        errList: errors,
+        ms: Math.round(loadTimeMs || 0),
+        status: httpStatus,
+        phase: phaseLabel,
+        extraBugList: extraBugs,
+      }
     );
   } catch {
     return [];

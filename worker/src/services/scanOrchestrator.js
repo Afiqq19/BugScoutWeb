@@ -11,6 +11,7 @@ import { scanExposedPathsAndLinks } from '../scanners/exposedPathsScanner.js';
 import { scanCookiesAndCors } from '../scanners/cookieCorsScanner.js';
 import { scanOutdatedJsLibraries } from '../scanners/outdatedJsScanner.js';
 import { scanEmailSecurity } from '../scanners/emailSecurityScanner.js';
+import { scanApiAndClientSecrets } from '../scanners/apiAndClientSecretScanner.js';
 import { runPlaywrightAuthenticatedCrawl } from '../bot/playwrightCrawler.js';
 import { generateAiSummaryForWorker } from './aiReportGenerator.js';
 import { dispatchCriticalAlerts } from './alertNotifier.js';
@@ -122,7 +123,7 @@ export async function executeScanJob({ scanJobId, notifyChannel = 'email' }) {
 
     if (await checkCancelled()) return handleCancelled(scanJobId);
 
-    // Step 8: Broken Links & Exposed Paths Check
+    // Step 8: Broken Links & Exposed Paths Check (termasuk Laravel Log, Swagger, Sitemap, TRACE)
     const pathResult = await scanExposedPathsAndLinks({
       origin,
       allowedHost,
@@ -135,7 +136,22 @@ export async function executeScanJob({ scanJobId, notifyChannel = 'email' }) {
 
     if (await checkCancelled()) return handleCancelled(scanJobId);
 
-    // Step 9: Deep Scan / Authenticated Bot Crawling dengan Playwright
+    // Step 8b: Modul 8 v4.0 — Client Secret / API Key Leak, Komentar Sensitif & Open Redirect
+    await updateProgress(56, 'Memindai kebocoran API Key/Secret JS Frontend, Open Redirect & DOM Sink...');
+    const clientSecretFindings = await scanApiAndClientSecrets({
+      finalUrl,
+      origin,
+      allowedHost,
+      homepageHtml,
+      httpClient,
+      scanMode: job.scan_mode,
+      isCancelledFn: checkCancelled,
+    });
+    allFindings.push(...clientSecretFindings);
+
+    if (await checkCancelled()) return handleCancelled(scanJobId);
+
+    // Step 9: Deep Scan / Authenticated Bot Crawling dengan Playwright v4 (Visual Bug Hunter)
     if (job.scan_mode === 'deep' || job.use_auth_bot) {
       let decryptedCredentials = null;
       if (job.use_auth_bot && job.auth_credentials_encrypted) {
@@ -148,8 +164,9 @@ export async function executeScanJob({ scanJobId, notifyChannel = 'email' }) {
           startUrl: finalUrl,
           allowedHost,
           credentials: decryptedCredentials,
-          maxPages: job.max_pages || 10,
-          rateLimitMs: job.rate_limit_ms || 500,
+          seedUrls: pathResult.discoveredInternalLinks || [],
+          maxPages: job.max_pages || 12,
+          rateLimitMs: job.rate_limit_ms || 450,
           timeoutMs: job.timeout_ms || 12000,
           isCancelledFn: checkCancelled,
           onProgress: updateProgress,

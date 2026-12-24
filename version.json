@@ -1,0 +1,47 @@
+{
+  "version": "4.0.0",
+  "codename": "Sentinel Vision",
+  "engine": "BugScout Engine v4.0 + Playwright Bug Hunter v4",
+  "releasedAt": "2026-12-25",
+  "changelog": [
+    {
+      "version": "4.0.0",
+      "date": "2026-12-25",
+      "codename": "Sentinel Vision",
+      "highlights": [
+        "Sistem Versi Otomatis & Riwayat Update (Changelog) tampil live di Sidebar, Topbar, Health API, PDF, dan halaman Auto-Deploy MSS.",
+        "Upgrade Quick Scan & Deep Scan menjadi 9 Modul Pro: tambah modul Deteksi API Key/Secret Bocor di JS Frontend, Permissions-Policy, COOP, Laravel Log/Env/Swagger/Sitemap Probe, dan deteksi HTTP Method berbahaya (TRACE).",
+        "Upgrade Uji Bot Playwright v4 (Visual Bug Hunter): otomatis menelusuri menu/tab/dropdown/modal aman, mendeteksi Bug Teks UI (SQL/Undefined/NaN/404/500), Layout Overflow, Mobile Responsiveness, Auto-Scroll ke posisi bug & jepret screenshot bukti bug otomatis.",
+        "Galeri Screenshot v4 dengan filter 'Hanya Yang Ada Bug', badge status bug, detail lengkap Console/API Error per halaman, dan tombol Download Bukti PNG."
+      ]
+    },
+    {
+      "version": "3.2.0",
+      "date": "2026-12-25",
+      "codename": "MSS Auto-Deploy",
+      "highlights": [
+        "Folder khusus backend/src/deploy/ untuk 1-Klik Auto-Deploy MSS dengan tampilan Dark-Neon HTML & auto-restart Docker.",
+        "Perbaikan build Docker Vite production + volume /app/frontend/dist."
+      ]
+    },
+    {
+      "version": "3.1.0",
+      "date": "2026-12-24",
+      "codename": "Visual Red-Box Audit",
+      "highlights": [
+        "Bot Playwright v3 dengan kotak sorotan merah langsung pada screenshot halaman bermasalah.",
+        "Penjelasan Temuan 3-Pilar: Dimana Kesalahannya, Akibat Jika Dibiarkan, dan Solusi Step-by-Step + Prompt AI.",
+        "Branding resmi SVG BugScoutWeb di Favicon, Sidebar, dan halaman Login."
+      ]
+    },
+    {
+      "version": "3.0.0",
+      "date": "2026-12-24",
+      "codename": "Biometric Command Center",
+      "highlights": [
+        "Login Admin eksklusif dengan Face ID Biometric (@vladmandic/face-api) + lockout 5 menit setelah 3x gagal.",
+        "Audit Kodingan Statis (SAST), PDF Export dengan Master Prompt AI, dan integrasi Docker Single-Container MSS."
+      ]
+    }
+  ]
+}

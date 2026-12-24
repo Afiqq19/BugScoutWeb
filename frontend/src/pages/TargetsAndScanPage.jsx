@@ -30,9 +30,9 @@ export default function TargetsAndScanPage() {
   const [scanMode, setScanMode] = useState('quick');
   const [showAdvanced, setShowAdvanced] = useState(false);
   const [useAuthBot, setUseAuthBot] = useState(false);
-  const [rateLimitMs, setRateLimitMs] = useState(500);
-  const [timeoutMs, setTimeoutMs] = useState(10000);
-  const [maxPages, setMaxPages] = useState(10);
+  const [rateLimitMs, setRateLimitMs] = useState(450);
+  const [timeoutMs, setTimeoutMs] = useState(12000);
+  const [maxPages, setMaxPages] = useState(12);
   const [startingScan, setStartingScan] = useState(false);
 
   async function loadTargets() {
@@ -118,7 +118,7 @@ export default function TargetsAndScanPage() {
         </div>
         <div className="inline-flex items-center gap-1.5 text-xs text-emerald-300 bg-emerald-500/10 border border-emerald-500/25 px-3 py-1.5 rounded-full self-start sm:self-auto">
           <ShieldCheck className="h-3.5 w-3.5" />
-          SSRF Guard & 7 Modul Aktif
+          Engine v4.0 • 9 Modul + Bot Bug Hunter
         </div>
       </div>
 
@@ -205,10 +205,15 @@ export default function TargetsAndScanPage() {
                   <Zap className="h-4 w-4" />
                 </div>
                 <div>
-                  <div className="text-xs font-bold text-white">Quick Scan (Cepat)</div>
+                  <div className="text-xs font-bold text-white flex items-center gap-1.5">
+                    Quick Scan Pro v4
+                    <span className="px-1.5 py-0.5 rounded text-[9px] font-mono bg-cyan-500/20 text-cyan-200">
+                      9 Modul
+                    </span>
+                  </div>
                   <div className="text-[11px] text-slate-400 mt-0.5">
-                    7 modul: Headers, SSL/TLS, Cookie/CORS, Tech Stack, JS CVE, SPF/DMARC, Exposed
-                    Paths
+                    Headers + Permissions-Policy/COOP, SSL/TLS, Cookie/CORS, Tech Stack, JS CVE,
+                    SPF/DMARC, Laravel Log/Env, &amp; Deteksi API Key/Secret JS
                   </div>
                 </div>
               </button>
@@ -232,9 +237,15 @@ export default function TargetsAndScanPage() {
                   <Layers className="h-4 w-4" />
                 </div>
                 <div>
-                  <div className="text-xs font-bold text-white">Deep Scan + Screenshot Bot</div>
+                  <div className="text-xs font-bold text-white flex items-center gap-1.5">
+                    Deep Scan + Bot Bug Hunter v4
+                    <span className="px-1.5 py-0.5 rounded text-[9px] font-mono bg-emerald-500/20 text-emerald-200">
+                      Auto-SS Bug
+                    </span>
+                  </div>
                   <div className="text-[11px] text-slate-400 mt-0.5">
-                    Semua modul Quick Scan + crawl halaman internal Playwright & tangkapan layar
+                    Semua 9 modul + Sitemap/TRACE + Bot Playwright klik semua fitur, auto-scroll
+                    &amp; jepret screenshot setiap bug (Desktop + Mobile 390px)
                   </div>
                 </div>
               </button>

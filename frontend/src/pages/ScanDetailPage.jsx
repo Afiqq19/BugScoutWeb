@@ -57,11 +57,16 @@ function LiveScanProgressCard({ scan, target, onCancel }) {
   const isDeep = scan.scan_mode === 'deep';
   const steps = [
     { label: 'Validasi SSRF & Koneksi Target', minPct: 10 },
-    { label: 'Analisis Security Headers & Sertifikat SSL/TLS', minPct: 24 },
-    { label: 'Deteksi Tech Stack, Cookie, CORS & Outdated JS', minPct: 38 },
-    { label: 'Pemeriksaan Exposed Paths, Broken Links & SPF/DMARC', minPct: 50 },
+    { label: 'Security Headers (CSP, HSTS, Permissions-Policy, COOP) & SSL/TLS', minPct: 24 },
+    { label: 'Tech Stack, Cookie/CORS & Outdated JS (CVE)', minPct: 38 },
+    { label: 'Exposed Paths, Laravel Log, Sitemap & API Key/Secret JS', minPct: 50 },
     ...(isDeep
-      ? [{ label: 'Crawling Halaman Internal & Screenshot Bot Playwright', minPct: 62 }]
+      ? [
+          {
+            label: 'Bot Playwright v4: Uji Fitur, Bug Teks UI, Mobile 390px & Screenshot Bug',
+            minPct: 62,
+          },
+        ]
       : []),
     { label: 'Pemetaan OWASP Top 10, Skor A–F & Ringkasan AI', minPct: 90 },
   ];
@@ -80,8 +85,8 @@ function LiveScanProgressCard({ scan, target, onCancel }) {
     scan.progress_message || steps[activeIdx]?.label || 'Memindai target...';
 
   const etaLabel = isDeep
-    ? 'Estimasi ±20–60 detik (maks. ~1,5 menit untuk Deep Scan + Bot Screenshot)'
-    : 'Estimasi ±5–15 detik (Quick Scan 7 modul)';
+    ? 'Estimasi ±25–75 detik (Deep Scan 9 Modul + Bot Bug Hunter v4 Desktop & Mobile)'
+    : 'Estimasi ±6–18 detik (Quick Scan Pro v4 — 9 Modul Keamanan)';
 
   const mins = String(Math.floor(elapsedSec / 60)).padStart(2, '0');
   const secs = String(elapsedSec % 60).padStart(2, '0');
@@ -525,10 +530,11 @@ export default function ScanDetailPage() {
                     <option value="security_headers">Security Headers</option>
                     <option value="ssl_tls">SSL / TLS</option>
                     <option value="cookie_cors">Cookie & CORS</option>
-                    <option value="exposed_paths">Exposed Paths</option>
+                    <option value="exposed_paths">Exposed Paths &amp; Logs</option>
+                    <option value="client_secrets">API Key / Secret &amp; Redirect</option>
                     <option value="outdated_js">JS Library / SRI</option>
                     <option value="email_security">Email SPF/DMARC</option>
-                    <option value="authenticated_bot">Bot Playwright / DOM</option>
+                    <option value="authenticated_bot">Bot Bug Hunter v4 / DOM</option>
                   </select>
 
                   <select

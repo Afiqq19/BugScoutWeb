@@ -10,15 +10,27 @@ function escapeHtml(str) {
 /**
  * Merender halaman HTML Dark-Neon resmi MSS Auto-Deploy saat link dibuka dari browser
  */
-export function renderDeployHtml({ success, time, logs, failedStep = null, appName = 'BUGSCOUTWEB' }) {
+export function renderDeployHtml({
+  success,
+  time,
+  logs,
+  failedStep = null,
+  appName = 'BUGSCOUTWEB',
+  versionInfo = null,
+}) {
   const accent = success ? '#34d399' : '#fb7185';
   const border = success ? '#10b98155' : '#f43f5e55';
   const iconBg = success ? '#10b98122' : '#f43f5e22';
   const icon = success ? '✅' : '❌';
+  const versionBadge = versionInfo?.tag
+    ? ` ${escapeHtml(versionInfo.tag)} (${escapeHtml(versionInfo.codename || 'Latest')})`
+    : '';
   const heading = success
-    ? `UPDATE ${escapeHtml(appName)} SELESAI &amp; SUKSES!`
+    ? `UPDATE ${escapeHtml(appName)}${versionBadge} SELESAI &amp; SUKSES!`
     : `DEPLOY ${escapeHtml(appName)} GAGAL (${escapeHtml(failedStep || 'ERROR')})`;
-  const statusText = success ? 'Status: Siap Melayani 🟢' : 'Status: Perlu Cek Log 🔴';
+  const statusText = success
+    ? `Status: Siap Melayani 🟢 ${versionInfo?.tag ? `• ${escapeHtml(versionInfo.tag)}` : ''}`
+    : 'Status: Perlu Cek Log 🔴';
 
   const combinedLog = [
     `[1/3] GIT PULL TERBARU (origin/main):\n${logs?.git || 'OK'}`,

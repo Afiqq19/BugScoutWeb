@@ -110,9 +110,9 @@ export default function BotCredentialsPage() {
         targetId: target.id,
         scanMode: 'deep',
         useAuthBot: Boolean(withAuth && target.has_auth_credentials),
-        rateLimitMs: 500,
+        rateLimitMs: 450,
         timeoutMs: 15000,
-        maxPages: 10,
+        maxPages: 14,
       });
       navigate(`/scans/${res.scan.id}`);
     } catch (err) {
@@ -127,11 +127,12 @@ export default function BotCredentialsPage() {
         <div>
           <h1 className="text-2xl sm:text-3xl font-extrabold text-white flex items-center gap-2.5">
             <Bot className="h-7 w-7 text-cyan-400" />
-            Bot Playwright & Akun Uji Coba
+            Bot Bug Hunter v4 &amp; Uji Login
           </h1>
           <p className="text-sm text-slate-400 mt-1">
-            Simpan kredensial akun uji coba terenkripsi AES-256-GCM agar bot dapat login, mengaudit
-            halaman internal, dan mengambil tangkapan layar otomatis.
+            Bot Playwright v4 otomatis login dengan kredensial AES-256-GCM, menguji fitur/menu/tab
+            internal + Mobile 390px, menandai bug dengan kotak merah, dan memotret setiap bug yang
+            muncul!
           </p>
         </div>
 

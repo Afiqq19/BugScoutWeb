@@ -170,6 +170,55 @@ const ENRICHMENT_PATTERNS = [
     ],
   },
   {
+    match: /permissions-policy|cross-origin-opener-policy|coop/i,
+    where: 'HTTP Response Header Browser Isolation & Izin Perangkat (Nginx / Apache / Middleware)',
+    impact:
+      'Tanpa Permissions-Policy dan Cross-Origin-Opener-Policy, skrip pihak ketiga atau iframe berpotensi mengakses fitur sensitif browser (kamera, mikrofon, lokasi) atau mengeksploitasi isolasi konteks tab.',
+    steps: [
+      'Tambahkan header `Permissions-Policy: camera=(), microphone=(), geolocation=()` (sesuaikan jika website memang butuh kamera).',
+      'Tambahkan header `Cross-Origin-Opener-Policy: same-origin` pada web server atau middleware keamanan.',
+    ],
+  },
+  {
+    match: /kebocoran kunci|api key|secret|private key|telegram bot token|hardcoded/i,
+    where: 'Kode Sumber Frontend / Bundle JavaScript Publik / HTML Halaman',
+    impact:
+      'KRITIS: Kunci API atau token rahasia yang tertanam di kode frontend dapat langsung dicuri siapa saja lewat Inspect Element / View Source, lalu disalahgunakan untuk mengakses database, menguras kuota/billing, atau membajak layanan Anda.',
+    steps: [
+      'SEGERA cabut (revoke) dan buat ulang kunci rahasia yang bocor di dashboard penyedia layanan.',
+      'Pindahkan seluruh pemanggilan API yang memakai secret key ke sisi server/backend (.env) dan buat endpoint proxy internal.',
+      'Build ulang frontend dan lakukan Scan Ulang untuk memastikan secret sudah bersih.',
+    ],
+  },
+  {
+    match: /open redirect/i,
+    where: 'Parameter Query URL Redirect (?redirect= / ?next= / ?return_url=)',
+    impact:
+      'Penyerang dapat memanfaatkan domain resmi Anda untuk membuat link jebakan phishing yang secara otomatis mengarahkan korban ke situs palsu.',
+    steps: [
+      'Validasi URL tujuan redirect di sisi backend agar hanya mengizinkan path internal yang dimulai satu tanda `/` (bukan `//` atau `http://`).',
+    ],
+  },
+  {
+    match: /http trace|metode http berbahaya/i,
+    where: 'Konfigurasi Web Server (Apache / Nginx / Reverse Proxy)',
+    impact:
+      'Metode HTTP TRACE dapat memantulkan header sensitif (termasuk cookie/Authorization) kembali ke klien dan dimanfaatkan pada serangan Cross-Site Tracing (XST).',
+    steps: [
+      'Nonaktifkan metode TRACE di Apache (`TraceEnable off`) atau blokir di Nginx (`if ($request_method = TRACE) { return 405; }`).',
+    ],
+  },
+  {
+    match: /bug teks ui|overflow|tampilan mobile|responsif|halaman kosong|blank screen/i,
+    where: 'Tampilan UI / Komponen Halaman Frontend (Terdeteksi Visual oleh Bot Playwright v4)',
+    impact:
+      'Bug tampilan (teks error/NaN/undefined, layout meluber ke kanan di desktop/HP, atau layar kosong) langsung merusak fungsi fitur bagi pengguna dan sering menandakan error logic frontend/API.',
+    steps: [
+      'Buka tab "Screenshot Bot" lalu aktifkan filter "Hanya Yang Ada Bug" untuk melihat kotak sorotan merah langsung di elemen yang rusak.',
+      'Periksa pesan Console/API Error pada kartu screenshot tersebut, lalu perbaiki komponen UI/CSS atau handler API terkait.',
+    ],
+  },
+  {
     match: /console|resource|gambar rusak|broken|stack trace|debug|tabnabbing|waktu muat/i,
     where: 'Halaman Internal & Aset Runtime Browser (Terdeteksi oleh Bot Playwright)',
     impact:

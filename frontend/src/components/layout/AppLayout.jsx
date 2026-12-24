@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { Link, NavLink, useLocation, useNavigate } from 'react-router-dom';
 import { motion } from 'framer-motion';
 import {
@@ -16,6 +16,9 @@ import {
   X,
   Zap,
   FileCode2,
+  Sparkles,
+  GitCommit,
+  CheckCircle2,
 } from 'lucide-react';
 import { useAuth } from '../../context/AuthContext.jsx';
 import { api } from '../../services/api.js';
@@ -63,6 +66,24 @@ export default function AppLayout({ children }) {
   const [quickUrl, setQuickUrl] = useState('');
   const [quickScanning, setQuickScanning] = useState(false);
   const [quickErr, setQuickErr] = useState('');
+  const [versionInfo, setVersionInfo] = useState({
+    version: '4.0.0',
+    tag: 'v4.0.0',
+    codename: 'Sentinel Vision',
+    engine: 'BugScout Engine v4.0 + Playwright Bug Hunter v4',
+    commit: 'live',
+    changelog: [],
+  });
+  const [showChangelog, setShowChangelog] = useState(false);
+
+  useEffect(() => {
+    api
+      .getVersion()
+      .then((res) => {
+        if (res?.version) setVersionInfo(res);
+      })
+      .catch(() => {});
+  }, []);
 
   const pageTitle =
     PAGE_TITLES[location.pathname] ||
@@ -157,8 +178,30 @@ export default function AppLayout({ children }) {
         </nav>
       </div>
 
-      {/* Bottom Quota & Profile */}
+      {/* Bottom Quota, Version & Profile */}
       <div className="p-4 border-t border-slate-800/70 space-y-3">
+        <button
+          type="button"
+          onClick={() => setShowChangelog(true)}
+          className="w-full rounded-xl bg-gradient-to-r from-cyan-500/12 via-indigo-500/10 to-emerald-500/12 border border-cyan-500/30 hover:border-cyan-400/60 px-3 py-2 flex items-center justify-between gap-2 text-left transition group"
+          title="Klik untuk melihat riwayat update & versi engine"
+        >
+          <div className="flex items-center gap-2 min-w-0">
+            <Sparkles className="h-3.5 w-3.5 text-cyan-300 shrink-0" />
+            <div className="min-w-0">
+              <div className="text-[11px] font-extrabold text-cyan-200 truncate">
+                {versionInfo.tag} • {versionInfo.codename}
+              </div>
+              <div className="text-[10px] text-slate-400 truncate">
+                Klik lihat catatan update
+              </div>
+            </div>
+          </div>
+          <span className="text-[10px] font-mono px-1.5 py-0.5 rounded bg-slate-900/90 text-emerald-300 border border-emerald-500/30 shrink-0">
+            LIVE
+          </span>
+        </button>
+
         {quota && (
           <div className="rounded-xl bg-slate-950/80 border border-slate-800/90 p-3">
             <div className="flex items-center justify-between text-xs text-slate-400 mb-1.5">
@@ -245,10 +288,19 @@ export default function AppLayout({ children }) {
               className="lg:hidden h-8 w-8 rounded-lg border border-cyan-500/30 shrink-0"
             />
             <div className="min-w-0">
-              <div className="text-sm font-bold text-white truncate">{pageTitle}</div>
+              <div className="text-sm font-bold text-white truncate flex items-center gap-2">
+                <span>{pageTitle}</span>
+                <button
+                  type="button"
+                  onClick={() => setShowChangelog(true)}
+                  className="hidden sm:inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-mono font-bold bg-cyan-500/15 text-cyan-300 border border-cyan-500/35 hover:bg-cyan-500/25 transition"
+                >
+                  {versionInfo.tag}
+                </button>
+              </div>
               <div className="text-[11px] text-emerald-400 flex items-center gap-1.5">
                 <span className="h-1.5 w-1.5 rounded-full bg-emerald-400 animate-pulse" />
-                Live Scanner Engine Active
+                {versionInfo.engine || 'Live Scanner Engine Active'}
               </div>
             </div>
           </div>
@@ -305,6 +357,82 @@ export default function AppLayout({ children }) {
           </motion.div>
         </main>
       </div>
+
+      {/* Modal Versi & Riwayat Update (Changelog) */}
+      {showChangelog && (
+        <div
+          onClick={() => setShowChangelog(false)}
+          className="fixed inset-0 z-50 bg-slate-950/85 backdrop-blur-md flex items-center justify-center p-4"
+        >
+          <div
+            onClick={(e) => e.stopPropagation()}
+            className="glass-panel w-full max-w-2xl max-h-[85vh] overflow-y-auto shadow-2xl border-cyan-500/35"
+          >
+            <div className="px-5 py-4 border-b border-slate-800 flex items-center justify-between gap-3 sticky top-0 bg-slate-900/95 z-10">
+              <div>
+                <div className="flex items-center gap-2">
+                  <span className="px-2.5 py-0.5 rounded-full text-xs font-mono font-extrabold bg-gradient-to-r from-cyan-400 to-emerald-400 text-slate-950">
+                    {versionInfo.tag}
+                  </span>
+                  <h3 className="text-base font-extrabold text-white">
+                    BugScoutWeb — {versionInfo.codename}
+                  </h3>
+                </div>
+                <div className="text-[11px] text-slate-400 mt-1 flex items-center gap-2 flex-wrap">
+                  <span>{versionInfo.engine}</span>
+                  <span>•</span>
+                  <span className="inline-flex items-center gap-1 font-mono text-cyan-300">
+                    <GitCommit className="h-3 w-3" /> {versionInfo.commit || 'live'}
+                  </span>
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={() => setShowChangelog(false)}
+                className="p-2 rounded-lg text-slate-400 hover:text-white hover:bg-slate-800"
+              >
+                <X className="h-4 w-4" />
+              </button>
+            </div>
+
+            <div className="p-5 space-y-4">
+              {(versionInfo.changelog || []).map((rel, idx) => (
+                <div
+                  key={rel.version}
+                  className={`rounded-xl border p-4 space-y-2.5 ${
+                    idx === 0
+                      ? 'bg-cyan-500/10 border-cyan-500/35'
+                      : 'bg-slate-950/70 border-slate-800'
+                  }`}
+                >
+                  <div className="flex items-center justify-between gap-2 flex-wrap">
+                    <div className="flex items-center gap-2">
+                      <span className="font-mono text-xs font-bold text-cyan-300">
+                        v{rel.version}
+                      </span>
+                      <span className="text-xs font-bold text-white">{rel.codename}</span>
+                      {idx === 0 && (
+                        <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-emerald-500/20 text-emerald-300 border border-emerald-500/35">
+                          Versi Aktif
+                        </span>
+                      )}
+                    </div>
+                    <span className="text-[11px] font-mono text-slate-500">{rel.date}</span>
+                  </div>
+                  <ul className="space-y-1.5 text-xs text-slate-300">
+                    {(rel.highlights || []).map((item, i) => (
+                      <li key={i} className="flex items-start gap-2 leading-relaxed">
+                        <CheckCircle2 className="h-3.5 w-3.5 text-emerald-400 shrink-0 mt-0.5" />
+                        <span>{item}</span>
+                      </li>
+                    ))}
+                  </ul>
+                </div>
+              ))}
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

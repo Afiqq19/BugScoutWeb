@@ -38,6 +38,19 @@ export function scanSecurityHeaders(url, headers) {
         configSnippet: `# Nginx\nadd_header Content-Security-Policy "default-src 'self'; script-src 'self' https://cdn.domain-anda.com; object-src 'none'; base-uri 'self';" always;`,
       })
     );
+  } else if (/script-src[^;]*'unsafe-inline'/i.test(csp)) {
+    findings.push(
+      createFinding({
+        category: 'security_headers',
+        title: "CSP script-src Mengizinkan 'unsafe-inline' (Rentan XSS)",
+        severity: 'medium',
+        owaspKey: 'A03',
+        urlAffected: url,
+        evidenceSummary: `Direktif script-src pada CSP masih memuat 'unsafe-inline': ${csp.slice(0, 180)}`,
+        remediation:
+          "Hapus 'unsafe-inline' dari direktif script-src dan gunakan nonce/hash atau file JS terpisah untuk mencegah eksekusi skrip injeksi XSS.",
+      })
+    );
   }
 
   const hsts = get('strict-transport-security');
@@ -121,6 +134,42 @@ export function scanSecurityHeaders(url, headers) {
         remediation:
           'Tambahkan Referrer-Policy: strict-origin-when-cross-origin untuk mencegah kebocoran parameter URL ke domain pihak ketiga.',
         configSnippet: `# Nginx\nadd_header Referrer-Policy "strict-origin-when-cross-origin" always;\n\n# Apache (.htaccess)\nHeader always set Referrer-Policy "strict-origin-when-cross-origin"`,
+      })
+    );
+  }
+
+  const permissionsPolicy = get('permissions-policy') || get('feature-policy');
+  if (!permissionsPolicy) {
+    findings.push(
+      createFinding({
+        category: 'security_headers',
+        title: 'Header Permissions-Policy Belum Dikonfigurasi',
+        severity: 'low',
+        owaspKey: 'A05',
+        urlAffected: url,
+        evidenceSummary:
+          'Respons HTTP tidak menyertakan header Permissions-Policy untuk membatasi akses kamera, mikrofon, dan geolokasi.',
+        remediation:
+          'Tambahkan header Permissions-Policy untuk membatasi fitur perangkat browser yang tidak digunakan oleh website Anda.',
+        configSnippet: `# Nginx\nadd_header Permissions-Policy "camera=(), microphone=(), geolocation=()" always;`,
+      })
+    );
+  }
+
+  const coop = get('cross-origin-opener-policy');
+  if (isHttps && !coop) {
+    findings.push(
+      createFinding({
+        category: 'security_headers',
+        title: 'Header Cross-Origin-Opener-Policy (COOP) Belum Aktif',
+        severity: 'low',
+        owaspKey: 'A05',
+        urlAffected: url,
+        evidenceSummary:
+          'Header Cross-Origin-Opener-Policy tidak ditemukan sehingga isolasi tab lintas-origin (XS-Leaks/Spectre) belum optimal.',
+        remediation:
+          'Tambahkan header Cross-Origin-Opener-Policy: same-origin-allow-popups atau same-origin pada konfigurasi web server.',
+        configSnippet: `# Nginx\nadd_header Cross-Origin-Opener-Policy "same-origin-allow-popups" always;`,
       })
     );
   }

@@ -17,24 +17,27 @@ import {
   auditPageDomAndHealth,
   injectVisualAuditOverlay,
   removeVisualAuditOverlay,
+  scrollFirstBugIntoView,
 } from './domSecurityAuditor.js';
 
 /**
- * BugScoutWeb Bot v3 — Visual Error Highlighting + Authenticated Proof + Deep DOM/QA Auditor
- * - Menandai elemen bermasalah langsung dengan kotak merah & HUD Error di atas screenshot!
- * - Bukti Login Terautentikasi (sebelum & sesudah login + status berhasil/gagal + Cache-Control check)
- * - Audit Storage & Cookies pasca-login + Audit DOM mendalam di setiap halaman
- * - Eksplorasi link <a href> + tombol/tab navigasi SPA aman tanpa duplikat
+ * BugScoutWeb Bot v4 — Visual Bug Hunter & Full-Feature Explorer
+ * - Menjelajahi semua rute internal (<a href>, sitemap.xml) + tombol/tab/dropdown/modal aman
+ * - Menangkap screenshot otomatis SETIAP KALI bug muncul (JS Error, API 4xx/5xx, UI Bug Teks,
+ *   Gambar Rusak, Overflow Layout, Blank Screen, Form Tanpa CSRF) dengan kotak merah + HUD v4
+ * - Auto-Scroll ke posisi bug di bawah layar agar screenshot tepat mengenai elemen yang bermasalah
+ * - Audit Responsif Mobile (390x844) untuk mendeteksi bug tampilan HP!
  */
 export async function runPlaywrightAuthenticatedCrawl({
   scanJobId,
   startUrl,
   allowedHost,
   credentials = null,
-  maxPages = 8,
-  rateLimitMs = 500,
+  seedUrls = [],
+  maxPages = 12,
+  rateLimitMs = 450,
   timeoutMs = 12000,
-  maxTotalMs = 65000,
+  maxTotalMs = 95000,
   isCancelledFn = async () => false,
   onProgress = async () => {},
 }) {
@@ -45,9 +48,9 @@ export async function runPlaywrightAuthenticatedCrawl({
 
   const deadline = Date.now() + maxTotalMs;
   const pageTimeout = Math.min(timeoutMs, 10000);
-  const safeMaxPages = Math.min(maxPages || 8, 12);
+  const safeMaxPages = Math.min(Math.max(maxPages || 12, 4), 18);
 
-  await onProgress(62, 'Bot Playwright v3: Menyalakan browser Chromium...');
+  await onProgress(62, 'Bot Playwright v4: Menyalakan Chromium Visual Bug Hunter...');
 
   const browser = await chromium.launch({
     headless: env.botHeadless,
@@ -63,7 +66,7 @@ export async function runPlaywrightAuthenticatedCrawl({
   try {
     const context = await browser.newContext({
       viewport: { width: 1280, height: 800 },
-      userAgent: 'BugScoutWeb-AuthBot/3.0 (+https://bugscoutweb.local/bot-policy)',
+      userAgent: 'BugScoutWeb-BugHunterBot/4.0 (+https://bugscoutweb.local/bot-policy)',
       ignoreHTTPSErrors: true,
     });
 
@@ -94,28 +97,54 @@ export async function runPlaywrightAuthenticatedCrawl({
       return route.continue();
     });
 
-    // Helper: audit DOM, gambar kotak merah penanda error di atas halaman, ambil screenshot, lalu bersihkan
+    // Helper: audit DOM, tandai bug visual, ambil screenshot (plus auto-scroll screenshot jika ada bug di bawah layar!)
     async function inspectAndCapturePage({
       url,
       status = 200,
       loadTimeMs = 0,
       labelOverride = null,
-      phaseLabel = 'Deep Scan DOM',
+      phaseLabel = 'Deep Scan DOM v4',
+      viewportLabel = 'Desktop',
       errors = [],
       forceCapture = false,
       responseHeaders = null,
     }) {
       const viewSig = await page
-        .evaluate(() => {
+        .evaluate((vp) => {
           const h1 = document.querySelector('h1, h2')?.innerText?.trim()?.slice(0, 60) || '';
-          return `${window.location.pathname}|${document.title}|${h1}`;
-        })
-        .catch(() => url);
+          return `${vp}|${window.location.pathname}|${document.title}|${h1}`;
+        }, viewportLabel)
+        .catch(() => `${viewportLabel}|${url}`);
 
-      if (!forceCapture && capturedSignatures.has(viewSig)) {
+      const domAudit = await auditPageDomAndHealth({ page, url, loadTimeMs, viewportLabel });
+      const uniqueErrors = Array.from(new Set(errors)).slice(0, 14);
+      const extraBugs = [
+        ...domAudit.metrics.debugLeakMatches.map((m) => `[Debug Leak] ${m}`),
+        ...domAudit.metrics.uiBugTexts.map((m) => `[UI Bug] ${m}`),
+        ...(domAudit.metrics.isBlankScreen ? ['[Render Bug] Layar kosong / blank screen'] : []),
+        ...(domAudit.metrics.horizontalOverflowPx > 14
+          ? [`[Layout Bug] Overflow +${domAudit.metrics.horizontalOverflowPx}px (${viewportLabel})`]
+          : []),
+      ];
+
+      const hasBug =
+        uniqueErrors.length > 0 ||
+        extraBugs.length > 0 ||
+        status >= 400 ||
+        domAudit.metrics.brokenImagesCount > 0 ||
+        domAudit.metrics.mixedContentCount > 0 ||
+        domAudit.metrics.formsWithoutCsrf > 0;
+
+      // Jika sudah pernah ditangkap dan tidak ada bug baru, lewati duplikat
+      if (!forceCapture && !hasBug && capturedSignatures.has(viewSig)) {
         return false;
       }
-      capturedSignatures.add(viewSig);
+      if (!forceCapture && hasBug && capturedSignatures.has(`${viewSig}|BUG`)) {
+        return false;
+      }
+      capturedSignatures.add(hasBug ? `${viewSig}|BUG` : viewSig);
+
+      findings.push(...domAudit.findings);
 
       if (!storageAudited && (!credentials || loginSucceeded)) {
         storageAudited = true;
@@ -123,7 +152,6 @@ export async function runPlaywrightAuthenticatedCrawl({
         findings.push(...storageFindings);
       }
 
-      // Cek Cache-Control pada halaman internal setelah login (mencegah kebocoran cache browser)
       if (loginSucceeded && responseHeaders) {
         const cc = (responseHeaders.get('cache-control') || '').toLowerCase();
         if (!cc.includes('no-store') && !cc.includes('private')) {
@@ -143,55 +171,75 @@ export async function runPlaywrightAuthenticatedCrawl({
         }
       }
 
-      const domAudit = await auditPageDomAndHealth({ page, url, loadTimeMs });
-      findings.push(...domAudit.findings);
-
-      const uniqueErrors = Array.from(new Set(errors)).slice(0, 12);
-
-      // Gambar kotak merah & HUD status langsung di atas halaman sebelum screenshot!
-      const visualHighlights = await injectVisualAuditOverlay(page, {
-        errors: uniqueErrors,
-        loadTimeMs,
-        httpStatus: status,
-        phaseLabel,
-      });
-
-      shotCounter += 1;
-      const pageTitle =
-        labelOverride || (await page.title().catch(() => '')) || new URL(url).pathname || 'Halaman';
-      const fileName = `page-${String(shotCounter).padStart(2, '0')}.png`;
-      const absFilePath = path.join(screenshotDir, fileName);
-      const relFilePath = path.join('screenshots', String(scanJobId), fileName);
-
-      const shotOk = await page
-        .screenshot({ path: absFilePath, fullPage: false, animations: 'disabled', timeout: 7000 })
-        .then(() => true)
-        .catch(() => false);
-
-      // Bersihkan overlay visual sementara agar halaman kembali normal
-      await removeVisualAuditOverlay(page);
-
-      if (shotOk) {
-        screenshots.push({
-          page_url: url,
-          page_title: String(pageTitle).slice(0, 250),
-          http_status: status,
-          load_time_ms: Math.round(loadTimeMs),
-          console_errors_count: uniqueErrors.length,
-          console_errors: uniqueErrors,
-          page_metrics: {
-            phaseLabel,
-            loginSucceeded,
-            highlightedIssues: visualHighlights,
-            domNodes: domAudit.metrics.domNodes,
-            brokenImagesCount: domAudit.metrics.brokenImagesCount,
-            mixedContentCount: domAudit.metrics.mixedContentCount,
-            externalScriptsNoSri: domAudit.metrics.externalScriptsNoSri,
-            formsWithoutCsrf: domAudit.metrics.formsWithoutCsrf,
-            tabnabbingLinks: domAudit.metrics.tabnabbingLinks,
-          },
-          file_path: relFilePath,
+      const captureFrame = async (titleText, framePhase) => {
+        const visualHighlights = await injectVisualAuditOverlay(page, {
+          errors: uniqueErrors,
+          loadTimeMs,
+          httpStatus: status,
+          phaseLabel: framePhase,
+          extraBugs,
         });
+
+        shotCounter += 1;
+        const fileName = `page-${String(shotCounter).padStart(2, '0')}.png`;
+        const absFilePath = path.join(screenshotDir, fileName);
+        const relFilePath = path.join('screenshots', String(scanJobId), fileName);
+
+        const shotOk = await page
+          .screenshot({ path: absFilePath, fullPage: false, animations: 'disabled', timeout: 7000 })
+          .then(() => true)
+          .catch(() => false);
+
+        await removeVisualAuditOverlay(page);
+
+        if (shotOk) {
+          screenshots.push({
+            page_url: url,
+            page_title: String(titleText).slice(0, 250),
+            http_status: status,
+            load_time_ms: Math.round(loadTimeMs),
+            console_errors_count: uniqueErrors.length,
+            console_errors: uniqueErrors,
+            page_metrics: {
+              phaseLabel: framePhase,
+              viewportLabel,
+              loginSucceeded,
+              hasBug,
+              bugTags: extraBugs,
+              highlightedIssues: visualHighlights,
+              domNodes: domAudit.metrics.domNodes,
+              brokenImagesCount: domAudit.metrics.brokenImagesCount,
+              mixedContentCount: domAudit.metrics.mixedContentCount,
+              externalScriptsNoSri: domAudit.metrics.externalScriptsNoSri,
+              formsWithoutCsrf: domAudit.metrics.formsWithoutCsrf,
+              tabnabbingLinks: domAudit.metrics.tabnabbingLinks,
+              horizontalOverflowPx: domAudit.metrics.horizontalOverflowPx,
+              uiBugCount: domAudit.metrics.uiBugTexts.length + domAudit.metrics.debugLeakMatches.length,
+              isBlankScreen: domAudit.metrics.isBlankScreen,
+            },
+            file_path: relFilePath,
+          });
+        }
+        return shotOk;
+      };
+
+      const rawTitle =
+        labelOverride || (await page.title().catch(() => '')) || new URL(url).pathname || 'Halaman';
+      const displayTitle = hasBug && !String(rawTitle).startsWith('🚨') ? `🚨 ${rawTitle}` : rawTitle;
+
+      await captureFrame(displayTitle, phaseLabel);
+
+      // Jika ada bug di bawah layar (below-the-fold) dan masih ada kuota foto, auto-scroll langsung ke bug & jepret!
+      if (domAudit.metrics.hasOffscreenBug && screenshots.length < safeMaxPages + 2) {
+        const scrolledReason = await scrollFirstBugIntoView(page);
+        if (scrolledReason) {
+          await sleep(250);
+          await captureFrame(
+            `🚨 Fokus Bug (${scrolledReason}): ${rawTitle}`,
+            `${phaseLabel} — Auto-Scroll Bug`
+          );
+          await page.evaluate(() => window.scrollTo(0, 0)).catch(() => {});
+        }
       }
 
       if (uniqueErrors.length > 0) {
@@ -212,17 +260,23 @@ export async function runPlaywrightAuthenticatedCrawl({
       return true;
     }
 
-    // Fase 1: Login menggunakan akun uji coba + Bukti Halaman Login
+    // Fase 1: Login menggunakan akun uji coba + Bukti Pra-Login & Verifikasi Login
     if (credentials?.loginUrl && credentials?.username && credentials?.password) {
       isLoginPhase = true;
-      await onProgress(65, `Bot Playwright v3: Membuka & login di ${credentials.loginUrl}...`);
+      await onProgress(65, `Bot Playwright v4: Membuka & login di ${credentials.loginUrl}...`);
       const loginErrors = [];
       const onLoginConsole = (msg) => {
         if (msg.type() === 'error') {
           loginErrors.push(`[Console Error] ${redactSensitiveText(msg.text()).slice(0, 220)}`);
         }
       };
+      const onLoginResp = (res) => {
+        if (res.status() >= 400 && res.url().includes(allowedHost)) {
+          loginErrors.push(`[HTTP ${res.status()}] ${redactSensitiveText(res.url()).slice(0, 180)}`);
+        }
+      };
       page.on('console', onLoginConsole);
+      page.on('response', onLoginResp);
 
       try {
         await assertSafeUrl(credentials.loginUrl);
@@ -232,15 +286,14 @@ export async function runPlaywrightAuthenticatedCrawl({
           timeout: pageTimeout,
         });
         const loginLoadMs = Date.now() - loginNavStart;
-        await sleep(1000);
+        await sleep(950);
 
-        // Ambil screenshot bukti halaman login sebelum submit
         await inspectAndCapturePage({
           url: credentials.loginUrl,
           status: loginRes ? loginRes.status() : 200,
           loadTimeMs: loginLoadMs,
-          labelOverride: '1. Halaman Login (Sebelum Masuk)',
-          phaseLabel: 'Auth Bot — Pra-Login',
+          labelOverride: '1. Halaman Login (Pra-Login)',
+          phaseLabel: 'Auth Bot v4 — Pra-Login',
           errors: loginErrors,
           forceCapture: true,
         });
@@ -264,11 +317,23 @@ export async function runPlaywrightAuthenticatedCrawl({
         await sleep(Math.min(2200, Math.max(1200, rateLimitMs)));
 
         const afterLoginUrl = page.url();
-        const hasPasswordFieldStill = (await page.locator('input[type="password"]').count().catch(() => 0)) > 0;
-        loginSucceeded =
-          afterLoginUrl !== credentials.loginUrl || !hasPasswordFieldStill;
+        const hasPasswordFieldStill =
+          (await page.locator('input[type="password"]').count().catch(() => 0)) > 0;
+        loginSucceeded = afterLoginUrl !== credentials.loginUrl || !hasPasswordFieldStill;
 
         if (!loginSucceeded) {
+          await inspectAndCapturePage({
+            url: afterLoginUrl || credentials.loginUrl,
+            status: 401,
+            loadTimeMs: 0,
+            labelOverride: '🚨 Gagal Login Akun Uji Coba',
+            phaseLabel: 'Auth Bot v4 — Login Gagal',
+            errors: [
+              ...loginErrors,
+              '[Auth Bot] Form login tidak berpindah halaman — cek kredensial/CAPTCHA/selector.',
+            ],
+            forceCapture: true,
+          });
           findings.push(
             createFinding({
               category: 'authenticated_bot',
@@ -298,14 +363,20 @@ export async function runPlaywrightAuthenticatedCrawl({
         );
       } finally {
         page.off('console', onLoginConsole);
+        page.off('response', onLoginResp);
         isLoginPhase = false;
       }
     }
 
-    // Fase 2: Multi-Page BFS Crawl (<a href>)
+    // Fase 2: Multi-Page BFS Crawl (<a href> + sitemap.xml seed URLs)
     const initialUrl =
       page.url() && isSafeCrawlUrl(page.url(), allowedHost) ? page.url() : startUrl;
     const queue = [initialUrl];
+    for (const seed of seedUrls) {
+      if (isSafeCrawlUrl(seed, allowedHost) && !queue.includes(seed)) {
+        queue.push(seed);
+      }
+    }
     const visited = new Set();
 
     while (queue.length > 0 && screenshots.length < safeMaxPages) {
@@ -317,10 +388,10 @@ export async function runPlaywrightAuthenticatedCrawl({
       }
       visited.add(currentUrl);
 
-      const crawlPct = Math.min(82, 68 + Math.round((visited.size / safeMaxPages) * 14));
+      const crawlPct = Math.min(80, 67 + Math.round((visited.size / safeMaxPages) * 13));
       await onProgress(
         crawlPct,
-        `Bot Playwright v3: Mengaudit DOM & menandai error di halaman ${visited.size}/${safeMaxPages} (${new URL(currentUrl).pathname || '/'})`
+        `Bot Playwright v4: Memburu bug & memotret halaman ${visited.size}/${safeMaxPages} (${new URL(currentUrl).pathname || '/'})`
       );
 
       const pageErrors = [];
@@ -350,7 +421,7 @@ export async function runPlaywrightAuthenticatedCrawl({
           timeout: pageTimeout,
         });
         const loadTimeMs = Date.now() - navStart;
-        await sleep(950);
+        await sleep(900);
 
         const status = response ? response.status() : 200;
         const respHeaders = response ? new Headers(response.headers()) : null;
@@ -359,7 +430,7 @@ export async function runPlaywrightAuthenticatedCrawl({
           url: page.url() || currentUrl,
           status,
           loadTimeMs,
-          phaseLabel: loginSucceeded ? 'Auth Bot — Halaman Internal' : 'Deep Scan — Halaman Publik',
+          phaseLabel: loginSucceeded ? 'Auth Bot v4 — Halaman Internal' : 'Deep Scan v4 — Halaman Publik',
           errors: pageErrors,
           responseHeaders: respHeaders,
         });
@@ -408,37 +479,49 @@ export async function runPlaywrightAuthenticatedCrawl({
         page.off('response', onResponse);
       }
 
-      await sleep(Math.min(rateLimitMs, 550));
+      await sleep(Math.min(rateLimitMs, 450));
     }
 
-    // Fase 3: SPA Safe Menu Explorer (tombol navigasi / tab aman)
-    if (screenshots.length < safeMaxPages && Date.now() < deadline && !(await isCancelledFn())) {
+    // Fase 3: Interactive Feature & Bug Explorer (klik menu, tab, dropdown, modal aman)
+    if (screenshots.length < safeMaxPages + 2 && Date.now() < deadline - 8000 && !(await isCancelledFn())) {
       try {
         if (isSafeCrawlUrl(initialUrl, allowedHost)) {
           await page.goto(initialUrl, { waitUntil: 'domcontentloaded', timeout: pageTimeout });
-          await sleep(800);
+          await sleep(750);
         }
 
+        const featureSelector =
+          'header button, nav button, aside button, [role="tab"], [role="menuitem"], [data-bs-toggle="tab"], [data-bs-toggle="modal"], button[aria-haspopup], main [role="button"]';
+
         const navButtons = await page
-          .$$eval('header button, nav button, aside button, [role="tab"], [role="menuitem"]', (els) =>
+          .$$eval(featureSelector, (els) =>
             els
               .map((el) => ({
-                text: (el.innerText || el.getAttribute('aria-label') || '').trim(),
+                text: (el.innerText || el.getAttribute('aria-label') || el.title || '').trim(),
                 visible: el.offsetParent !== null,
               }))
-              .filter((b) => b.visible && b.text && b.text.length <= 32)
+              .filter((b) => b.visible && b.text && b.text.length >= 2 && b.text.length <= 36)
           )
           .catch(() => []);
 
         const seenLabels = new Set();
+        let clickedCount = 0;
+
         for (const btn of navButtons) {
-          if (screenshots.length >= safeMaxPages || Date.now() > deadline || (await isCancelledFn())) {
+          if (
+            clickedCount >= 8 ||
+            screenshots.length >= safeMaxPages + 2 ||
+            Date.now() > deadline - 7000 ||
+            (await isCancelledFn())
+          ) {
             break;
           }
-          if (seenLabels.has(btn.text.toLowerCase()) || isForbiddenActionText(btn.text)) {
+          const lower = btn.text.toLowerCase();
+          if (seenLabels.has(lower) || isForbiddenActionText(btn.text)) {
             continue;
           }
-          seenLabels.add(btn.text.toLowerCase());
+          seenLabels.add(lower);
+          clickedCount += 1;
 
           const spaErrors = [];
           const onConsole = (msg) => {
@@ -460,14 +543,11 @@ export async function runPlaywrightAuthenticatedCrawl({
           page.on('response', onResponse);
 
           try {
-            await onProgress(85, `Bot Playwright v3: Memeriksa fitur & menandai error menu "${btn.text}"...`);
+            await onProgress(84, `Bot Playwright v4: Menguji interaksi & mencari bug di fitur "${btn.text}"...`);
             const clickStart = Date.now();
-            const locator = page
-              .locator('header button, nav button, aside button, [role="tab"], [role="menuitem"]')
-              .filter({ hasText: btn.text })
-              .first();
+            const locator = page.locator(featureSelector).filter({ hasText: btn.text }).first();
             await locator.click({ timeout: 3000 });
-            await sleep(900);
+            await sleep(850);
             const clickMs = Date.now() - clickStart;
 
             const afterUrl = page.url();
@@ -476,11 +556,15 @@ export async function runPlaywrightAuthenticatedCrawl({
                 url: afterUrl,
                 status: 200,
                 loadTimeMs: clickMs,
-                labelOverride: `Menu Fitur: ${btn.text}`,
-                phaseLabel: loginSucceeded ? 'Auth Bot — SPA Menu' : 'Deep Scan — SPA Menu',
+                labelOverride: `Fitur Interaktif: ${btn.text}`,
+                phaseLabel: loginSucceeded ? 'Auth Bot v4 — Uji Fitur' : 'Deep Scan v4 — Uji Fitur',
                 errors: spaErrors,
+                forceCapture: spaErrors.length > 0,
               });
             }
+            // Tutup modal/dropdown dengan Escape bila terbuka agar tidak menghalangi klik fitur berikutnya
+            await page.keyboard.press('Escape').catch(() => {});
+            await sleep(200);
           } catch {
             // abaikan tombol yang tidak bisa diklik
           } finally {
@@ -491,6 +575,46 @@ export async function runPlaywrightAuthenticatedCrawl({
         }
       } catch {
         // ignore SPA explorer fallback error
+      }
+    }
+
+    // Fase 4: Audit Responsif Mobile (390x844) — cek overflow & tampilan rusak di HP!
+    if (Date.now() < deadline - 4000 && !(await isCancelledFn()) && isSafeCrawlUrl(initialUrl, allowedHost)) {
+      try {
+        await onProgress(88, 'Bot Playwright v4: Menguji tampilan responsif Mobile (390×844)...');
+        await page.setViewportSize({ width: 390, height: 844 });
+        const mobileErrors = [];
+        const onMobConsole = (msg) => {
+          if (msg.type() === 'error') {
+            mobileErrors.push(`[Mobile Console] ${redactSensitiveText(msg.text()).slice(0, 200)}`);
+          }
+        };
+        page.on('console', onMobConsole);
+
+        try {
+          const mobStart = Date.now();
+          const mobRes = await page.goto(initialUrl, {
+            waitUntil: 'domcontentloaded',
+            timeout: pageTimeout,
+          });
+          await sleep(800);
+          const mobMs = Date.now() - mobStart;
+
+          await inspectAndCapturePage({
+            url: page.url() || initialUrl,
+            status: mobRes ? mobRes.status() : 200,
+            loadTimeMs: mobMs,
+            labelOverride: '📱 Uji Responsif Mobile (390×844)',
+            phaseLabel: 'Bot v4 — Mobile Viewport',
+            viewportLabel: 'Mobile (390px)',
+            errors: mobileErrors,
+            forceCapture: true,
+          });
+        } finally {
+          page.off('console', onMobConsole);
+        }
+      } catch {
+        // abaikan jika mobile audit timeout
       }
     }
 

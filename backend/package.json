@@ -1,6 +1,6 @@
 {
   "name": "bugscoutweb-backend",
-  "version": "1.0.0",
+  "version": "4.0.0",
   "description": "BugScoutWeb REST API Server (Express + MariaDB + Redis/BullMQ + AI + PDF)",
   "type": "module",
   "main": "src/index.js",
@@ -9,6 +9,9 @@
     "dev": "node src/index.js",
     "dev:watch": "node --watch-path=src src/index.js",
     "migrate": "node src/scripts/migrate.js",
+    "version:patch": "node src/scripts/bumpVersion.js patch",
+    "version:minor": "node src/scripts/bumpVersion.js minor",
+    "version:major": "node src/scripts/bumpVersion.js major",
     "test": "node --test tests/*.test.js"
   },
   "dependencies": {

@@ -1,4 +1,5 @@
 import PDFDocument from 'pdfkit';
+import { getAppVersionInfo } from '../config/version.js';
 import { redactSensitiveText } from '../utils/redactor.js';
 import { buildMasterAiFixPrompt } from '../utils/fixPromptBuilder.js';
 
@@ -24,12 +25,13 @@ export function generateScanPdfBuffer({ scan, target, findings, aiReport, compar
     doc.on('error', reject);
 
     // Header banner
+    const ver = getAppVersionInfo();
     doc.rect(0, 0, doc.page.width, 102).fill('#0F172A');
     doc
       .fillColor('#22D3EE')
       .fontSize(21)
       .font('Helvetica-Bold')
-      .text('BugScoutWeb — Laporan Audit Keamanan', 46, 26);
+      .text(`BugScoutWeb ${ver.tag} — Laporan Audit Keamanan`, 46, 26);
     doc
       .fillColor('#CBD5E1')
       .fontSize(10)
@@ -40,7 +42,7 @@ export function generateScanPdfBuffer({ scan, target, findings, aiReport, compar
         56
       )
       .text(
-        `Tanggal Audit: ${new Date(scan.finished_at || scan.created_at).toLocaleString('id-ID')}`,
+        `Tanggal Audit: ${new Date(scan.finished_at || scan.created_at).toLocaleString('id-ID')}  |  Engine: ${ver.engine}`,
         46,
         72
       );

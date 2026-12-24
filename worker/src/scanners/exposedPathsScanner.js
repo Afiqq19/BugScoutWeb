@@ -47,6 +47,50 @@ const SENSITIVE_PROBES = [
     matchBody: /DB_NAME|DB_PASSWORD|DB_USER/i,
     remediation: 'Hapus seluruh file backup (.bak, .old, .swp) dari direktori publik dan ganti password database.',
   },
+  {
+    path: '/storage/logs/laravel.log',
+    title: 'File Log Laravel (/storage/logs/laravel.log) Dapat Diakses Publik',
+    severity: 'high',
+    owaspKey: 'A05',
+    matchBody: /local\.(ERROR|INFO|WARNING)|Stack trace:|#\d+\s+\//i,
+    remediation:
+      'Pastikan document root diarahkan ke folder /public (bukan root project) dan blokir akses publik ke direktori /storage/logs.',
+    configSnippet: `# Nginx\nlocation ~ ^/storage/logs/ {\n    deny all;\n    return 404;\n}`,
+  },
+  {
+    path: '/.env.local',
+    title: 'File Konfigurasi /.env.local Dapat Diakses Publik',
+    severity: 'critical',
+    owaspKey: 'A05',
+    matchBody: /(APP_KEY|DB_PASSWORD|API_KEY|JWT_SECRET|NEXT_PUBLIC_|VITE_)=/i,
+    remediation: 'Blokir akses semua file berawalan .env* pada konfigurasi web server dan rotasi kredensial.',
+  },
+  {
+    path: '/actuator/env',
+    title: 'Endpoint Spring Boot Actuator (/actuator/env) Terbuka Publik',
+    severity: 'critical',
+    owaspKey: 'A05',
+    matchBody: /activeProfiles|propertySources/i,
+    remediation: 'Nonaktifkan atau lindungi endpoint /actuator/* dengan autentikasi ketat di jaringan internal saja.',
+  },
+  {
+    path: '/composer.json',
+    title: 'Manifest Dependensi Backend (/composer.json) Terbuka Publik',
+    severity: 'low',
+    owaspKey: 'A05',
+    matchBody: /"require"\s*:\s*\{/i,
+    remediation:
+      'Arahkan document root ke folder /public atau blokir akses ke composer.json agar versi paket backend tidak mudah dipetakan penyerang.',
+  },
+  {
+    path: '/swagger.json',
+    title: 'Dokumentasi OpenAPI / Swagger (/swagger.json) Terbuka ke Publik',
+    severity: 'low',
+    owaspKey: 'A05',
+    matchBody: /"swagger"|"openapi"/i,
+    remediation:
+      'Jika API bersifat privat/internal, batasi akses dokumentasi Swagger hanya untuk lingkungan development atau balik autentikasi admin.',
+  },
 ];
 
 /**
@@ -79,8 +123,8 @@ export async function scanExposedPathsAndLinks({
     );
   }
 
-  // B. Cek Exposed Sensitive Paths (Quick cek top 3; Deep cek seluruh daftar)
-  const probes = scanMode === 'deep' ? SENSITIVE_PROBES : SENSITIVE_PROBES.slice(0, 3);
+  // B. Cek Exposed Sensitive Paths (Quick cek top 6; Deep cek seluruh daftar)
+  const probes = scanMode === 'deep' ? SENSITIVE_PROBES : SENSITIVE_PROBES.slice(0, 6);
   for (const probe of probes) {
     if (await isCancelledFn()) break;
     const probeUrl = `${origin}${probe.path}`;
@@ -108,6 +152,95 @@ export async function scanExposedPathsAndLinks({
       }
     } catch {
       // Abaikan timeout / network error per probe
+    }
+  }
+
+  // B2. Cek HTTP TRACE Method pada Deep Scan (Cross-Site Tracing / XST)
+  if (scanMode === 'deep' && !(await isCancelledFn())) {
+    try {
+      const { response: traceRes } = await httpClient.fetch(origin, {
+        method: 'TRACE',
+        enforceSameHost: true,
+      });
+      if (traceRes.status === 200) {
+        findings.push(
+          createFinding({
+            category: 'exposed_paths',
+            title: 'Metode HTTP Berbahaya (TRACE) Aktif di Web Server',
+            severity: 'medium',
+            owaspKey: 'A05',
+            urlAffected: origin,
+            evidenceSummary: 'Server merespons HTTP 200 terhadap permintaan metode TRACE.',
+            remediation: 'Nonaktifkan metode HTTP TRACE (Apache: `TraceEnable off`, Nginx: blokir 405).',
+            configSnippet: `# Apache\nTraceEnable off\n\n# Nginx\nif ($request_method = TRACE) { return 405; }`,
+          })
+        );
+      }
+    } catch {
+      // aman — sebagian besar server menolak TRACE
+    }
+  }
+
+  // B3. Cek /robots.txt & /sitemap.xml untuk menemukan rute internal tambahan bagi Deep Scan Bot
+  const sitemapLinks = new Set();
+  if (!(await isCancelledFn())) {
+    try {
+      const { response: robotsRes } = await httpClient.fetch(`${origin}/robots.txt`, {
+        method: 'GET',
+        enforceSameHost: true,
+      });
+      if (robotsRes.status === 200) {
+        const robotsText = (await robotsRes.text()).slice(0, 6000);
+        const sensitiveDisallow = [];
+        for (const line of robotsText.split(/\r?\n/)) {
+          const m = line.match(/^\s*Disallow:\s*(\/\S+)/i);
+          if (m && /admin|backup|secret|config|debug|private|phpmyadmin|cpanel|db/i.test(m[1])) {
+            sensitiveDisallow.push(m[1]);
+          }
+        }
+        if (sensitiveDisallow.length >= 2) {
+          findings.push(
+            createFinding({
+              category: 'exposed_paths',
+              title: `File /robots.txt Mengungkap ${sensitiveDisallow.length} Path Sensitif/Admin`,
+              severity: 'low',
+              owaspKey: 'A05',
+              urlAffected: `${origin}/robots.txt`,
+              evidenceSummary: `robots.txt mencantumkan path sensitif: ${sensitiveDisallow.slice(0, 5).join(', ')}`,
+              remediation:
+                'Jangan mengandalkan robots.txt untuk menyembunyikan panel admin; lindungi path sensitif dengan autentikasi kuat & pembatasan IP.',
+            })
+          );
+        }
+      }
+    } catch {
+      // ignore
+    }
+  }
+
+  if (scanMode === 'deep' && !(await isCancelledFn())) {
+    try {
+      const { response: smRes } = await httpClient.fetch(`${origin}/sitemap.xml`, {
+        method: 'GET',
+        enforceSameHost: true,
+      });
+      if (smRes.status === 200) {
+        const smXml = (await smRes.text()).slice(0, 120000);
+        const locMatches = smXml.matchAll(/<loc>\s*(https?:\/\/[^<\s]+)\s*<\/loc>/gi);
+        for (const match of locMatches) {
+          if (sitemapLinks.size >= 15) break;
+          try {
+            const u = new URL(match[1]);
+            if (u.hostname.toLowerCase() === allowedHost) {
+              sitemapLinks.add(u.toString());
+            }
+          } catch {
+            // ignore
+          }
+        }
+      }
+    } catch {
+      // ignore
     }
   }
 
@@ -165,5 +298,8 @@ export async function scanExposedPathsAndLinks({
     );
   }
 
-  return { findings, discoveredInternalLinks: Array.from(internalLinks) };
+  return {
+    findings,
+    discoveredInternalLinks: Array.from(new Set([...internalLinks, ...sitemapLinks])),
+  };
 }

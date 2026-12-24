@@ -1,6 +1,7 @@
 import { Router } from 'express';
 import rateLimit from 'express-rate-limit';
 import { env } from '../config/env.js';
+import { getAppVersionInfo } from '../config/version.js';
 import { executeMssDeployPipeline } from './deployService.js';
 import { renderDeployHtml } from './deployHtmlTemplate.js';
 
@@ -24,12 +25,14 @@ router.all('/', deployRateLimiter, async (req, res) => {
   }
 
   const result = await executeMssDeployPipeline();
+  const versionInfo = getAppVersionInfo({ fresh: true });
   const wantsJson = (req.headers.accept || '').includes('application/json');
 
   if (!result.success) {
     if (wantsJson) {
       return res.status(500).json({
         status: 'error',
+        version: versionInfo.version,
         time: result.time,
         failedStep: result.failedStep,
         error: result.error,
@@ -39,21 +42,25 @@ router.all('/', deployRateLimiter, async (req, res) => {
     return res
       .status(500)
       .type('text/html; charset=utf-8')
-      .send(renderDeployHtml({ ...result, appName: 'BUGSCOUTWEB' }));
+      .send(renderDeployHtml({ ...result, appName: 'BUGSCOUTWEB', versionInfo }));
   }
 
   if (wantsJson) {
     res.json({
       status: 'success',
+      version: versionInfo.version,
+      tag: versionInfo.tag,
+      codename: versionInfo.codename,
+      commit: versionInfo.commit,
       time: result.time,
-      message: 'Update BugScoutWeb selesai! Container restart otomatis...',
+      message: `Update BugScoutWeb ${versionInfo.tag} selesai! Container restart otomatis...`,
       logs: result.logs,
     });
   } else {
     res
       .status(200)
       .type('text/html; charset=utf-8')
-      .send(renderDeployHtml({ ...result, appName: 'BUGSCOUTWEB' }));
+      .send(renderDeployHtml({ ...result, appName: 'BUGSCOUTWEB', versionInfo }));
   }
 
   // Docker (restart: always) otomatis menyalakan ulang container dengan kode terbaru

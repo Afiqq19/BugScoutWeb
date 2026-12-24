@@ -12,6 +12,7 @@ const CATEGORIES = [
   'exposed_paths',
   'outdated_js',
   'email_security',
+  'client_secrets',
   'authenticated_bot',
 ];
 

@@ -58,6 +58,10 @@ async function request(path, options = {}) {
 }
 
 export const api = {
+  getVersion() {
+    return request('/version');
+  },
+
   login(identifier, password) {
     return request('/auth/login', {
       method: 'POST',

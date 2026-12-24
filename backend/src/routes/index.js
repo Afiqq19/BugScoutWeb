@@ -1,5 +1,6 @@
 import { Router } from 'express';
 import { env } from '../config/env.js';
+import { getAppVersionInfo } from '../config/version.js';
 import { checkDatabaseHealth } from '../config/database.js';
 import { checkRedisHealth } from '../config/redis.js';
 import deployRoutes from '../deploy/deployRoutes.js';
@@ -18,6 +19,13 @@ const router = Router();
 // URL: https://bugscout.xie.my.id/api/mss-deploy?key=mss-191204
 router.use('/mss-deploy', deployRoutes);
 
+router.get('/version', (_req, res) => {
+  res.json({
+    success: true,
+    ...getAppVersionInfo(),
+  });
+});
+
 router.get('/health', async (_req, res) => {
   let dbOk = false;
   let redisOk = false;
@@ -32,10 +40,16 @@ router.get('/health', async (_req, res) => {
     redisOk = false;
   }
 
+  const versionInfo = getAppVersionInfo();
   const healthy = dbOk && (!env.useRedisQueue || redisOk);
   res.status(healthy ? 200 : 503).json({
     success: healthy,
     service: 'BugScoutWeb API',
+    version: versionInfo.version,
+    tag: versionInfo.tag,
+    codename: versionInfo.codename,
+    engine: versionInfo.engine,
+    commit: versionInfo.commit,
     timestamp: new Date().toISOString(),
     scanExecutionMode: env.useRedisQueue ? 'redis_queue' : 'in_process',
     dependencies: {
