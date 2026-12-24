@@ -100,22 +100,22 @@ export const SAST_RULES = [
     category: 'xss',
     exts: ['.js', '.jsx', '.ts', '.tsx', '.vue', '.html', '.php'],
     regex:
-      /(?:dangerouslySetInnerHTML\s*=\s*\{\{|innerHTML\s*=|outerHTML\s*=|document\.write\s*\(|\{!!\s*\$|echo\s+\$_(?:GET|POST|REQUEST)\b)/i,
+      /(?:dangerouslySetInnerHTML\s*=\s*\{\{|(?:innerHTML|outerHTML)\s*=\s*(?!['"`]\s*['"`]\s*(?:;|$|\)))|document\.write\s*\(|\{!!\s*\$|echo\s+\$_(?:GET|POST|REQUEST)\b)/i,
     remediation:
       'Hindari merender HTML mentah dari input pengguna. Gunakan escaping otomatis framework (React `{text}`, Blade `{{ $var }}`, PHP `htmlspecialchars($val, ENT_QUOTES, "UTF-8")`) atau sanitasi dengan DOMPurify.',
     safeExample: `// PHP:\necho htmlspecialchars($input, ENT_QUOTES, 'UTF-8');\n// React:\n<div>{userText}</div>`,
   },
   {
     id: 'CODE_EXEC_EVAL',
-    title: 'Eksekusi Kode / Perintah Dinamis Berbahaya (eval / shell_exec dengan Variabel)',
+    title: 'Eksekusi Kode / Perintah Dinamis Berbahaya (eval / shell_exec)',
     severity: 'critical',
     owasp: 'A03:2021 - Injection',
     category: 'command_injection',
     exts: ['.js', '.mjs', '.cjs', '.ts', '.php', '.py'],
     regex:
-      /(?:(?<![$.])\beval\s*\(|\bnew\s+Function\s*\(|\b(?:shell_exec|passthru|proc_open)\s*\([^)\n]*(?:\$[a-zA-Z_]|(?<!escapeshellarg)\(\s*\$)|\bchild_process\.(?:exec|execSync)\s*\([^)\n]*(?:\$\{|\+\s*[a-zA-Z_])|\bos\.system\s*\([^)\n]*(?:\+|f['"]|%s|\.format))/i,
+      /(?:(?<![$.])\beval\s*\(|\bnew\s+Function\s*\(|\b(?:shell_exec|passthru|proc_open)\s*\([^)\n]*(?:\$[a-zA-Z_])|\bchild_process\.(?:exec|execSync)\s*\([^)\n]*(?:\$\{|\+\s*[a-zA-Z_])|\bos\.system\s*\([^)\n]*(?:\+|f['"]|%s|\.format))/i,
     remediation:
-      'Hindari eval() atau menyisipkan variabel mentah ke shell_exec/exec. Gunakan escapeshellarg() pada setiap argumen PHP atau execFile/spawn dengan array argumen statis tanpa shell.',
+      'Hindari eval() atau menyisipkan input user mentah ke shell_exec/exec. Gunakan escapeshellarg() pada setiap argumen PHP atau execFile/spawn dengan array argumen statis tanpa shell.',
     safeExample: `// PHP Aman:\n$safe = escapeshellarg($arg);\n// Node.js Aman:\nexecFile('git', ['status'], callback);`,
   },
   {
@@ -561,7 +561,7 @@ export async function runSourceCodeAudit(projectPath) {
     if (
       file.relPath.endsWith('codeAuditService.js') ||
       file.relPath.endsWith('localSastEngine.js') ||
-      file.relPath.includes('/tests/')
+      /(?:^|\/)tests\//i.test(file.relPath)
     ) {
       continue;
     }
@@ -570,9 +570,10 @@ export async function runSourceCodeAudit(projectPath) {
     if (content === null) continue;
 
     const lines = content.split(/\r?\n/);
-    // Deteksi otomatis file JS minified (rata-rata panjang baris > 600 karakter)
+    // Deteksi otomatis file JS minified (rata-rata baris > 250 char atau ada baris > 1500 char)
     const avgLineLen = content.length / Math.max(1, lines.length);
-    if (['.js', '.mjs', '.cjs'].includes(file.ext) && avgLineLen > 600) {
+    const hasHugeMinifiedLine = lines.some((l) => l.length > 1500);
+    if (['.js', '.mjs', '.cjs'].includes(file.ext) && (avgLineLen > 250 || hasHugeMinifiedLine)) {
       skippedCompiledFiles += 1;
       continue;
     }
@@ -587,10 +588,11 @@ export async function runSourceCodeAudit(projectPath) {
       : file.ext;
 
     const applicableRules = SAST_RULES.filter((r) => r.exts.includes(effectiveExt));
+    const fileRuleMap = new Map();
 
     for (let i = 0; i < lines.length; i += 1) {
       const lineText = lines[i];
-      if (lineText.length > 1200) continue; // Lewati baris bundle minified
+      if (lineText.length > 1000) continue; // Lewati baris bundle minified
       const trimmed = lineText.trim();
       if (!trimmed || trimmed.startsWith('//') || trimmed.startsWith('*') || trimmed.startsWith('#')) {
         continue;
@@ -609,12 +611,49 @@ export async function runSourceCodeAudit(projectPath) {
         ) {
           continue;
         }
-        // Khusus PHP shell_exec yang sudah memakai escapeshellarg secara eksplisit, lewati
-        if (rule.id === 'CODE_EXEC_EVAL' && /\bescapeshellarg\s*\(/i.test(lineText)) {
-          continue;
-        }
         if (rule.regex.test(lineText)) {
+          let effectiveSeverity = rule.severity;
+          let effectiveTitle = rule.title;
+          let effectiveRemediation = rule.remediation;
+
+          // Taint-Aware Analysis untuk shell_exec / exec / proc_open (cek 8 baris konteks sebelumnya!)
+          if (rule.id === 'CODE_EXEC_EVAL' && !/(?:\beval\s*\(|\bnew\s+Function\s*\()/i.test(lineText)) {
+            const lookbackText = lines.slice(Math.max(0, i - 8), i + 1).join('\n');
+            const alreadyEscaped =
+              /\bescapeshellarg\s*\(/i.test(lookbackText) ||
+              /\bescapeshellcmd\s*\(/i.test(lookbackText);
+            const hasDirectUserInput =
+              /(?:\$_(?:GET|POST|REQUEST|COOKIE)\b|\$request->(?:input|get|query|post|all)\b|req\.(?:body|query|params)\b)/i.test(
+                lookbackText
+              );
+
+            if (alreadyEscaped && !hasDirectUserInput) {
+              continue; // Sudah di-escapeshellarg dengan benar -> aman!
+            }
+            if (!hasDirectUserInput) {
+              // Variabel internal server (seperti $repoDir / $appDir di DeployController / Server Panel)
+              // Turunkan ke LOW (Review Manual) agar tidak menjadi spam CRITICAL palsu!
+              effectiveSeverity = 'low';
+              effectiveTitle = 'Review Manual: Perintah Shell Menggunakan Variabel Internal';
+              effectiveRemediation =
+                'Wajar pada aplikasi Server Panel/Admin CLI. Pastikan semua variabel yang masuk ke shell_exec/exec berasal dari whitelist server (bukan input bebas user) dan bungkus argumen dengan escapeshellarg().';
+            }
+          }
+
           const lineNumber = i + 1;
+          const existingForFile = fileRuleMap.get(rule.id);
+          if (existingForFile) {
+            existingForFile.extra_lines.push(lineNumber);
+            if (
+              effectiveSeverity === 'critical' &&
+              existingForFile.severity !== 'critical'
+            ) {
+              existingForFile.severity = 'critical';
+              existingForFile.title = effectiveTitle;
+            }
+            break;
+          }
+
           const contextStart = Math.max(0, i - 1);
           const contextEnd = Math.min(lines.length - 1, i + 2);
           const snippetLines = [];
@@ -627,29 +666,40 @@ export async function runSourceCodeAudit(projectPath) {
           const findingObj = {
             id: `${rule.id}-${findings.length + 1}`,
             rule_id: rule.id,
-            title: rule.title,
-            severity: rule.severity,
+            title: effectiveTitle,
+            severity: effectiveSeverity,
             owasp_category: rule.owasp,
             category: rule.category,
             file_path: file.relPath,
             absolute_path: file.fullPath,
             line_number: lineNumber,
+            extra_lines: [],
             matched_line: safeMatched,
             code_context: snippetLines.join('\n'),
-            remediation: rule.remediation,
+            remediation: effectiveRemediation,
             safe_example: rule.safeExample,
           };
 
-          findingObj.ai_fix_prompt =
-            `Tolong perbaiki celah keamanan di file \`${findingObj.file_path}\` pada baris ${lineNumber}:\n` +
-            `- Temuan : ${findingObj.title} (${findingObj.owasp_category})\n` +
-            `- Kode   : ${safeMatched}\n` +
-            `- Arahan : ${findingObj.remediation}`;
-
+          fileRuleMap.set(rule.id, findingObj);
           findings.push(findingObj);
           break;
         }
       }
+    }
+
+    // Lengkapi ai_fix_prompt setelah deduplikasi per file (cantumkan semua nomor baris terkait)
+    for (const f of fileRuleMap.values()) {
+      const allLinesLabel = f.extra_lines.length
+        ? `${f.line_number} (dan baris ${f.extra_lines.slice(0, 6).join(', ')})`
+        : `${f.line_number}`;
+      if (f.extra_lines.length) {
+        f.title = `${f.title} (${1 + f.extra_lines.length} lokasi di file ini)`;
+      }
+      f.ai_fix_prompt =
+        `Tolong perbaiki celah keamanan di file \`${f.file_path}\` pada baris ${allLinesLabel}:\n` +
+        `- Temuan : ${f.title} (${f.owasp_category})\n` +
+        `- Kode   : ${f.matched_line}\n` +
+        `- Arahan : ${f.remediation}`;
     }
   }
 

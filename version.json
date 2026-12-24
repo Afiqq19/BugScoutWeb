@@ -1,9 +1,19 @@
 {
-  "version": "4.5.0",
-  "codename": "Precision Deep SAST",
-  "engine": "BugScout Engine v4.5 + SAST 30 Rules + Bot v4",
+  "version": "4.6.0",
+  "codename": "Taint-Aware SAST Pro",
+  "engine": "BugScout Engine v4.6 + Taint-Aware SAST + Bot v4",
   "releasedAt": "2026-12-25",
   "changelog": [
+    {
+      "version": "4.6.0",
+      "date": "2026-12-25",
+      "codename": "Taint-Aware SAST Pro",
+      "highlights": [
+        "Taint-Aware Multi-Line Analysis (cek 8 baris konteks sebelumnya): shell_exec yang sudah dibungkus escapeshellarg() otomatis dianggap aman, dan perintah shell internal tanpa input $_GET/$request diturunkan ke LOW (Review Manual) bukan CRITICAL palsu.",
+        "Perbaikan XSS innerHTML: mengosongkan elemen (innerHTML = '' atau \"\") tidak lagi memicu alarm palsu HIGH XSS.",
+        "Deduplikasi otomatis per file + rule sehingga 1 pola yang berulang di file yang sama digabung rapi menjadi 1 temuan beserta daftar semua nomor barisnya."
+      ]
+    },
     {
       "version": "4.5.0",
       "date": "2026-12-25",

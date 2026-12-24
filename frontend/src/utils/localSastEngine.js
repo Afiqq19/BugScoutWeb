@@ -97,22 +97,22 @@ export const LOCAL_SAST_RULES = [
     category: 'xss',
     exts: ['.js', '.jsx', '.ts', '.tsx', '.vue', '.html', '.php'],
     regex:
-      /(?:dangerouslySetInnerHTML\s*=\s*\{\{|innerHTML\s*=|outerHTML\s*=|document\.write\s*\(|\{!!\s*\$|echo\s+\$_(?:GET|POST|REQUEST)\b)/i,
+      /(?:dangerouslySetInnerHTML\s*=\s*\{\{|(?:innerHTML|outerHTML)\s*=\s*(?!['"`]\s*['"`]\s*(?:;|$|\)))|document\.write\s*\(|\{!!\s*\$|echo\s+\$_(?:GET|POST|REQUEST)\b)/i,
     remediation:
       'Hindari merender HTML mentah dari input pengguna. Gunakan escaping otomatis framework (React `{text}`, Blade `{{ $var }}`, PHP `htmlspecialchars($val, ENT_QUOTES, "UTF-8")`) atau sanitasi dengan DOMPurify.',
     safeExample: `echo htmlspecialchars($input, ENT_QUOTES, 'UTF-8');`,
   },
   {
     id: 'CODE_EXEC_EVAL',
-    title: 'Eksekusi Kode / Perintah Dinamis Berbahaya (eval / shell_exec dengan Variabel)',
+    title: 'Eksekusi Kode / Perintah Dinamis Berbahaya (eval / shell_exec)',
     severity: 'critical',
     owasp: 'A03:2021 - Injection',
     category: 'command_injection',
     exts: ['.js', '.mjs', '.cjs', '.ts', '.php', '.py'],
     regex:
-      /(?:(?<![$.])\beval\s*\(|\bnew\s+Function\s*\(|\b(?:shell_exec|passthru|proc_open)\s*\([^)\n]*(?:\$[a-zA-Z_]|(?<!escapeshellarg)\(\s*\$)|\bchild_process\.(?:exec|execSync)\s*\([^)\n]*(?:\$\{|\+\s*[a-zA-Z_])|\bos\.system\s*\([^)\n]*(?:\+|f['"]|%s|\.format))/i,
+      /(?:(?<![$.])\beval\s*\(|\bnew\s+Function\s*\(|\b(?:shell_exec|passthru|proc_open)\s*\([^)\n]*(?:\$[a-zA-Z_])|\bchild_process\.(?:exec|execSync)\s*\([^)\n]*(?:\$\{|\+\s*[a-zA-Z_])|\bos\.system\s*\([^)\n]*(?:\+|f['"]|%s|\.format))/i,
     remediation:
-      'Hindari eval() atau menyisipkan variabel mentah ke shell_exec/exec. Gunakan escapeshellarg() pada setiap argumen PHP atau execFile/spawn dengan array argumen statis tanpa shell.',
+      'Hindari eval() atau menyisipkan input user mentah ke shell_exec/exec. Gunakan escapeshellarg() pada setiap argumen PHP atau execFile/spawn dengan array argumen statis tanpa shell.',
     safeExample: `// PHP Aman:\n$safe = escapeshellarg($arg);\n// Node.js Aman:\nexecFile('git', ['status'], callback);`,
   },
   {
@@ -480,14 +480,15 @@ function scanTextContent({ relPath, ext, content, findings }) {
   if (
     relPath.endsWith('codeAuditService.js') ||
     relPath.endsWith('localSastEngine.js') ||
-    relPath.includes('/tests/')
+    /(?:^|\/)tests\//i.test(relPath)
   ) {
     return { linesCount: 0, skippedMinified: false };
   }
 
   const lines = content.split(/\r?\n/);
   const avgLineLen = content.length / Math.max(1, lines.length);
-  if (['.js', '.mjs', '.cjs'].includes(ext) && avgLineLen > 600) {
+  const hasHugeMinifiedLine = lines.some((l) => l.length > 1500);
+  if (['.js', '.mjs', '.cjs'].includes(ext) && (avgLineLen > 250 || hasHugeMinifiedLine)) {
     return { linesCount: 0, skippedMinified: true };
   }
 
@@ -497,10 +498,11 @@ function scanTextContent({ relPath, ext, content, findings }) {
     ? '.htaccess'
     : ext;
   const applicableRules = LOCAL_SAST_RULES.filter((r) => r.exts.includes(effectiveExt));
+  const fileRuleMap = new Map();
 
   for (let i = 0; i < lines.length; i += 1) {
     const lineText = lines[i];
-    if (lineText.length > 1200) continue; // Lewati baris minified
+    if (lineText.length > 1000) continue; // Lewati baris minified
     const trimmed = lineText.trim();
     if (!trimmed || trimmed.startsWith('//') || trimmed.startsWith('*') || trimmed.startsWith('#')) {
       continue;
@@ -519,11 +521,44 @@ function scanTextContent({ relPath, ext, content, findings }) {
       ) {
         continue;
       }
-      if (rule.id === 'CODE_EXEC_EVAL' && /\bescapeshellarg\s*\(/i.test(lineText)) {
-        continue;
-      }
       if (rule.regex.test(lineText)) {
+        let effectiveSeverity = rule.severity;
+        let effectiveTitle = rule.title;
+        let effectiveRemediation = rule.remediation;
+
+        // Taint-Aware Analysis (cek 8 baris konteks sebelumnya)
+        if (rule.id === 'CODE_EXEC_EVAL' && !/(?:\beval\s*\(|\bnew\s+Function\s*\()/i.test(lineText)) {
+          const lookbackText = lines.slice(Math.max(0, i - 8), i + 1).join('\n');
+          const alreadyEscaped =
+            /\bescapeshellarg\s*\(/i.test(lookbackText) ||
+            /\bescapeshellcmd\s*\(/i.test(lookbackText);
+          const hasDirectUserInput =
+            /(?:\$_(?:GET|POST|REQUEST|COOKIE)\b|\$request->(?:input|get|query|post|all)\b|req\.(?:body|query|params)\b)/i.test(
+              lookbackText
+            );
+
+          if (alreadyEscaped && !hasDirectUserInput) {
+            continue;
+          }
+          if (!hasDirectUserInput) {
+            effectiveSeverity = 'low';
+            effectiveTitle = 'Review Manual: Perintah Shell Menggunakan Variabel Internal';
+            effectiveRemediation =
+              'Wajar pada aplikasi Server Panel/Admin CLI. Pastikan semua variabel yang masuk ke shell_exec/exec berasal dari whitelist server (bukan input bebas user) dan bungkus argumen dengan escapeshellarg().';
+          }
+        }
+
         const lineNumber = i + 1;
+        const existingForFile = fileRuleMap.get(rule.id);
+        if (existingForFile) {
+          existingForFile.extra_lines.push(lineNumber);
+          if (effectiveSeverity === 'critical' && existingForFile.severity !== 'critical') {
+            existingForFile.severity = 'critical';
+            existingForFile.title = effectiveTitle;
+          }
+          break;
+        }
+
         const contextStart = Math.max(0, i - 1);
         const contextEnd = Math.min(lines.length - 1, i + 2);
         const snippetLines = [];
@@ -536,28 +571,38 @@ function scanTextContent({ relPath, ext, content, findings }) {
         const findingObj = {
           id: `${rule.id}-${findings.length + 1}`,
           rule_id: rule.id,
-          title: rule.title,
-          severity: rule.severity,
+          title: effectiveTitle,
+          severity: effectiveSeverity,
           owasp_category: rule.owasp,
           category: rule.category,
           file_path: relPath,
           line_number: lineNumber,
+          extra_lines: [],
           matched_line: safeMatched,
           code_context: snippetLines.join('\n'),
-          remediation: rule.remediation,
+          remediation: effectiveRemediation,
           safe_example: rule.safeExample,
         };
 
-        findingObj.ai_fix_prompt =
-          `Tolong perbaiki celah keamanan di file \`${findingObj.file_path}\` pada baris ${lineNumber}:\n` +
-          `- Temuan : ${findingObj.title} (${findingObj.owasp_category})\n` +
-          `- Kode   : ${safeMatched}\n` +
-          `- Arahan : ${findingObj.remediation}`;
-
+        fileRuleMap.set(rule.id, findingObj);
         findings.push(findingObj);
         break;
       }
     }
+  }
+
+  for (const f of fileRuleMap.values()) {
+    const allLinesLabel = f.extra_lines.length
+      ? `${f.line_number} (dan baris ${f.extra_lines.slice(0, 6).join(', ')})`
+      : `${f.line_number}`;
+    if (f.extra_lines.length) {
+      f.title = `${f.title} (${1 + f.extra_lines.length} lokasi di file ini)`;
+    }
+    f.ai_fix_prompt =
+      `Tolong perbaiki celah keamanan di file \`${f.file_path}\` pada baris ${allLinesLabel}:\n` +
+      `- Temuan : ${f.title} (${f.owasp_category})\n` +
+      `- Kode   : ${f.matched_line}\n` +
+      `- Arahan : ${f.remediation}`;
   }
 
   return { linesCount: lines.length, skippedMinified: false };
