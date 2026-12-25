@@ -450,6 +450,31 @@ async function removeScanScreenshotDir(scanJobId) {
 }
 
 /**
+ * Bersihkan folder screenshot yatim (orphan) di storage/screenshots yang sudah tidak ada di database scan_jobs
+ */
+async function pruneOrphanScreenshotDirs() {
+  const baseDir = path.join(env.storageDir, 'screenshots');
+  try {
+    const entries = await fs.readdir(baseDir, { withFileTypes: true });
+    if (!entries.length) return 0;
+
+    const existingJobs = await query('SELECT id FROM scan_jobs');
+    const validIds = new Set(existingJobs.map((r) => String(r.id)));
+
+    let removed = 0;
+    for (const entry of entries) {
+      if (entry.isDirectory() && !validIds.has(entry.name)) {
+        await fs.rm(path.join(baseDir, entry.name), { recursive: true, force: true }).catch(() => {});
+        removed += 1;
+      }
+    }
+    return removed;
+  } catch {
+    return 0;
+  }
+}
+
+/**
  * DELETE /api/scans/:id — Hapus 1 riwayat scan beserta temuan & file screenshot fisiknya di disk!
  */
 export const deleteScan = asyncHandler(async (req, res) => {
@@ -477,7 +502,7 @@ export const deleteScan = asyncHandler(async (req, res) => {
 
   res.json({
     success: true,
-    message: `Riwayat scan #${scans[0].id} dan file screenshotnya berhasil dihapus.`,
+    message: `Riwayat scan #${scans[0].id} dan file screenshot fisiknya di server berhasil dihapus.`,
   });
 });
 
@@ -497,25 +522,32 @@ export const cleanupScans = asyncHandler(async (req, res) => {
     [req.user.id]
   );
 
-  if (!rows.length) {
+  const ids = rows.map((r) => r.id);
+  if (ids.length) {
+    const placeholders = ids.map(() => '?').join(',');
+    await query(`DELETE FROM scan_jobs WHERE id IN (${placeholders})`, ids);
+
+    for (const id of ids) {
+      await removeScanScreenshotDir(id);
+    }
+  }
+
+  // Sekalian sapu bersih folder screenshot yatim (orphan) yang mungkin tersisa di disk server
+  const orphanCleaned = await pruneOrphanScreenshotDirs();
+
+  if (!ids.length && !orphanCleaned) {
     return res.json({
       success: true,
       deletedCount: 0,
-      message: 'Tidak ada riwayat scan yang perlu dibersihkan.',
+      orphanFoldersCleaned: 0,
+      message: 'Tidak ada riwayat scan atau file sampah yang perlu dibersihkan.',
     });
-  }
-
-  const ids = rows.map((r) => r.id);
-  const placeholders = ids.map(() => '?').join(',');
-  await query(`DELETE FROM scan_jobs WHERE id IN (${placeholders})`, ids);
-
-  for (const id of ids) {
-    await removeScanScreenshotDir(id);
   }
 
   res.json({
     success: true,
     deletedCount: ids.length,
-    message: `Berhasil menghapus ${ids.length} riwayat scan beserta seluruh file screenshotnya dari server.`,
+    orphanFoldersCleaned: orphanCleaned,
+    message: `Berhasil menghapus ${ids.length} riwayat scan${orphanCleaned ? ` + ${orphanCleaned} folder screenshot sisa` : ''} langsung dari database & disk server.`,
   });
 });

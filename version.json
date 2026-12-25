@@ -1,9 +1,18 @@
 {
-  "version": "5.2.0",
-  "codename": "3D Three.js Cyber Intro",
+  "version": "5.2.1",
+  "codename": "Zero-Orphan Server Disk Cleanup",
   "engine": "BugScout Engine v5.2 + OSV CVE + Bot v4",
   "releasedAt": "2026-12-25",
   "changelog": [
+    {
+      "version": "5.2.1",
+      "date": "2026-12-25",
+      "codename": "Zero-Orphan Server Disk Cleanup",
+      "highlights": [
+        "Hapus Target domain kini ikut menghapus seluruh folder screenshot fisik (/var/www/BugScoutWeb/storage/screenshots/<scan_id>) di disk server.",
+        "Tombol pembersihan massal kini otomatis menyapu bersih folder screenshot yatim (orphan) yang sudah tidak terdaftar di MariaDB."
+      ]
+    },
     {
       "version": "5.2.0",
       "date": "2026-12-25",

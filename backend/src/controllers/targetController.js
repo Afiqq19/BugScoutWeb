@@ -1,4 +1,7 @@
+import fs from 'node:fs/promises';
+import path from 'node:path';
 import { query } from '../config/database.js';
+import { env } from '../config/env.js';
 import { AppError, asyncHandler } from '../middleware/errorHandler.js';
 import { assertSafeTargetUrl, parseAndValidateUrlSyntax } from '../utils/ssrfGuard.js';
 import { encryptSecret } from '../utils/crypto.js';
@@ -266,14 +269,25 @@ export const deleteTarget = asyncHandler(async (req, res) => {
     throw new AppError('Target tidak ditemukan.', 404, 'TARGET_NOT_FOUND');
   }
 
+  // Ambil semua scan_job_id milik target ini sebelum CASCADE hapus agar file screenshot fisiknya di disk ikut terhapus bersih
+  const scanRows = await query('SELECT id FROM scan_jobs WHERE target_id = ?', [rows[0].id]);
+
   await query('DELETE FROM targets WHERE id = ?', [rows[0].id]);
+
+  for (const s of scanRows) {
+    const dir = path.join(env.storageDir, 'screenshots', String(s.id));
+    await fs.rm(dir, { recursive: true, force: true }).catch(() => {});
+  }
 
   await recordAuditLog({
     userId: req.user.id,
     action: 'TARGET_DELETED',
-    details: { domainUrl: rows[0].domain_url },
+    details: { domainUrl: rows[0].domain_url, cleanedScanFolders: scanRows.length },
     ipAddress: req.ip,
   });
 
-  res.json({ success: true, message: 'Target berhasil dihapus.' });
+  res.json({
+    success: true,
+    message: 'Target beserta seluruh riwayat scan & file screenshot fisiknya di server berhasil dihapus.',
+  });
 });
