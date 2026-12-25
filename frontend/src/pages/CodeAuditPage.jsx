@@ -68,7 +68,7 @@ export default function CodeAuditPage() {
 
   const SAST_STAGES = [
     'Inventarisasi source code asli & menyaring file bundle/minified (public/assets, *.min.js)',
-    'Memindai 40 aturan Taint-Aware OWASP + Docker (SQLi, XSS, Dynamic Shell/Eval, LFI, SSRF)',
+    'Memindai 44 aturan Taint-Aware OWASP + Auth/Login & Docker (SQLi, XSS, Brute-Force Defense, LFI)',
     'Memeriksa paket npm & Composer terhadap database CVE resmi (OSV.dev)',
     'Menyimpan ke riwayat MariaDB, menghitung perbandingan diff & menyusun Prompt AI',
   ];

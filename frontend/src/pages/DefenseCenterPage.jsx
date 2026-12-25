@@ -193,6 +193,23 @@ const PLAYBOOK_GUIDES = [
     aiPrompt:
       'Tolong audit file docker-compose.yml dan Dockerfile proyek saya: ikat semua port database/Redis hanya ke 127.0.0.1 (bukan 0.0.0.0), pastikan password tidak hardcoded, dan berikan catatan record SPF/DMARC jika belum terpasang.',
   },
+  {
+    id: 'login_brute_force_defense',
+    category: 'Kodingan & API',
+    severity: 'high',
+    title: '11. Proteksi Halaman Login (Rate-Limit, Lockout Akun, Bcrypt & Cloudflare Turnstile)',
+    whyDangerous:
+      'Tanpa rate-limiting dan lockout sementara, halaman login rentan menerima percobaan password berulang otomatis dan membebani CPU server (karena hashing bcrypt sengaja dirancang berat).',
+    vulnerableCode: `// SALAH — Route login tanpa pembatasan percobaan:\nRoute::post('/login', [AuthController::class, 'login']);\n// Express:\napp.post('/api/login', loginHandler);`,
+    safeCode: `// BENAR (Laravel) — Batasi 5 percobaan/menit per IP + RateLimiter:\nRoute::post('/login', [AuthController::class, 'login'])->middleware('throttle:5,1');\n\n// BENAR (Express) — Pasang express-rate-limit khusus login:\nconst loginLimiter = rateLimit({ windowMs: 15 * 60 * 1000, max: 10 });\nrouter.post('/login', loginLimiter, loginHandler);\n\n// Tambahan WAF: Aktifkan Rate Limiting Rules di Cloudflare Dashboard (gratis!)`,
+    steps: [
+      'Pasang middleware `throttle:5,1` (Laravel) atau `express-rate-limit` (Node.js) pada route login dan lupa password.',
+      'Terapkan penguncian sementara (mis. tunggu 5–15 menit setelah 3–5 kali gagal login berturut-turut) dan simpan password dengan bcrypt/Argon2.',
+      'Aktifkan proteksi anti-bot di depan domain (Cloudflare Bot Fight Mode / Turnstile) serta pantau log login gagal.',
+    ],
+    aiPrompt:
+      'Tolong audit dan perkuat halaman login pada proyek saya: tambahkan rate limiting pada route POST /login (Laravel throttle / express-rate-limit), pastikan password di-hash dengan bcrypt/Argon2, dan tambahkan lockout sementara jika gagal login berulang.',
+  },
 ];
 
 const MASTERED_STORAGE_KEY = 'bugscout_defense_mastered_v1';
@@ -358,7 +375,7 @@ export default function DefenseCenterPage() {
           </div>
           <div>
             <div className="text-sm font-extrabold text-white">
-              Panduan Cara Menangani Celah (10 Materi Lengkap)
+              Panduan Cara Menangani Celah (11 Materi Lengkap)
             </div>
             <p className="text-[11px] text-slate-400 mt-1">
               Belajar pola celah, contoh kode Rentan ❌ vs Aman ✅, &amp; cara menambalnya

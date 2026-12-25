@@ -1,9 +1,18 @@
 {
-  "version": "6.4.0",
-  "codename": "Defense Playbook & Weakness Map",
-  "engine": "BugScout Engine v6.4 + Defense Center + Bot v5",
+  "version": "6.5.0",
+  "codename": "Defensive Login & Auth SAST Rules",
+  "engine": "BugScout Engine v6.5 + SAST 44 Rules + Defense Center",
   "releasedAt": "2026-12-25",
   "changelog": [
+    {
+      "version": "6.5.0",
+      "date": "2026-12-25",
+      "codename": "Defensive Login & Auth SAST Rules",
+      "highlights": [
+        "SAST Pro naik ke 44 Aturan OWASP (+4 aturan baru khusus audit keamanan halaman login secara statis): deteksi hashing password lemah (md5/sha1), perbandingan password plaintext, serta route login Laravel/Express yang belum terlihat middleware throttle / rate-limit.",
+        "Menambahkan Materi #11 di menu Penanganan Celah: panduan defensif melindungi halaman login dari brute-force (rate limiting, lockout akun, bcrypt, & Cloudflare Turnstile)."
+      ]
+    },
     {
       "version": "6.4.0",
       "date": "2026-12-25",

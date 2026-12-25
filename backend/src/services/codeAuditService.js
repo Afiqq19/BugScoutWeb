@@ -574,6 +574,56 @@ export const SAST_RULES = [
       'Jangan tanam secret lewat `ENV` di Dockerfile karena permanen di history image. Suntikkan saat runtime lewat `env_file: .env` di docker-compose.yml.',
     safeExample: `# Masukkan di docker-compose.yml:\nenv_file:\n  - .env`,
   },
+  // === v6.5 DEFENSIVE LOGIN & ANTI BRUTE-FORCE SAST RULES ===
+  {
+    id: 'AUTH_WEAK_PASSWORD_HASH',
+    title: 'Hashing Password Lemah (md5 / sha1) pada Logika Autentikasi',
+    severity: 'critical',
+    owasp: 'A02:2021 - Cryptographic Failures',
+    category: 'weak_crypto',
+    exts: ['.php', '.js', '.mjs', '.cjs', '.ts', '.py'],
+    regex: /\b(?:md5|sha1)\s*\([^)\n]*(?:pass|pwd|password)/i,
+    remediation:
+      'Ganti md5()/sha1() untuk password dengan algoritma modern bcrypt/Argon2 (`password_hash($pwd, PASSWORD_BCRYPT)` di PHP, `Hash::make()` di Laravel, atau `bcrypt.hash()` di Node.js).',
+    safeExample: `// PHP:\n$hash = password_hash($password, PASSWORD_BCRYPT, ['cost' => 12]);\n// Laravel:\n$hash = Hash::make($password);`,
+  },
+  {
+    id: 'PLAINTEXT_PASSWORD_COMPARE',
+    title: 'Perbandingan Password Teks Biasa (Tanpa bcrypt / password_verify)',
+    severity: 'critical',
+    owasp: 'A07:2021 - Identification and Authentication Failures',
+    category: 'auth_bypass',
+    exts: ['.php', '.js', '.mjs', '.cjs', '.ts', '.py'],
+    regex:
+      /(?:\$user->password|\$row\[['"]password['"]\]|user\.password(?:_hash)?)\s*(?:===?|!==?)\s*(?:\$password|\$input|req\.body\.password|password\b)/i,
+    remediation:
+      'Jangan pernah membandingkan password langsung dengan `===` atau `==`. Simpan hash bcrypt/Argon2 dan verifikasi dengan `password_verify()`, `Hash::check()`, atau `bcrypt.compare()`.',
+    safeExample: `// Node.js:\nconst ok = await bcrypt.compare(password, user.password_hash);`,
+  },
+  {
+    id: 'LARAVEL_LOGIN_NO_THROTTLE',
+    title: 'Review Manual: Route Login Laravel Belum Terlihat Middleware throttle',
+    severity: 'medium',
+    owasp: 'A07:2021 - Identification and Authentication Failures',
+    category: 'brute_force_defense',
+    exts: ['.php'],
+    regex: /Route::post\s*\(\s*['"]\/(?:api\/)?login['"](?![^\n;]*throttle)/i,
+    remediation:
+      'Pasang middleware `->middleware(\'throttle:5,1\')` (maks 5 percobaan per menit per IP) atau RateLimiter + lockout sementara di controller login agar tahan brute-force.',
+    safeExample: `Route::post('/login', [AuthController::class, 'login'])->middleware('throttle:5,1');`,
+  },
+  {
+    id: 'NODE_LOGIN_NO_RATELIMIT',
+    title: 'Review Manual: Route Login Express Belum Terlihat Rate-Limiter',
+    severity: 'medium',
+    owasp: 'A07:2021 - Identification and Authentication Failures',
+    category: 'brute_force_defense',
+    exts: ['.js', '.mjs', '.cjs', '.ts'],
+    regex: /(?:app|router)\.post\s*\(\s*['"]\/(?:api\/)?login['"](?![^\n;]*(?:limit|limiter|rateLimit|throttle))/i,
+    remediation:
+      'Tambahkan middleware `express-rate-limit` khusus route login (mis. maks 5–10 percobaan per 15 menit per IP) serta lockout akun sementara setelah gagal berulang.',
+    safeExample: `router.post('/login', loginRateLimiter, loginHandler);`,
+  },
 ];
 
 async function collectFiles(rootDir, currentDir, bucket) {
