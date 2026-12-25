@@ -47,6 +47,7 @@ export default function CodeAuditPage() {
   const [workspaces, setWorkspaces] = useState([]);
   const [baseDir, setBaseDir] = useState('/var/www');
   const [projectPath, setProjectPath] = useState('');
+  const [localProjectLabel, setLocalProjectLabel] = useState('');
   const [historyList, setHistoryList] = useState([]);
   const [loadingHistory, setLoadingHistory] = useState(false);
 
@@ -67,7 +68,7 @@ export default function CodeAuditPage() {
 
   const SAST_STAGES = [
     'Inventarisasi source code asli & menyaring file bundle/minified (public/assets, *.min.js)',
-    'Memindai 30 aturan Taint-Aware OWASP (SQLi, XSS, Dynamic Shell/Eval, LFI, SSRF)',
+    'Memindai 40 aturan Taint-Aware OWASP + Docker (SQLi, XSS, Dynamic Shell/Eval, LFI, SSRF)',
     'Memeriksa paket npm & Composer terhadap database CVE resmi (OSV.dev)',
     'Menyimpan ke riwayat MariaDB, menghitung perbandingan diff & menyusun Prompt AI',
   ];
@@ -245,7 +246,11 @@ export default function CodeAuditPage() {
         currentFile: 'Membuka folder...',
       });
       await runWithDeepProgress(async () => {
-        const localRes = await scanLocalDirectoryHandle(dirHandle, (prog) => setLocalProgress(prog));
+        const localRes = await scanLocalDirectoryHandle(
+          dirHandle,
+          (prog) => setLocalProgress(prog),
+          localProjectLabel
+        );
         return finalizeLocalWithCveAndSave(localRes);
       });
       return;
@@ -264,7 +269,11 @@ export default function CodeAuditPage() {
       currentFile: 'Memindai folder lokal...',
     });
     await runWithDeepProgress(async () => {
-      const localRes = await scanLocalFileList(files, (prog) => setLocalProgress(prog));
+      const localRes = await scanLocalFileList(
+        files,
+        (prog) => setLocalProgress(prog),
+        localProjectLabel
+      );
       return finalizeLocalWithCveAndSave(localRes);
     });
     e.target.value = '';
@@ -573,6 +582,20 @@ export default function CodeAuditPage() {
               />
             </div>
 
+            {/* Label Nama Proyek Opsional (biar folder backend/frontend selalu jelas milik proyek mana!) */}
+            <div className="flex flex-col sm:flex-row sm:items-center gap-2.5 rounded-xl bg-slate-950/80 border border-slate-800 px-4 py-3">
+              <label className="text-xs font-semibold text-slate-300 shrink-0">
+                Nama Proyek <span className="text-slate-500 font-normal">(Opsional):</span>
+              </label>
+              <input
+                type="text"
+                value={localProjectLabel}
+                onChange={(e) => setLocalProjectLabel(e.target.value)}
+                placeholder="Mis. BugScoutWeb / Smeck Hooligan (kosongkan = deteksi otomatis dari package.json / .env)"
+                className="flex-1 rounded-lg bg-slate-900 border border-slate-700/80 px-3 py-2 text-xs text-white placeholder-slate-500 focus:outline-none focus:border-emerald-400 transition"
+              />
+            </div>
+
             {localProgress && (
               <div className="rounded-xl bg-emerald-500/10 border border-emerald-500/35 px-4 py-3 text-xs text-emerald-200 flex flex-wrap items-center justify-between gap-2">
                 <span className="flex items-center gap-2 font-semibold">
@@ -638,64 +661,89 @@ export default function CodeAuditPage() {
             </div>
           ) : (
             <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
-              {historyList.map((item) => (
-                <div
-                  key={item.id}
-                  onClick={() => handleOpenHistoryItem(item.id)}
-                  className={`rounded-xl border p-4 cursor-pointer transition flex items-center justify-between gap-3 ${
-                    audit?.runId === item.id
-                      ? 'bg-indigo-500/15 border-indigo-400/60'
-                      : 'bg-slate-950/75 border-slate-800 hover:border-cyan-500/40'
-                  }`}
-                >
-                  <div className="min-w-0 space-y-1">
-                    <div className="flex items-center gap-2 flex-wrap">
-                      <span className="font-bold text-sm text-white truncate">
-                        {item.project_name}
-                      </span>
-                      <span
-                        className={`px-2 py-0.5 rounded-full text-[10px] font-bold border ${
-                          item.source_type === 'local_laptop'
-                            ? 'bg-emerald-500/15 text-emerald-300 border-emerald-500/35'
-                            : 'bg-cyan-500/15 text-cyan-300 border-cyan-500/35'
-                        }`}
-                      >
-                        {item.source_type === 'local_laptop' ? 'Lokal' : 'Server'}
-                      </span>
-                    </div>
-                    <div className="text-[11px] text-slate-400 flex flex-wrap items-center gap-2">
-                      <span>{item.total_findings} celah kode</span>
-                      <span>•</span>
-                      <span className={item.cve_count > 0 ? 'text-rose-300 font-semibold' : 'text-emerald-400'}>
-                        {item.cve_count} CVE
-                      </span>
-                      {item.comparison?.resolvedCount > 0 && (
-                        <>
-                          <span>•</span>
-                          <span className="text-emerald-300 font-semibold">
-                            ✓ {item.comparison.resolvedCount} Diperbaiki
-                          </span>
-                        </>
-                      )}
-                    </div>
-                    <div className="text-[10px] font-mono text-slate-500">
-                      #{item.id} • {new Date(item.created_at).toLocaleString('id-ID')}
-                    </div>
-                  </div>
+              {historyList.map((item) => {
+                const nameParts = String(item.project_name || '').split(' / ');
+                const hasParentAndSub = nameParts.length >= 2;
+                const displayTitle = hasParentAndSub
+                  ? nameParts.slice(1).join(' / ')
+                  : item.project_name;
+                const parentProjectName = hasParentAndSub ? nameParts[0] : null;
+                const cleanPathSubtitle = String(item.project_path || '')
+                  .replace(/^Lokal Laptop:\s*/i, '')
+                  .replace(/^\/host-www\//i, '/var/www/');
 
-                  <div className="flex items-center gap-2 shrink-0">
-                    <GradeBadge grade={item.grade} score={item.score} size="sm" />
-                    <button
-                      type="button"
-                      onClick={(e) => handleDeleteHistoryItem(e, item.id)}
-                      className="p-2 rounded-lg text-slate-500 hover:text-rose-300 hover:bg-rose-500/10"
-                      title="Hapus riwayat"
-                    >
-                      <Trash2 className="h-3.5 w-3.5" />
-                    </button>
+                return (
+                  <div
+                    key={item.id}
+                    onClick={() => handleOpenHistoryItem(item.id)}
+                    className={`rounded-xl border p-4 cursor-pointer transition flex items-center justify-between gap-3 ${
+                      audit?.runId === item.id
+                        ? 'bg-indigo-500/15 border-indigo-400/60'
+                        : 'bg-slate-950/75 border-slate-800 hover:border-cyan-500/40'
+                    }`}
+                  >
+                    <div className="min-w-0 space-y-1">
+                      <div className="flex items-center gap-2 flex-wrap">
+                        <span className="font-bold text-sm text-white truncate">
+                          {displayTitle}
+                        </span>
+                        <span
+                          className={`px-2 py-0.5 rounded-full text-[10px] font-bold border ${
+                            item.source_type === 'local_laptop'
+                              ? 'bg-emerald-500/15 text-emerald-300 border-emerald-500/35'
+                              : 'bg-cyan-500/15 text-cyan-300 border-cyan-500/35'
+                          }`}
+                        >
+                          {item.source_type === 'local_laptop' ? 'Lokal' : 'Server'}
+                        </span>
+                      </div>
+
+                      {/* Keterangan Nama Proyek Induk / Lokasi Folder di bawah judul agar tidak bingung backend/frontend milik proyek mana */}
+                      <div className="flex items-center gap-1.5 text-[11px] text-cyan-300/90 font-medium truncate">
+                        <FolderOpen className="h-3 w-3 shrink-0 text-cyan-400" />
+                        {parentProjectName ? (
+                          <span className="truncate">
+                            Proyek: <strong className="text-cyan-200">{parentProjectName}</strong>
+                          </span>
+                        ) : (
+                          <span className="truncate text-slate-300">{cleanPathSubtitle}</span>
+                        )}
+                      </div>
+
+                      <div className="text-[11px] text-slate-400 flex flex-wrap items-center gap-2">
+                        <span>{item.total_findings} celah kode</span>
+                        <span>•</span>
+                        <span className={item.cve_count > 0 ? 'text-rose-300 font-semibold' : 'text-emerald-400'}>
+                          {item.cve_count} CVE
+                        </span>
+                        {item.comparison?.resolvedCount > 0 && (
+                          <>
+                            <span>•</span>
+                            <span className="text-emerald-300 font-semibold">
+                              ✓ {item.comparison.resolvedCount} Diperbaiki
+                            </span>
+                          </>
+                        )}
+                      </div>
+                      <div className="text-[10px] font-mono text-slate-500">
+                        #{item.id} • {new Date(item.created_at).toLocaleString('id-ID')}
+                      </div>
+                    </div>
+
+                    <div className="flex items-center gap-2 shrink-0">
+                      <GradeBadge grade={item.grade} score={item.score} size="sm" />
+                      <button
+                        type="button"
+                        onClick={(e) => handleDeleteHistoryItem(e, item.id)}
+                        className="p-2 rounded-lg text-slate-500 hover:text-rose-300 hover:bg-rose-500/10"
+                        title="Hapus riwayat"
+                      >
+                        <Trash2 className="h-3.5 w-3.5" />
+                      </button>
+                    </div>
                   </div>
-                </div>
-              ))}
+                );
+              })}
             </div>
           )}
         </div>

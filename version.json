@@ -1,9 +1,18 @@
 {
-  "version": "6.1.0",
-  "codename": "Fortress Self-Hardening",
+  "version": "6.1.1",
+  "codename": "Smart Project Identity & Subfolder Labels",
   "engine": "BugScout Engine v6.1 + SAST 40 Rules + Bot v5",
   "releasedAt": "2026-12-25",
   "changelog": [
+    {
+      "version": "6.1.1",
+      "date": "2026-12-25",
+      "codename": "Smart Project Identity & Subfolder Labels",
+      "highlights": [
+        "Auto-deteksi nama proyek induk (dari package.json, .env APP_NAME/DB_NAME, composer.json, README.md) + input opsional Nama Proyek saat memindai subfolder seperti backend/frontend di laptop.",
+        "Kartu Riwayat Audit Kodingan kini menampilkan keterangan 'Proyek: <Nama Proyek>' langsung di bawah nama folder backend/frontend agar tidak pernah tertukar antar proyek."
+      ]
+    },
     {
       "version": "6.1.0",
       "date": "2026-12-25",

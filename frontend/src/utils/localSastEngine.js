@@ -904,12 +904,123 @@ function finalizeAuditResult({
   };
 }
 
+const GENERIC_SUBFOLDER_NAMES = new Set([
+  'backend',
+  'frontend',
+  'server',
+  'client',
+  'web',
+  'api',
+  'app',
+  'src',
+  'admin',
+  'portal',
+  'worker',
+  'mobile',
+]);
+
+function cleanDetectedProjectName(raw) {
+  const s = String(raw || '')
+    .replace(/^@[^/]+\//, '')
+    .replace(/^["']|["']$/g, '')
+    .trim();
+  if (!s) return '';
+  if (/^(laravel|laravel\/laravel|app|my-app|vite-project|react-app|project|backend|frontend|server|client|api)$/i.test(s)) {
+    return '';
+  }
+  const stripped = s
+    .replace(/^(db_|projek_|projeck_|project_)/i, '')
+    .replace(/[-_ ](backend|frontend|server|client|web|api|worker|app|admin)$/i, '')
+    .trim();
+  return stripped || s;
+}
+
+function captureProjectHints(relPath, content, hints) {
+  const depth = relPath.split('/').length - 1;
+  if (depth > 1) return;
+  const lower = relPath.toLowerCase();
+
+  try {
+    if (lower.endsWith('package.json') && !hints.pkgName) {
+      const pkg = JSON.parse(content);
+      const cleaned = cleanDetectedProjectName(pkg.name);
+      if (cleaned) hints.pkgName = cleaned;
+    } else if (lower.endsWith('composer.json') && !hints.composerName) {
+      const comp = JSON.parse(content);
+      const cleaned = cleanDetectedProjectName(comp.name);
+      if (cleaned) hints.composerName = cleaned;
+    } else if (lower === '.env' || lower.endsWith('/.env')) {
+      const appName = content.match(/^\s*APP_NAME\s*=\s*(.+)$/m)?.[1];
+      const dbName = content.match(/^\s*(?:DB_DATABASE|DB_NAME)\s*=\s*(.+)$/m)?.[1];
+      if (appName && !hints.envAppName) {
+        const cleaned = cleanDetectedProjectName(appName);
+        if (cleaned) hints.envAppName = cleaned;
+      }
+      if (dbName && !hints.envDbName) {
+        const cleaned = cleanDetectedProjectName(dbName);
+        if (cleaned) hints.envDbName = cleaned;
+      }
+    } else if (lower === 'readme.md' && !hints.readmeTitle) {
+      const h1 = content.match(/^#\s+([^\r\n#]{2,50})/m)?.[1];
+      if (h1) {
+        const cleaned = cleanDetectedProjectName(h1.replace(/[^\w\s.-]/g, '').trim());
+        if (cleaned) hints.readmeTitle = cleaned;
+      }
+    }
+  } catch {
+    // abaikan error parsing metadata
+  }
+}
+
+function resolveLocalProjectIdentity(folderName, hints = {}, manualLabel = '', topSubdirs = []) {
+  const cleanFolder = String(folderName || 'Proyek_Lokal').trim();
+  const manual = String(manualLabel || '').trim();
+  const detectedParent =
+    manual ||
+    hints.pkgName ||
+    hints.envAppName ||
+    hints.composerName ||
+    hints.envDbName ||
+    hints.readmeTitle ||
+    '';
+
+  const isGenericFolder = GENERIC_SUBFOLDER_NAMES.has(cleanFolder.toLowerCase());
+  const hasDistinctParent =
+    detectedParent &&
+    detectedParent.toLowerCase() !== cleanFolder.toLowerCase() &&
+    (Boolean(manual) || isGenericFolder);
+
+  if (hasDistinctParent) {
+    return {
+      projectName: `${detectedParent} / ${cleanFolder}`,
+      projectPath: `Lokal Laptop: ${detectedParent} → ${cleanFolder}`,
+    };
+  }
+
+  const notableSubs = topSubdirs
+    .filter((d) => GENERIC_SUBFOLDER_NAMES.has(d.toLowerCase()))
+    .slice(0, 4);
+
+  return {
+    projectName: cleanFolder,
+    projectPath: notableSubs.length
+      ? `Lokal Laptop: ${cleanFolder} (${notableSubs.join(', ')})`
+      : `Lokal Laptop: ${cleanFolder}`,
+  };
+}
+
 /**
  * Scan folder lokal menggunakan File System Access API (showDirectoryPicker) — 100% instan, ZERO upload!
  */
-export async function scanLocalDirectoryHandle(dirHandle, onProgress = () => {}) {
+export async function scanLocalDirectoryHandle(
+  dirHandle,
+  onProgress = () => {},
+  manualProjectLabel = ''
+) {
   const findings = [];
   const depsMap = new Map();
+  const hints = {};
+  const topSubdirs = [];
   let filesScanned = 0;
   let skippedCompiledFiles = 0;
   let linesScanned = 0;
@@ -921,10 +1032,20 @@ export async function scanLocalDirectoryHandle(dirHandle, onProgress = () => {})
 
       if (entry.kind === 'directory') {
         if (IGNORED_DIRS.has(name)) continue;
+        if (!prefix) topSubdirs.push(name);
         await walk(entry, prefix ? `${prefix}/${name}` : name);
       } else if (entry.kind === 'file') {
         const relPath = prefix ? `${prefix}/${name}` : name;
         const lowerName = name.toLowerCase();
+        if (lowerName === 'readme.md' && !prefix) {
+          try {
+            const f = await entry.getFile();
+            if (f.size <= 64 * 1024) captureProjectHints(relPath, await f.text(), hints);
+          } catch {
+            // ignore
+          }
+          continue;
+        }
         if (lowerName === 'composer.lock') {
           try {
             const f = await entry.getFile();
@@ -945,6 +1066,9 @@ export async function scanLocalDirectoryHandle(dirHandle, onProgress = () => {})
           const file = await entry.getFile();
           if (file.size > MAX_FILE_BYTES) continue;
           const content = await file.text();
+          if (lowerName === 'package.json' || lowerName === 'composer.json' || lowerName === '.env') {
+            captureProjectHints(relPath, content, hints);
+          }
           if (lowerName === 'package.json' || lowerName === 'composer.json') {
             extractManifestDeps(relPath, content, depsMap);
           }
@@ -973,9 +1097,16 @@ export async function scanLocalDirectoryHandle(dirHandle, onProgress = () => {})
   await walk(dirHandle, '');
   onProgress({ filesScanned, skippedCompiledFiles, linesScanned, currentFile: 'Selesai' });
 
+  const identity = resolveLocalProjectIdentity(
+    dirHandle.name,
+    hints,
+    manualProjectLabel,
+    topSubdirs
+  );
+
   return finalizeAuditResult({
-    projectName: dirHandle.name,
-    projectPath: `Lokal Laptop: ${dirHandle.name}`,
+    projectName: identity.projectName,
+    projectPath: identity.projectPath,
     filesScanned,
     skippedCompiledFiles,
     linesScanned,
@@ -987,10 +1118,16 @@ export async function scanLocalDirectoryHandle(dirHandle, onProgress = () => {})
 /**
  * Fallback scan dari <input type="file" webkitdirectory /> — tetap 100% di browser, ZERO upload!
  */
-export async function scanLocalFileList(fileList, onProgress = () => {}) {
+export async function scanLocalFileList(
+  fileList,
+  onProgress = () => {},
+  manualProjectLabel = ''
+) {
   const files = Array.from(fileList || []);
   const findings = [];
   const depsMap = new Map();
+  const hints = {};
+  const topSubdirsSet = new Set();
   let filesScanned = 0;
   let skippedCompiledFiles = 0;
   let linesScanned = 0;
@@ -1003,8 +1140,17 @@ export async function scanLocalFileList(fileList, onProgress = () => {}) {
     const rawRel = file.webkitRelativePath || file.name;
     const pathParts = rawRel.split('/');
     if (pathParts.some((seg) => IGNORED_DIRS.has(seg))) continue;
+    if (pathParts.length > 2) topSubdirsSet.add(pathParts[1]);
     const relPath = pathParts.length > 1 ? pathParts.slice(1).join('/') : rawRel;
     const lowerName = file.name.toLowerCase();
+    if (lowerName === 'readme.md' && !relPath.includes('/')) {
+      try {
+        if (file.size <= 64 * 1024) captureProjectHints(relPath, await file.text(), hints);
+      } catch {
+        // ignore
+      }
+      continue;
+    }
     if (lowerName === 'composer.lock') {
       try {
         if (file.size <= 3 * 1024 * 1024) {
@@ -1024,6 +1170,9 @@ export async function scanLocalFileList(fileList, onProgress = () => {}) {
 
     try {
       const content = await file.text();
+      if (lowerName === 'package.json' || lowerName === 'composer.json' || lowerName === '.env') {
+        captureProjectHints(relPath, content, hints);
+      }
       if (lowerName === 'package.json' || lowerName === 'composer.json') {
         extractManifestDeps(relPath, content, depsMap);
       }
@@ -1047,9 +1196,16 @@ export async function scanLocalFileList(fileList, onProgress = () => {}) {
     }
   }
 
+  const identity = resolveLocalProjectIdentity(
+    rootFolderName,
+    hints,
+    manualProjectLabel,
+    Array.from(topSubdirsSet)
+  );
+
   return finalizeAuditResult({
-    projectName: rootFolderName,
-    projectPath: `Lokal Laptop: ${rootFolderName}`,
+    projectName: identity.projectName,
+    projectPath: identity.projectPath,
     filesScanned,
     skippedCompiledFiles,
     linesScanned,
