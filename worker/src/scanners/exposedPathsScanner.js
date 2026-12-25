@@ -52,6 +52,42 @@ const SENSITIVE_PROBES = [
       'Matikan directory listing pada folder `/uploads/` dan pastikan file sensitif pengguna tidak dapat diakses langsung tanpa autentikasi.',
   },
   {
+    path: '/storage/images/',
+    group: 'Storage & Upload',
+    label: 'Folder Gambar Storage (/storage/images/)',
+    title: 'Direktori /storage/images/ Terbuka Tanpa Login (Directory Listing Aktif)',
+    severity: 'high',
+    owaspKey: 'A01',
+    matchBody: /<title>\s*Index of \/storage\/images|<h1>\s*Index of \/storage\/images/i,
+    isStorageRoute: true,
+    remediation:
+      'Matikan directory listing (`autoindex off` / `Options -Indexes`) dan lindungi folder `/storage/images/` dengan middleware autentikasi atau Signed URL jika berisi gambar privat.',
+  },
+  {
+    path: '/storage/uploads/',
+    group: 'Storage & Upload',
+    label: 'Folder Upload Storage (/storage/uploads/)',
+    title: 'Direktori /storage/uploads/ Terbuka Tanpa Login (Directory Listing Aktif)',
+    severity: 'high',
+    owaspKey: 'A01',
+    matchBody: /<title>\s*Index of \/storage\/uploads|<h1>\s*Index of \/storage\/uploads/i,
+    isStorageRoute: true,
+    remediation:
+      'Matikan directory listing (`autoindex off`) dan pindahkan file upload privat ke disk non-publik dengan rute controller ber-autentikasi / Signed URL.',
+  },
+  {
+    path: '/storage/documents/',
+    group: 'Storage & Upload',
+    label: 'Folder Dokumen Privat (/storage/documents/)',
+    title: 'Direktori Dokumen /storage/documents/ Terbuka Tanpa Login',
+    severity: 'critical',
+    owaspKey: 'A01',
+    matchBody: /<title>\s*Index of \/storage\/documents|<h1>\s*Index of \/storage\/documents/i,
+    isStorageRoute: true,
+    remediation:
+      'SEGERA blokir akses publik ke `/storage/documents/` dan wajibkan autentikasi login + Signed URL agar dokumen privat tidak bisa diunduh sembarang orang.',
+  },
+  {
     path: '/storage/logs/laravel.log',
     group: 'Log & Debug',
     label: 'Log Laravel (/storage/logs/laravel.log)',
@@ -94,6 +130,28 @@ const SENSITIVE_PROBES = [
     matchBody: /^\s*[\[{][\s\S]{0,1200}"(?:email|password|password_hash|role|phone)"\s*:/i,
     remediation:
       'Pasang middleware autentikasi (JWT / Sanctum / Session Guard) pada endpoint `/api/users` dan jangan pernah kembalikan data pengguna secara publik.',
+  },
+  {
+    path: '/api/settings',
+    group: 'API & Akses',
+    label: 'Endpoint API Pengaturan (/api/settings)',
+    title: 'Endpoint API Pengaturan (/api/settings) Terbuka Tanpa Login',
+    severity: 'high',
+    owaspKey: 'A01',
+    matchBody: /^\s*[\[{][\s\S]{0,1200}"(?:smtp|mail_|api_key|secret|telegram|database|password|admin_email)"\s*:/i,
+    remediation:
+      'Lindungi endpoint `/api/settings` dengan middleware admin/autentikasi wajib dan jangan pernah kirim konfigurasi sensitif ke klien tanpa login.',
+  },
+  {
+    path: '/api/admin',
+    group: 'API & Akses',
+    label: 'Endpoint API Admin (/api/admin)',
+    title: 'Endpoint API Admin (/api/admin) Mengembalikan Data JSON Tanpa Login',
+    severity: 'critical',
+    owaspKey: 'A01',
+    matchBody: /^\s*[\[{][\s\S]{0,1200}"(?:users|admin|total|revenue|email|role|logs|token)"\s*:/i,
+    remediation:
+      'Pasang middleware autentikasi + pengecekan role admin (`requireAuth` + `requireRole("admin")` atau Laravel `auth:sanctum`) pada seluruh grup route `/api/admin/*`.',
   },
   {
     path: '/telescope/requests',
@@ -164,6 +222,18 @@ const SENSITIVE_PROBES = [
     matchBody: /\b(logout|keluar|sign out|manajemen user|total pendapatan|pengaturan akun)\b/i,
     remediation:
       'Pasang middleware autentikasi wajib pada route `/dashboard` agar tidak bisa diakses tanpa sesi login yang valid.',
+  },
+  {
+    path: '/profile',
+    group: 'API & Akses',
+    label: 'Halaman Profil Tanpa Login (/profile)',
+    title: 'Halaman Profil (/profile) Dapat Diakses Tanpa Login',
+    severity: 'high',
+    owaspKey: 'A01',
+    isAdminRouteCheck: true,
+    matchBody: /\b(logout|keluar|ganti password|ubah password|email admin|api key)\b/i,
+    remediation:
+      'Pasang middleware autentikasi wajib pada route `/profile` agar pengunjung tamu otomatis dialihkan ke halaman login.',
   },
   {
     path: '/.env.local',
@@ -251,9 +321,64 @@ export async function scanExposedPathsAndLinks({
     );
   }
 
-  // B. Cek Peta Pintu Masuk & Exposed Sensitive Paths (Quick: 14 pintu utama; Deep: seluruh 19 pintu!)
-  const probes = scanMode === 'deep' ? SENSITIVE_PROBES : SENSITIVE_PROBES.slice(0, 14);
+  // B. Cek Peta Pintu Masuk & Exposed Sensitive Paths
+  // Otomatis tambahkan juga folder /storage/... atau /uploads/... yang ditemukan langsung di HTML website target!
+  const $htmlPre = cheerio.load(homepageHtml || '');
+  const discoveredStorageDirs = new Set();
+  $htmlPre('img[src], a[href], source[src]').each((_, el) => {
+    const raw = ($(el).attr('src') || $(el).attr('href') || '').trim();
+    if (!raw) return;
+    try {
+      const u = new URL(raw, origin);
+      if (u.hostname.toLowerCase() !== allowedHost) return;
+      const m = u.pathname.match(/^(\/(?:storage|uploads|files|media|documents)\/[a-zA-Z0-9_-]+\/)/i);
+      if (m && discoveredStorageDirs.size < 3) {
+        discoveredStorageDirs.add(m[1]);
+      }
+    } catch {
+      // ignore
+    }
+  });
+
+  const baseProbes = scanMode === 'deep' ? SENSITIVE_PROBES : SENSITIVE_PROBES.slice(0, 17);
+  const existingPaths = new Set(baseProbes.map((p) => p.path.toLowerCase()));
+  const dynamicStorageProbes = [];
+  for (const dirPath of discoveredStorageDirs) {
+    if (!existingPaths.has(dirPath.toLowerCase())) {
+      existingPaths.add(dirPath.toLowerCase());
+      dynamicStorageProbes.push({
+        path: dirPath,
+        group: 'Storage Ditemukan',
+        label: `Folder Storage Website (${dirPath})`,
+        title: `Direktori ${dirPath} Terbuka Tanpa Login (Directory Listing Aktif)`,
+        severity: 'high',
+        owaspKey: 'A01',
+        matchBody: /<title>\s*Index of \/|<h1>\s*Index of \//i,
+        isStorageRoute: true,
+        remediation: `Matikan directory listing (\`autoindex off\` / \`Options -Indexes\`) pada ${dirPath} dan lindungi file privat dengan autentikasi atau Signed URL.`,
+      });
+    }
+  }
+
+  const probes = [...baseProbes, ...dynamicStorageProbes];
   const accessAudit = [];
+
+  function buildDoorAiFixPrompt({ probe, probeUrl, httpStatus, statusTag, note }) {
+    return [
+      `Tolong perbaiki celah keamanan akses tanpa login pada website saya (${origin}):`,
+      `- Link Terdampak : ${probeUrl}`,
+      `- Bagian / Pintu : ${probe.label || probe.path} (${probe.group || 'Akses Publik'})`,
+      `- Status Uji     : ${statusTag === 'vulnerable' ? 'TERBUKA PUBLIK / RENTAN' : 'PERLU PENGERASAN / CEK MANUAL'} (HTTP ${httpStatus})`,
+      `- Temuan         : ${note}`,
+      '',
+      'Instruksi Perbaikan:',
+      `1. Cari konfigurasi route/controller atau web server (Nginx / Apache / Laravel / Express) yang melayani path \`${probe.path}\`.`,
+      `2. ${probe.remediation}`,
+      probe.isStorageRoute
+        ? '3. Jika folder ini menyimpan gambar/dokumen privat (bukan aset publik umum), proteksi aksesnya menggunakan Signed URL (HMAC / Laravel temporarySignedRoute) atau middleware login, serta pastikan aman dari Path Traversal (`../`).'
+        : '3. Pastikan jika diakses tanpa login/otorisasi, server menolak tegas dengan HTTP 401/403/404 atau redirect ke halaman login.',
+    ].join('\n');
+  }
 
   for (const probe of probes) {
     if (await isCancelledFn()) break;
@@ -304,7 +429,7 @@ export async function scanExposedPathsAndLinks({
 
       if (isVulnerable) {
         statusTag = 'vulnerable';
-        note = `TERBUKA PUBLIK (HTTP 200)! ${probe.remediation}`;
+        note = `TERBUKA PUBLIK TANPA LOGIN (HTTP 200)! ${probe.remediation}`;
         findings.push(
           createFinding({
             category: 'exposed_paths',
@@ -312,7 +437,7 @@ export async function scanExposedPathsAndLinks({
             severity: probe.severity,
             owaspKey: probe.owaspKey,
             urlAffected: probeUrl,
-            evidenceSummary: `Path sensitif ${probe.path} merespons HTTP 200 dan mengandung pola konten sensitif.`,
+            evidenceSummary: `Path sensitif ${probe.path} merespons HTTP 200 tanpa login dan mengandung pola konten sensitif.`,
             remediation: probe.remediation,
             configSnippet: probe.configSnippet || null,
           })
@@ -328,6 +453,10 @@ export async function scanExposedPathsAndLinks({
         status: statusTag,
         severity: probe.severity,
         note,
+        aiFixPrompt:
+          statusTag === 'vulnerable' || statusTag === 'review'
+            ? buildDoorAiFixPrompt({ probe, probeUrl, httpStatus, statusTag, note })
+            : null,
       });
     } catch {
       accessAudit.push({
@@ -339,6 +468,7 @@ export async function scanExposedPathsAndLinks({
         status: 'protected',
         severity: probe.severity,
         note: 'Aman — Koneksi ditolak atau tidak merespons publik.',
+        aiFixPrompt: null,
       });
     }
   }

@@ -27,6 +27,8 @@ import {
   DoorOpen,
   ExternalLink,
   Lock,
+  Copy,
+  Check,
 } from 'lucide-react';
 import { api } from '../services/api.js';
 import StatusBadge from '../components/common/StatusBadge.jsx';
@@ -201,6 +203,8 @@ export default function ScanDetailPage() {
   const [diffFilter, setDiffFilter] = useState('all');
   const [searchTerm, setSearchTerm] = useState('');
   const [activeChatFinding, setActiveChatFinding] = useState(null);
+  const [copiedDoorPrompt, setCopiedDoorPrompt] = useState(null);
+  const [expandedDoorPrompt, setExpandedDoorPrompt] = useState(null);
   const [downloadingPdf, setDownloadingPdf] = useState(false);
   const [showPdfMenu, setShowPdfMenu] = useState(false);
   const [promptScope, setPromptScope] = useState('unfixed'); // 'unfixed' | 'new' | 'all'
@@ -1074,6 +1078,58 @@ export default function ScanDetailPage() {
                             >
                               {door.note}
                             </p>
+
+                            {door.aiFixPrompt && (
+                              <div className="pt-1 space-y-2">
+                                <div className="flex flex-wrap items-center gap-2">
+                                  <button
+                                    type="button"
+                                    onClick={async () => {
+                                      try {
+                                        await navigator.clipboard.writeText(door.aiFixPrompt);
+                                        setCopiedDoorPrompt(door.path);
+                                        setTimeout(() => setCopiedDoorPrompt(null), 2200);
+                                      } catch {
+                                        // ignore
+                                      }
+                                    }}
+                                    className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-[11px] font-bold bg-gradient-to-r from-cyan-500/20 to-emerald-500/20 hover:from-cyan-500/30 hover:to-emerald-500/30 text-cyan-200 border border-cyan-400/40 transition"
+                                  >
+                                    {copiedDoorPrompt === door.path ? (
+                                      <>
+                                        <Check className="h-3.5 w-3.5 text-emerald-300" />
+                                        Prompt Perbaikan Disalin!
+                                      </>
+                                    ) : (
+                                      <>
+                                        <Copy className="h-3.5 w-3.5" />
+                                        Salin Prompt Perbaikan AI
+                                      </>
+                                    )}
+                                  </button>
+
+                                  <button
+                                    type="button"
+                                    onClick={() =>
+                                      setExpandedDoorPrompt(
+                                        expandedDoorPrompt === door.path ? null : door.path
+                                      )
+                                    }
+                                    className="text-[11px] text-slate-400 hover:text-cyan-300 underline"
+                                  >
+                                    {expandedDoorPrompt === door.path
+                                      ? 'Sembunyikan Prompt'
+                                      : 'Lihat Prompt'}
+                                  </button>
+                                </div>
+
+                                {expandedDoorPrompt === door.path && (
+                                  <pre className="rounded-xl bg-slate-950/90 border border-slate-800 p-3 text-[11px] font-mono text-slate-200 whitespace-pre-wrap leading-relaxed">
+                                    {door.aiFixPrompt}
+                                  </pre>
+                                )}
+                              </div>
+                            )}
                           </div>
                         );
                       })}

@@ -1,9 +1,18 @@
 {
-  "version": "6.2.0",
-  "codename": "Entry Point Protection Map",
-  "engine": "BugScout Engine v6.2 + Access Map + Bot v5",
+  "version": "6.3.0",
+  "codename": "Smart Storage Discovery & Door AI Fix Prompts",
+  "engine": "BugScout Engine v6.3 + Access Map + Bot v5",
   "releasedAt": "2026-12-25",
   "changelog": [
+    {
+      "version": "6.3.0",
+      "date": "2026-12-25",
+      "codename": "Smart Storage Discovery & Door AI Fix Prompts",
+      "highlights": [
+        "Perluasan Peta Pintu Masuk ke 25+ pintu sensitif termasuk /storage/images/, /storage/uploads/, /storage/documents/, /api/settings, /api/admin, /profile, plus deteksi otomatis folder storage yang ditemukan langsung di HTML website target.",
+        "Setiap pintu yang 🚨 TERBUKA atau ⚠️ CEK MANUAL kini memiliki tombol 1-klik 'Salin Prompt Perbaikan AI' + pratinjau prompt lengkap berisi link persis & instruksi patch Laravel/Express/Nginx."
+      ]
+    },
     {
       "version": "6.2.0",
       "date": "2026-12-25",
