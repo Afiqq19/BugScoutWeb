@@ -2,6 +2,10 @@ import fs from 'node:fs/promises';
 import path from 'node:path';
 import { redactSensitiveText } from '../utils/redactor.js';
 import { scoreToGrade } from '../utils/scoring.js';
+import {
+  checkDependenciesWithOsv,
+  extractDependenciesFromDirectory,
+} from './dependencyCveService.js';
 
 const IGNORED_DIRS = new Set([
   'node_modules',
@@ -484,36 +488,58 @@ async function collectFiles(rootDir, currentDir, bucket) {
   }
 }
 
-export function buildCodeAuditMasterPrompt({ projectPath, score, grade, findings = [] }) {
-  if (!findings.length) {
-    return `Audit kodingan (SAST) pada proyek ${projectPath} menghasilkan skor ${score}/100 (Grade ${grade}) tanpa temuan pola kerentanan statis. Tolong lakukan review manual pada kontrol otorisasi dan validasi input pada endpoint sensitif.`;
+export function buildCodeAuditMasterPrompt({
+  projectPath,
+  score,
+  grade,
+  findings = [],
+  cveVulnerabilities = [],
+}) {
+  if (!findings.length && !cveVulnerabilities.length) {
+    return `Audit kodingan (SAST + CVE) pada proyek ${projectPath} menghasilkan skor ${score}/100 (Grade ${grade}) tanpa temuan celah kode statis maupun paket CVE rentan. Tolong lakukan review manual pada kontrol otorisasi dan validasi input pada endpoint sensitif.`;
   }
 
-  const list = findings
-    .slice(0, 40)
-    .map(
-      (f, idx) =>
-        `${idx + 1}. [${f.severity.toUpperCase()}] ${f.title}\n` +
-        `   - File & Baris : ${f.file_path} (Baris ${f.line_number})\n` +
-        `   - OWASP        : ${f.owasp_category}\n` +
-        `   - Potongan Kode: ${f.matched_line}\n` +
-        `   - Perbaikan    : ${f.remediation}`
-    )
-    .join('\n\n');
-
-  return [
-    `Tolong perbaiki celah keamanan kodingan hasil SAST BugScoutWeb pada proyek saya (${projectPath}).`,
-    `Skor keamanan kodingan saat ini: ${score}/100 (Grade ${grade}), total ${findings.length} temuan.`,
+  const sections = [
+    `Tolong perbaiki celah keamanan kodingan & paket rentan (CVE) hasil audit SAST BugScoutWeb pada proyek saya (${projectPath}).`,
+    `Skor keamanan kodingan saat ini: ${score}/100 (Grade ${grade}), total ${findings.length} celah kode & ${cveVulnerabilities.length} paket CVE rentan.`,
     '',
     'Instruksi untuk AI:',
-    '1. Buka setiap file pada nomor baris yang tercantum di bawah.',
-    '2. Perbaiki langsung celah keamanannya tanpa merusak logika bisnis yang ada.',
-    '3. Setelah selesai, rangkum daftar file yang diperbaiki agar saya bisa audit ulang.',
-    '',
-    `=== DAFTAR CELAH KODINGAN (${findings.length} TEMUAN) ===`,
-    '',
-    list,
-  ].join('\n');
+    '1. Buka setiap file pada nomor baris yang tercantum di bawah dan perbaiki celah keamanannya tanpa merusak logika bisnis.',
+    '2. Untuk paket npm/Composer yang memiliki CVE, perbarui ke versi aman yang disarankan.',
+    '3. Setelah selesai, rangkum daftar file & paket yang diperbarui agar saya bisa audit ulang.',
+  ];
+
+  if (findings.length) {
+    const list = findings
+      .slice(0, 40)
+      .map(
+        (f, idx) =>
+          `${idx + 1}. [${f.severity.toUpperCase()}] ${f.title}\n` +
+          `   - File & Baris : ${f.file_path} (Baris ${f.line_number})\n` +
+          `   - OWASP        : ${f.owasp_category}\n` +
+          `   - Potongan Kode: ${f.matched_line}\n` +
+          `   - Perbaikan    : ${f.remediation}`
+      )
+      .join('\n\n');
+    sections.push('', `=== DAFTAR CELAH KODINGAN (${findings.length} TEMUAN) ===`, '', list);
+  }
+
+  if (cveVulnerabilities.length) {
+    const cveList = cveVulnerabilities
+      .slice(0, 20)
+      .map(
+        (c, idx) =>
+          `${idx + 1}. [${String(c.severity || 'medium').toUpperCase()} | ${c.cve_id}] ${c.package_name}@${c.installed_version} (${c.ecosystem})\n` +
+          `   - Manifest    : ${c.manifest}\n` +
+          `   - Ringkasan   : ${c.summary}\n` +
+          `   - Versi Aman  : ${c.fixed_version || 'Versi stabil terbaru'}\n` +
+          `   - Perintah Fix: ${c.update_command}`
+      )
+      .join('\n\n');
+    sections.push('', `=== PAKET / LIBRARY RENTAN CVE (${cveVulnerabilities.length} PAKET) ===`, '', cveList);
+  }
+
+  return sections.join('\n');
 }
 
 export async function listSiblingWorkspaces(baseDir) {
@@ -706,6 +732,11 @@ export async function runSourceCodeAudit(projectPath) {
   const severityOrder = { critical: 0, high: 1, medium: 2, low: 3 };
   findings.sort((a, b) => severityOrder[a.severity] - severityOrder[b.severity]);
 
+  // Audit Dependensi CVE nyata via OSV.dev (composer.json/lock & package.json/lock)
+  const extractedDeps = await extractDependenciesFromDirectory(resolvedRoot);
+  const cveAudit = await checkDependenciesWithOsv(extractedDeps);
+  const cveVulns = cveAudit.vulnerabilities || [];
+
   const counts = {
     critical: findings.filter((f) => f.severity === 'critical').length,
     high: findings.filter((f) => f.severity === 'high').length,
@@ -713,7 +744,18 @@ export async function runSourceCodeAudit(projectPath) {
     low: findings.filter((f) => f.severity === 'low').length,
   };
 
-  const deduction = counts.critical * 20 + counts.high * 10 + counts.medium * 4 + counts.low * 2;
+  const cveDeduction = cveVulns.reduce(
+    (sum, c) =>
+      sum +
+      (c.severity === 'critical' ? 12 : c.severity === 'high' ? 7 : c.severity === 'medium' ? 3 : 1),
+    0
+  );
+  const deduction =
+    counts.critical * 20 +
+    counts.high * 10 +
+    counts.medium * 4 +
+    counts.low * 2 +
+    Math.min(30, cveDeduction);
   const score = Math.max(0, Math.min(100, 100 - deduction));
   const grade = scoreToGrade(score);
 
@@ -728,16 +770,20 @@ export async function runSourceCodeAudit(projectPath) {
       skippedCompiledFiles,
       linesScanned: totalLinesScanned,
       totalFindings: findings.length,
+      cveCheckedCount: cveAudit.checkedCount || 0,
+      cveCount: cveVulns.length,
       score,
       grade,
       severityBreakdown: counts,
     },
     findings,
+    cveAudit,
     aiFixPrompt: buildCodeAuditMasterPrompt({
       projectPath: resolvedRoot,
       score,
       grade,
       findings,
+      cveVulnerabilities: cveVulns,
     }),
   };
 }

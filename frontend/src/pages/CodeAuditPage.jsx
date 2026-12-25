@@ -17,23 +17,39 @@ import {
   FolderSearch,
   CheckCircle2,
   Radar,
+  PackageCheck,
+  History,
+  Trash2,
+  ExternalLink,
+  GitCompare,
+  Copy,
+  Check,
 } from 'lucide-react';
 import { api } from '../services/api.js';
 import {
   LOCAL_SAST_RULES,
+  buildLocalMasterPrompt,
   scanLocalDirectoryHandle,
   scanLocalFileList,
 } from '../utils/localSastEngine.js';
 import SecurityGauge from '../components/common/SecurityGauge.jsx';
-import { OwaspBadge, SeverityBadge } from '../components/common/SeverityBadge.jsx';
+import GradeBadge from '../components/common/GradeBadge.jsx';
+import {
+  DiffStatusBadge,
+  OwaspBadge,
+  SeverityBadge,
+} from '../components/common/SeverityBadge.jsx';
 import CodeSnippetBox from '../components/common/CodeSnippetBox.jsx';
 import AiFixPromptBox from '../components/scan/AiFixPromptBox.jsx';
 
 export default function CodeAuditPage() {
-  const [sourceMode, setSourceMode] = useState('server'); // 'server' | 'local'
+  const [sourceMode, setSourceMode] = useState('server'); // 'server' | 'local' | 'history'
   const [workspaces, setWorkspaces] = useState([]);
   const [baseDir, setBaseDir] = useState('/var/www');
   const [projectPath, setProjectPath] = useState('');
+  const [historyList, setHistoryList] = useState([]);
+  const [loadingHistory, setLoadingHistory] = useState(false);
+
   const [scanning, setScanning] = useState(false);
   const [auditStage, setAuditStage] = useState(0);
   const [auditPct, setAuditPct] = useState(0);
@@ -43,14 +59,43 @@ export default function CodeAuditPage() {
   const [audit, setAudit] = useState(null);
   const [error, setError] = useState(null);
 
+  const [activeTab, setActiveTab] = useState('findings'); // 'findings' | 'cve' | 'prompt'
+  const [severityFilter, setSeverityFilter] = useState('all');
+  const [searchTerm, setSearchTerm] = useState('');
+  const [copiedCmdId, setCopiedCmdId] = useState(null);
+  const folderInputRef = useRef(null);
+
   const SAST_STAGES = [
     'Inventarisasi source code asli & menyaring file bundle/minified (public/assets, *.min.js)',
-    'Memindai 30 aturan OWASP Top 10 (SQLi, XSS, Dynamic Shell/Eval, LFI, SSRF)',
-    'Memeriksa kredensial (.env, Hardcoded Secret, CSRF, Upload, Cookie & CORS)',
-    'Menyusun skor A–F, ringkasan baris rentan & Master Prompt Perbaikan AI',
+    'Memindai 30 aturan Taint-Aware OWASP (SQLi, XSS, Dynamic Shell/Eval, LFI, SSRF)',
+    'Memeriksa paket npm & Composer terhadap database CVE resmi (OSV.dev)',
+    'Menyimpan ke riwayat MariaDB, menghitung perbandingan diff & menyusun Prompt AI',
   ];
 
-  // Jalankan audit dengan progres 4 tahap yang transparan & menyeluruh (min ~10 detik agar setiap tahap terverifikasi jelas)
+  async function loadHistory() {
+    setLoadingHistory(true);
+    try {
+      const res = await api.listCodeAuditHistory();
+      setHistoryList(res.history || []);
+    } catch {
+      // abaikan
+    } finally {
+      setLoadingHistory(false);
+    }
+  }
+
+  useEffect(() => {
+    api
+      .getCodeAuditWorkspaces()
+      .then((res) => {
+        setWorkspaces(res.workspaces || []);
+        if (res.baseDir) setBaseDir(res.baseDir);
+        if (res.currentProject) setProjectPath(res.currentProject);
+      })
+      .catch(() => {});
+    loadHistory();
+  }, []);
+
   async function runWithDeepProgress(scanPromiseFn) {
     const startTs = Date.now();
     setScanning(true);
@@ -73,7 +118,7 @@ export default function CodeAuditPage() {
       }
       if (sec >= 8) {
         setAuditStage((s) => Math.max(s, 3));
-        setAuditPct((p) => Math.max(p, 90));
+        setAuditPct((p) => Math.max(p, 92));
       }
     }, 350);
 
@@ -90,6 +135,7 @@ export default function CodeAuditPage() {
       setAudit(result);
       setActiveTab('findings');
       setSeverityFilter('all');
+      await loadHistory();
     } catch (err) {
       setError(err.message || 'Gagal menjalankan Audit Kodingan.');
     } finally {
@@ -99,21 +145,71 @@ export default function CodeAuditPage() {
     }
   }
 
-  const [activeTab, setActiveTab] = useState('findings');
-  const [severityFilter, setSeverityFilter] = useState('all');
-  const [searchTerm, setSearchTerm] = useState('');
-  const folderInputRef = useRef(null);
+  async function finalizeLocalWithCveAndSave(localResult) {
+    // 1. Cek paket npm/Composer ke OSV.dev (hanya kirim daftar nama & versi paket — BUKAN source code!)
+    let cveAudit = { checkedCount: 0, vulnerabilities: [] };
+    if (localResult.extractedDependencies?.length) {
+      try {
+        const cveRes = await api.checkCodeAuditCves(localResult.extractedDependencies);
+        if (cveRes?.cveAudit) cveAudit = cveRes.cveAudit;
+      } catch {
+        // tetap lanjut jika OSV offline
+      }
+    }
 
-  useEffect(() => {
-    api
-      .getCodeAuditWorkspaces()
-      .then((res) => {
-        setWorkspaces(res.workspaces || []);
-        if (res.baseDir) setBaseDir(res.baseDir);
-        if (res.currentProject) setProjectPath(res.currentProject);
-      })
-      .catch(() => {});
-  }, []);
+    const cveVulns = cveAudit.vulnerabilities || [];
+    const cveDeduction = cveVulns.reduce(
+      (sum, c) =>
+        sum +
+        (c.severity === 'critical' ? 12 : c.severity === 'high' ? 7 : c.severity === 'medium' ? 3 : 1),
+      0
+    );
+    const adjustedScore = Math.max(
+      0,
+      Math.min(100, Number(localResult.summary.score || 100) - Math.min(30, cveDeduction))
+    );
+    const adjustedGrade =
+      adjustedScore >= 90
+        ? 'A'
+        : adjustedScore >= 80
+        ? 'B'
+        : adjustedScore >= 65
+        ? 'C'
+        : adjustedScore >= 50
+        ? 'D'
+        : adjustedScore >= 35
+        ? 'E'
+        : 'F';
+
+    const enriched = {
+      ...localResult,
+      summary: {
+        ...localResult.summary,
+        score: adjustedScore,
+        grade: adjustedGrade,
+        cveCheckedCount: cveAudit.checkedCount || 0,
+        cveCount: cveVulns.length,
+      },
+      cveAudit,
+      aiFixPrompt: buildLocalMasterPrompt({
+        projectPath: localResult.projectPath,
+        score: adjustedScore,
+        grade: adjustedGrade,
+        findings: localResult.findings,
+        cveVulnerabilities: cveVulns,
+      }),
+    };
+    delete enriched.extractedDependencies;
+
+    // 2. Simpan riwayat & hitung diff (Baru / Masih Ada / Diperbaiki) di MariaDB
+    try {
+      const saved = await api.saveLocalCodeAudit(enriched);
+      if (saved?.audit) return saved.audit;
+    } catch {
+      // tetap tampilkan hasil lokal jika gagal simpan riwayat
+    }
+    return enriched;
+  }
 
   async function handleRunServerAudit(e, overridePath = null) {
     if (e) e.preventDefault();
@@ -148,9 +244,10 @@ export default function CodeAuditPage() {
         linesScanned: 0,
         currentFile: 'Membuka folder...',
       });
-      await runWithDeepProgress(() =>
-        scanLocalDirectoryHandle(dirHandle, (prog) => setLocalProgress(prog))
-      );
+      await runWithDeepProgress(async () => {
+        const localRes = await scanLocalDirectoryHandle(dirHandle, (prog) => setLocalProgress(prog));
+        return finalizeLocalWithCveAndSave(localRes);
+      });
       return;
     }
 
@@ -166,27 +263,59 @@ export default function CodeAuditPage() {
       linesScanned: 0,
       currentFile: 'Memindai folder lokal...',
     });
-    await runWithDeepProgress(() =>
-      scanLocalFileList(files, (prog) => setLocalProgress(prog))
-    );
+    await runWithDeepProgress(async () => {
+      const localRes = await scanLocalFileList(files, (prog) => setLocalProgress(prog));
+      return finalizeLocalWithCveAndSave(localRes);
+    });
     e.target.value = '';
+  }
+
+  async function handleOpenHistoryItem(runId) {
+    setError(null);
+    try {
+      const res = await api.getCodeAuditHistoryDetail(runId);
+      if (res?.audit) {
+        setAudit(res.audit);
+        setActiveTab('findings');
+        setSeverityFilter('all');
+      }
+    } catch (err) {
+      setError(err.message);
+    }
+  }
+
+  async function handleDeleteHistoryItem(e, runId) {
+    e.stopPropagation();
+    await api.deleteCodeAuditHistory(runId);
+    if (audit?.runId === runId) setAudit(null);
+    await loadHistory();
   }
 
   async function handleDownloadPdf() {
     if (!audit) return;
     setDownloadingPdf(true);
     try {
-      if (audit.sourceType === 'local_laptop') {
-        await api.downloadCodeAuditPdf(null, audit);
-      } else {
-        await api.downloadCodeAuditPdf(audit.projectPath, null);
-      }
+      await api.downloadCodeAuditPdf(audit.projectPath, audit);
     } finally {
       setDownloadingPdf(false);
     }
   }
 
+  async function handleCopyCmd(id, cmd) {
+    try {
+      await navigator.clipboard.writeText(cmd);
+      setCopiedCmdId(id);
+      setTimeout(() => setCopiedCmdId(null), 2000);
+    } catch {
+      // ignore
+    }
+  }
+
   const findings = audit?.findings || [];
+  const cveVulns = audit?.cveAudit?.vulnerabilities || [];
+  const comparison = audit?.comparison || null;
+  const resolvedFindings = comparison?.resolvedFindings || [];
+
   const filteredFindings = findings.filter((f) => {
     if (severityFilter !== 'all' && f.severity !== severityFilter) return false;
     if (searchTerm.trim()) {
@@ -206,26 +335,26 @@ export default function CodeAuditPage() {
         <div>
           <h1 className="text-2xl sm:text-3xl font-extrabold text-white flex items-center gap-2.5">
             <FileCode2 className="h-7 w-7 text-cyan-400" />
-            Audit Celah Kodingan (SAST Pro)
+            Audit Kodingan &amp; CVE Paket (SAST Pro)
           </h1>
           <p className="text-sm text-slate-400 mt-1">
-            Pindai proyek yang ter-hosting di <strong>Server MSS (/var/www/)</strong> atau langsung
-            pilih <strong>Folder Lokal Laptop</strong> (instan di browser, tanpa upload!).
+            Pindai proyek di <strong>Server MSS (/var/www/)</strong> atau <strong>Folder Lokal Laptop</strong>,
+            cek <strong>CVE npm/Composer (OSV.dev)</strong>, dan simpan riwayat perbandingan otomatis di MariaDB.
           </p>
         </div>
 
         <div className="inline-flex items-center gap-1.5 text-xs text-cyan-300 bg-cyan-500/10 border border-cyan-500/30 px-3 py-1.5 rounded-full self-start">
           <ShieldCheck className="h-3.5 w-3.5" />
-          {LOCAL_SAST_RULES.length} Aturan OWASP Pro • Maks 1.500 File
+          {LOCAL_SAST_RULES.length} Aturan Taint-Aware + OSV CVE
         </div>
       </div>
 
-      {/* Dual-Mode Source Selector: Server MSS (/var/www/) vs Folder Lokal Laptop */}
-      <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+      {/* 3-Mode Selector: Server MSS | Lokal Laptop | Riwayat SAST MariaDB */}
+      <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
         <button
           type="button"
           onClick={() => setSourceMode('server')}
-          className={`flex items-start gap-3.5 p-4 rounded-2xl border text-left transition ${
+          className={`flex items-start gap-3 p-4 rounded-2xl border text-left transition ${
             sourceMode === 'server'
               ? 'bg-cyan-500/12 border-cyan-400/70 ring-1 ring-cyan-400/30 shadow-lg shadow-cyan-950/40'
               : 'bg-slate-900/70 border-slate-800 hover:border-slate-700'
@@ -233,22 +362,20 @@ export default function CodeAuditPage() {
         >
           <div
             className={`p-2.5 rounded-xl shrink-0 ${
-              sourceMode === 'server'
-                ? 'bg-cyan-400/20 text-cyan-300'
-                : 'bg-slate-800 text-slate-400'
+              sourceMode === 'server' ? 'bg-cyan-400/20 text-cyan-300' : 'bg-slate-800 text-slate-400'
             }`}
           >
             <Server className="h-5 w-5" />
           </div>
           <div className="min-w-0">
-            <div className="text-sm font-extrabold text-white flex items-center gap-2 flex-wrap">
-              <span>Server MSS (/var/www/)</span>
-              <span className="px-2 py-0.5 rounded-md text-[10px] font-mono bg-cyan-500/20 text-cyan-200">
-                {workspaces.length} Proyek
+            <div className="text-sm font-extrabold text-white flex items-center gap-1.5 flex-wrap">
+              <span>Server MSS (/var/www)</span>
+              <span className="px-1.5 py-0.5 rounded text-[10px] font-mono bg-cyan-500/20 text-cyan-200">
+                {workspaces.length}
               </span>
             </div>
-            <p className="text-xs text-slate-400 mt-1">
-              Pindai langsung folder proyek website yang sudah ter-hosting di Server MSS.
+            <p className="text-[11px] text-slate-400 mt-1">
+              Proyek yang ter-hosting di Server MSS
             </p>
           </div>
         </button>
@@ -256,7 +383,7 @@ export default function CodeAuditPage() {
         <button
           type="button"
           onClick={() => setSourceMode('local')}
-          className={`flex items-start gap-3.5 p-4 rounded-2xl border text-left transition ${
+          className={`flex items-start gap-3 p-4 rounded-2xl border text-left transition ${
             sourceMode === 'local'
               ? 'bg-emerald-500/12 border-emerald-400/70 ring-1 ring-emerald-400/30 shadow-lg shadow-emerald-950/40'
               : 'bg-slate-900/70 border-slate-800 hover:border-slate-700'
@@ -272,14 +399,48 @@ export default function CodeAuditPage() {
             <Laptop className="h-5 w-5" />
           </div>
           <div className="min-w-0">
-            <div className="text-sm font-extrabold text-white flex items-center gap-2 flex-wrap">
-              <span>Folder Lokal Laptop Anda</span>
-              <span className="px-2 py-0.5 rounded-md text-[10px] font-mono bg-emerald-500/20 text-emerald-200">
-                Instan • Tanpa Upload
+            <div className="text-sm font-extrabold text-white flex items-center gap-1.5 flex-wrap">
+              <span>Folder Lokal Laptop</span>
+              <span className="px-1.5 py-0.5 rounded text-[10px] font-mono bg-emerald-500/20 text-emerald-200">
+                Tanpa Upload
               </span>
             </div>
-            <p className="text-xs text-slate-400 mt-1">
-              Pilih folder mana saja di laptop (mis. <code className="text-emerald-300">E:\projeck_web\...</code>) — dipindai lokal 1–2 detik!
+            <p className="text-[11px] text-slate-400 mt-1">
+              Pilih folder mana saja di laptop Anda
+            </p>
+          </div>
+        </button>
+
+        <button
+          type="button"
+          onClick={() => {
+            setSourceMode('history');
+            loadHistory();
+          }}
+          className={`flex items-start gap-3 p-4 rounded-2xl border text-left transition ${
+            sourceMode === 'history'
+              ? 'bg-indigo-500/12 border-indigo-400/70 ring-1 ring-indigo-400/30 shadow-lg shadow-indigo-950/40'
+              : 'bg-slate-900/70 border-slate-800 hover:border-slate-700'
+          }`}
+        >
+          <div
+            className={`p-2.5 rounded-xl shrink-0 ${
+              sourceMode === 'history'
+                ? 'bg-indigo-400/20 text-indigo-300'
+                : 'bg-slate-800 text-slate-400'
+            }`}
+          >
+            <History className="h-5 w-5" />
+          </div>
+          <div className="min-w-0">
+            <div className="text-sm font-extrabold text-white flex items-center gap-1.5 flex-wrap">
+              <span>Riwayat SAST</span>
+              <span className="px-1.5 py-0.5 rounded text-[10px] font-mono bg-indigo-500/20 text-indigo-200">
+                {historyList.length}
+              </span>
+            </div>
+            <p className="text-[11px] text-slate-400 mt-1">
+              Tersimpan permanen di MariaDB + diff
             </p>
           </div>
         </button>
@@ -326,11 +487,10 @@ export default function CodeAuditPage() {
               <div className="space-y-2 pt-1">
                 <div className="text-[11px] font-semibold uppercase tracking-wider text-slate-400 flex items-center justify-between flex-wrap gap-2">
                   <span>
-                    Proyek Terdeteksi di {isHostMount ? 'Server MSS (/var/www/)' : baseDir} (
-                    {workspaces.length}):
+                    Proyek di {isHostMount ? 'Server MSS (/var/www/)' : baseDir} ({workspaces.length}):
                   </span>
                   <span className="text-cyan-400/80 normal-case font-normal">
-                    Klik salah satu folder untuk langsung audit
+                    Klik salah satu untuk langsung audit kode + CVE paket
                   </span>
                 </div>
                 <div className="flex flex-wrap gap-2">
@@ -356,7 +516,7 @@ export default function CodeAuditPage() {
         </div>
       )}
 
-      {/* PANEL 2: FOLDER LOKAL LAPTOP (INSTAN — ZERO UPLOAD!) */}
+      {/* PANEL 2: FOLDER LOKAL LAPTOP */}
       {sourceMode === 'local' && (
         <div className="relative rounded-2xl p-[1px] bg-gradient-to-br from-emerald-500/50 via-cyan-500/40 to-indigo-500/40 shadow-xl">
           <div className="rounded-2xl bg-slate-900/95 p-6 sm:p-7 space-y-5">
@@ -364,18 +524,15 @@ export default function CodeAuditPage() {
               <div className="space-y-2">
                 <div className="inline-flex items-center gap-1.5 text-xs font-bold text-emerald-300">
                   <Zap className="h-4 w-4" />
-                  PEMINDAIAN LOKAL 100% DI BROWSER — TANPA UPLOAD FILE!
+                  PEMINDAIAN LOKAL DI BROWSER + CEK CVE OSV.DEV — TANPA UPLOAD KODE!
                 </div>
                 <h2 className="text-lg sm:text-xl font-extrabold text-white">
                   Pilih Folder Proyek Langsung dari Laptop Anda
                 </h2>
                 <p className="text-xs text-slate-400 max-w-2xl leading-relaxed">
-                  Arahkan ke folder mana saja di laptop Anda (misalnya{' '}
-                  <code className="text-emerald-300">E:\projeck_web\proyek_baru</code>). Browser
-                  otomatis melewati <code className="text-slate-300">node_modules</code>,{' '}
-                  <code className="text-slate-300">vendor</code>, dan{' '}
-                  <code className="text-slate-300">.git</code> lalu menjalankan{' '}
-                  <strong>{LOCAL_SAST_RULES.length} Aturan OWASP</strong> langsung dalam 1–2 detik.
+                  Pilih folder mana saja (mis. <code className="text-emerald-300">E:\projeck_web\proyek_baru</code>).
+                  Source code dipindai lokal di browser, daftar paket <code className="text-slate-300">package.json</code> /{' '}
+                  <code className="text-slate-300">composer.lock</code> dicek ke CVE OSV.dev, dan hasilnya otomatis tersimpan di Riwayat SAST!
                 </p>
               </div>
 
@@ -398,7 +555,6 @@ export default function CodeAuditPage() {
                 )}
               </button>
 
-              {/* Fallback input webkitdirectory untuk browser non-Chromium */}
               <input
                 ref={folderInputRef}
                 type="file"
@@ -426,18 +582,105 @@ export default function CodeAuditPage() {
             <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 text-[11px] text-slate-400 pt-1">
               <div className="rounded-xl bg-slate-950/75 border border-slate-800 px-3.5 py-2.5 flex items-center gap-2">
                 <Zap className="h-4 w-4 text-emerald-400 shrink-0" />
-                <span>Selesai dalam ±1–2 detik tanpa proses upload</span>
+                <span>Instan tanpa upload file sumber</span>
               </div>
               <div className="rounded-xl bg-slate-950/75 border border-slate-800 px-3.5 py-2.5 flex items-center gap-2">
                 <Lock className="h-4 w-4 text-cyan-400 shrink-0" />
-                <span>Source code tetap 100% di laptop Anda (privat)</span>
+                <span>Source code 100% tetap di laptop Anda</span>
               </div>
               <div className="rounded-xl bg-slate-950/75 border border-slate-800 px-3.5 py-2.5 flex items-center gap-2">
-                <Download className="h-4 w-4 text-indigo-400 shrink-0" />
-                <span>Tetap bisa Download PDF &amp; Prompt Perbaikan AI</span>
+                <PackageCheck className="h-4 w-4 text-indigo-400 shrink-0" />
+                <span>Cek CVE npm/Composer + simpan riwayat</span>
               </div>
             </div>
           </div>
+        </div>
+      )}
+
+      {/* PANEL 3: RIWAYAT AUDIT KODINGAN (MARIADB) */}
+      {sourceMode === 'history' && (
+        <div className="glass-panel p-6 space-y-4">
+          <div className="flex items-center justify-between gap-2">
+            <div>
+              <h2 className="text-base font-bold text-white flex items-center gap-2">
+                <History className="h-4 w-4 text-indigo-400" />
+                Riwayat Audit Kodingan Tersimpan ({historyList.length})
+              </h2>
+              <p className="text-xs text-slate-400 mt-0.5">
+                Klik salah satu riwayat untuk langsung membuka kembali laporan lengkap, CVE, dan PDF-nya.
+              </p>
+            </div>
+          </div>
+
+          {loadingHistory ? (
+            <div className="text-xs text-slate-400 py-4">Memuat riwayat audit SAST...</div>
+          ) : historyList.length === 0 ? (
+            <div className="rounded-xl bg-slate-950/70 border border-slate-800 p-8 text-center text-xs text-slate-400">
+              Belum ada riwayat audit kodingan tersimpan. Jalankan audit pertama di tab{' '}
+              <strong>Server MSS</strong> atau <strong>Folder Lokal Laptop</strong>.
+            </div>
+          ) : (
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+              {historyList.map((item) => (
+                <div
+                  key={item.id}
+                  onClick={() => handleOpenHistoryItem(item.id)}
+                  className={`rounded-xl border p-4 cursor-pointer transition flex items-center justify-between gap-3 ${
+                    audit?.runId === item.id
+                      ? 'bg-indigo-500/15 border-indigo-400/60'
+                      : 'bg-slate-950/75 border-slate-800 hover:border-cyan-500/40'
+                  }`}
+                >
+                  <div className="min-w-0 space-y-1">
+                    <div className="flex items-center gap-2 flex-wrap">
+                      <span className="font-bold text-sm text-white truncate">
+                        {item.project_name}
+                      </span>
+                      <span
+                        className={`px-2 py-0.5 rounded-full text-[10px] font-bold border ${
+                          item.source_type === 'local_laptop'
+                            ? 'bg-emerald-500/15 text-emerald-300 border-emerald-500/35'
+                            : 'bg-cyan-500/15 text-cyan-300 border-cyan-500/35'
+                        }`}
+                      >
+                        {item.source_type === 'local_laptop' ? 'Lokal' : 'Server'}
+                      </span>
+                    </div>
+                    <div className="text-[11px] text-slate-400 flex flex-wrap items-center gap-2">
+                      <span>{item.total_findings} celah kode</span>
+                      <span>•</span>
+                      <span className={item.cve_count > 0 ? 'text-rose-300 font-semibold' : 'text-emerald-400'}>
+                        {item.cve_count} CVE
+                      </span>
+                      {item.comparison?.resolvedCount > 0 && (
+                        <>
+                          <span>•</span>
+                          <span className="text-emerald-300 font-semibold">
+                            ✓ {item.comparison.resolvedCount} Diperbaiki
+                          </span>
+                        </>
+                      )}
+                    </div>
+                    <div className="text-[10px] font-mono text-slate-500">
+                      #{item.id} • {new Date(item.created_at).toLocaleString('id-ID')}
+                    </div>
+                  </div>
+
+                  <div className="flex items-center gap-2 shrink-0">
+                    <GradeBadge grade={item.grade} score={item.score} size="sm" />
+                    <button
+                      type="button"
+                      onClick={(e) => handleDeleteHistoryItem(e, item.id)}
+                      className="p-2 rounded-lg text-slate-500 hover:text-rose-300 hover:bg-rose-500/10"
+                      title="Hapus riwayat"
+                    >
+                      <Trash2 className="h-3.5 w-3.5" />
+                    </button>
+                  </div>
+                </div>
+              ))}
+            </div>
+          )}
         </div>
       )}
 
@@ -455,10 +698,10 @@ export default function CodeAuditPage() {
                 </div>
                 <div>
                   <div className="text-[11px] font-bold uppercase tracking-wider text-cyan-400">
-                    Deep Audit Kodingan (SAST Pro v4.5)
+                    Deep Audit Kodingan &amp; CVE (SAST Pro v5.0)
                   </div>
                   <div className="text-base font-extrabold text-white mt-0.5">
-                    Menganalisis Source Code Secara Mendalam (Anti-False Positive)
+                    Menganalisis Source Code, Paket CVE &amp; Perbandingan Riwayat
                   </div>
                 </div>
               </div>
@@ -517,7 +760,7 @@ export default function CodeAuditPage() {
         </div>
       )}
 
-      {/* HASIL AUDIT KODINGAN */}
+      {/* HASIL AUDIT KODINGAN & CVE */}
       {audit && (
         <div className="space-y-6">
           {/* Summary Row */}
@@ -548,22 +791,27 @@ export default function CodeAuditPage() {
                         </>
                       ) : (
                         <>
-                          <Server className="h-3 w-3" /> Server MSS (/var/www/)
+                          <Server className="h-3 w-3" /> Server MSS
                         </>
                       )}
                     </span>
+                    {audit.runId && (
+                      <span className="px-2 py-0.5 rounded-md text-[10px] font-mono bg-indigo-500/15 text-indigo-200 border border-indigo-500/30">
+                        Tersimpan #{audit.runId}
+                      </span>
+                    )}
                   </div>
                   <p className="text-xs font-mono text-slate-400 break-all mt-0.5">
                     {audit.projectPath}
                   </p>
                   <p className="text-xs text-cyan-300 mt-1">
-                    {audit.summary.filesScanned} file sumber asli dipindai •{' '}
+                    {audit.summary.filesScanned} file sumber asli •{' '}
                     {audit.summary.linesScanned.toLocaleString('id-ID')} baris kode •{' '}
-                    {audit.rulesCount || LOCAL_SAST_RULES.length} aturan OWASP
+                    {audit.summary.cveCheckedCount || 0} paket dicek CVE
                     {Number(audit.summary.skippedCompiledFiles || 0) > 0 && (
                       <span className="text-emerald-300">
                         {' '}
-                        • {audit.summary.skippedCompiledFiles} file bundle/minified dilewati otomatis
+                        • {audit.summary.skippedCompiledFiles} bundle dilewati
                       </span>
                     )}
                   </p>
@@ -580,7 +828,22 @@ export default function CodeAuditPage() {
                 </button>
               </div>
 
-              <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
+              {/* Perbandingan dengan Audit SAST Sebelumnya */}
+              {comparison?.previousRunId && (
+                <div className="rounded-xl bg-slate-950/75 border border-slate-800 px-4 py-2.5 flex flex-wrap items-center justify-between gap-2 text-xs">
+                  <span className="text-slate-300 font-semibold flex items-center gap-1.5">
+                    <GitCompare className="h-4 w-4 text-cyan-400" />
+                    Perbandingan vs Audit #{comparison.previousRunId} (Skor {comparison.previousScore}):
+                  </span>
+                  <div className="flex flex-wrap items-center gap-2 font-bold">
+                    <span className="text-rose-300">{comparison.newCount} Baru</span>
+                    <span className="text-amber-300">{comparison.existingCount} Masih Ada</span>
+                    <span className="text-emerald-300">✓ {comparison.resolvedCount} Diperbaiki</span>
+                  </div>
+                </div>
+              )}
+
+              <div className="grid grid-cols-2 sm:grid-cols-5 gap-2.5">
                 {[
                   { key: 'critical', label: 'Critical', val: audit.summary.severityBreakdown.critical, cls: 'border-rose-500/35 bg-rose-500/10 text-rose-300' },
                   { key: 'high', label: 'High', val: audit.summary.severityBreakdown.high, cls: 'border-orange-500/35 bg-orange-500/10 text-orange-300' },
@@ -594,17 +857,25 @@ export default function CodeAuditPage() {
                       setSeverityFilter(c.key);
                       setActiveTab('findings');
                     }}
-                    className={`rounded-xl border p-3.5 text-left transition hover:scale-[1.02] ${c.cls}`}
+                    className={`rounded-xl border p-3 text-left transition hover:scale-[1.02] ${c.cls}`}
                   >
-                    <div className="text-[11px] font-bold uppercase opacity-85">{c.label}</div>
-                    <div className="text-2xl font-black mt-1">{c.val}</div>
+                    <div className="text-[10px] font-bold uppercase opacity-85">{c.label}</div>
+                    <div className="text-xl font-black mt-0.5">{c.val}</div>
                   </button>
                 ))}
+                <button
+                  type="button"
+                  onClick={() => setActiveTab('cve')}
+                  className="rounded-xl border border-fuchsia-500/35 bg-fuchsia-500/10 text-fuchsia-200 p-3 text-left transition hover:scale-[1.02]"
+                >
+                  <div className="text-[10px] font-bold uppercase opacity-85">CVE Paket</div>
+                  <div className="text-xl font-black mt-0.5">{cveVulns.length}</div>
+                </button>
               </div>
             </div>
           </div>
 
-          {/* Tabs: Daftar Celah Kodingan | Master Prompt AI */}
+          {/* Tabs: Lokasi Celah Kode | Paket Rentan CVE | Master Prompt AI */}
           <div className="flex flex-wrap gap-2 border-b border-slate-800 pb-3">
             <button
               type="button"
@@ -616,7 +887,19 @@ export default function CodeAuditPage() {
               }`}
             >
               <FileWarning className="h-4 w-4" />
-              Lokasi Celah di Kodingan ({findings.length})
+              Celah Kodingan ({findings.length})
+            </button>
+            <button
+              type="button"
+              onClick={() => setActiveTab('cve')}
+              className={`inline-flex items-center gap-2 px-4 py-2.5 rounded-xl text-xs font-bold border transition ${
+                activeTab === 'cve'
+                  ? 'bg-fuchsia-500/20 border-fuchsia-400/50 text-fuchsia-200'
+                  : 'bg-slate-900/60 border-slate-800 text-slate-400 hover:text-white'
+              }`}
+            >
+              <PackageCheck className="h-4 w-4" />
+              Paket Rentan CVE ({cveVulns.length})
             </button>
             <button
               type="button"
@@ -628,16 +911,112 @@ export default function CodeAuditPage() {
               }`}
             >
               <Wand2 className="h-4 w-4" />
-              Master Prompt Perbaikan AI (Siap-Salin)
+              Master Prompt Perbaikan AI
             </button>
           </div>
 
-          {activeTab === 'prompt' ? (
+          {/* TAB: MASTER PROMPT */}
+          {activeTab === 'prompt' && (
             <AiFixPromptBox
               prompt={audit.aiFixPrompt}
-              title={`Master Prompt Perbaikan Kodingan — ${audit.projectName}`}
+              title={`Master Prompt Perbaikan Kodingan & CVE — ${audit.projectName}`}
             />
-          ) : (
+          )}
+
+          {/* TAB: PAKET RENTAN CVE (OSV.DEV) */}
+          {activeTab === 'cve' && (
+            <div className="space-y-4">
+              <div className="glass-panel p-4 flex flex-wrap items-center justify-between gap-2 text-xs">
+                <span className="text-slate-300">
+                  Total <strong className="text-cyan-300">{audit.cveAudit?.checkedCount || 0}</strong>{' '}
+                  paket dari <code className="text-slate-200">package.json</code> /{' '}
+                  <code className="text-slate-200">composer.lock</code> diperiksa ke database{' '}
+                  <strong>Google OSV.dev</strong> (100% gratis).
+                </span>
+                {audit.cveAudit?.warning && (
+                  <span className="text-amber-300">{audit.cveAudit.warning}</span>
+                )}
+              </div>
+
+              {cveVulns.length === 0 ? (
+                <div className="glass-panel p-10 text-center space-y-2">
+                  <PackageCheck className="h-10 w-10 text-emerald-400 mx-auto" />
+                  <div className="text-base font-bold text-white">
+                    Tidak ditemukan paket CVE rentan!
+                  </div>
+                  <p className="text-xs text-slate-400">
+                    Seluruh dependensi npm/Composer yang diperiksa aman dari catatan CVE aktif di OSV.dev.
+                  </p>
+                </div>
+              ) : (
+                <div className="space-y-4">
+                  {cveVulns.map((c) => (
+                    <div key={`${c.package_name}-${c.id}`} className="glass-panel-hover p-5 space-y-3">
+                      <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-3">
+                        <div className="space-y-1.5">
+                          <div className="flex flex-wrap items-center gap-2">
+                            <SeverityBadge severity={c.severity} />
+                            <span className="px-2.5 py-0.5 rounded-md text-xs font-mono font-bold bg-fuchsia-500/20 text-fuchsia-200 border border-fuchsia-500/35">
+                              {c.cve_id}
+                            </span>
+                            <span className="px-2 py-0.5 rounded-md text-[11px] font-mono bg-slate-800 text-slate-300 border border-slate-700">
+                              {c.ecosystem} • {c.manifest}
+                            </span>
+                          </div>
+                          <h3 className="text-base font-extrabold text-white">
+                            {c.package_name}{' '}
+                            <span className="font-mono text-rose-300">v{c.installed_version}</span>
+                            {c.fixed_version && (
+                              <span className="font-mono text-emerald-300 text-sm">
+                                {' '}
+                                → aman di v{c.fixed_version}
+                              </span>
+                            )}
+                          </h3>
+                          <p className="text-xs text-slate-300 leading-relaxed">{c.summary}</p>
+                        </div>
+
+                        {c.reference_url && (
+                          <a
+                            href={c.reference_url}
+                            target="_blank"
+                            rel="noreferrer"
+                            className="btn-secondary text-xs py-1.5 px-3 shrink-0"
+                          >
+                            Detail CVE <ExternalLink className="h-3.5 w-3.5" />
+                          </a>
+                        )}
+                      </div>
+
+                      <div className="rounded-xl bg-slate-950 border border-emerald-500/30 px-4 py-2.5 flex items-center justify-between gap-3">
+                        <code className="text-xs font-mono text-emerald-300 break-all">
+                          {c.update_command}
+                        </code>
+                        <button
+                          type="button"
+                          onClick={() => handleCopyCmd(c.id, c.update_command)}
+                          className="btn-secondary text-[11px] py-1 px-2.5 shrink-0"
+                        >
+                          {copiedCmdId === c.id ? (
+                            <>
+                              <Check className="h-3.5 w-3.5 text-emerald-400" /> Tersalin
+                            </>
+                          ) : (
+                            <>
+                              <Copy className="h-3.5 w-3.5" /> Salin
+                            </>
+                          )}
+                        </button>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </div>
+          )}
+
+          {/* TAB: LOKASI CELAH KODINGAN */}
+          {activeTab === 'findings' && (
             <div className="space-y-4">
               {/* Filter bar */}
               <div className="glass-panel p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
@@ -676,8 +1055,7 @@ export default function CodeAuditPage() {
                     Tidak ada celah kodingan pada filter ini!
                   </div>
                   <p className="text-xs text-slate-400">
-                    Kodingan terlihat bersih dari {LOCAL_SAST_RULES.length} pola kerentanan statis
-                    OWASP yang diperiksa.
+                    Kodingan bersih dari {LOCAL_SAST_RULES.length} aturan Taint-Aware OWASP.
                   </p>
                 </div>
               ) : (
@@ -687,6 +1065,7 @@ export default function CodeAuditPage() {
                       <div className="flex flex-wrap items-center gap-2">
                         <SeverityBadge severity={f.severity} />
                         <OwaspBadge owasp={f.owasp_category} />
+                        {f.diff_status && <DiffStatusBadge status={f.diff_status} />}
                         <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-md text-xs font-mono bg-cyan-500/15 text-cyan-200 border border-cyan-500/30">
                           <Code2 className="h-3.5 w-3.5" />
                           {f.file_path} : Baris {f.line_number}
@@ -695,7 +1074,6 @@ export default function CodeAuditPage() {
                       <h3 className="text-base font-bold text-white">{f.title}</h3>
                     </div>
 
-                    {/* Potongan kode di file */}
                     <div className="rounded-xl overflow-hidden border border-rose-500/30 bg-slate-950">
                       <div className="px-3.5 py-2 bg-rose-950/40 border-b border-rose-500/20 text-[11px] font-mono text-rose-200 flex items-center justify-between">
                         <span>Lokasi Kode Rentan: {f.file_path}</span>
@@ -724,6 +1102,31 @@ export default function CodeAuditPage() {
                     )}
                   </div>
                 ))
+              )}
+
+              {/* Daftar Temuan yang SUDAH DIPERBAIKI dibanding Audit SAST Sebelumnya */}
+              {resolvedFindings.length > 0 && (
+                <div className="glass-panel p-5 border-emerald-500/40 bg-emerald-950/15 space-y-3">
+                  <div className="text-sm font-extrabold text-emerald-300 flex items-center gap-2">
+                    <ShieldCheck className="h-5 w-5" />
+                    SUDAH DIPERBAIKI SEJAK AUDIT SEBELUMNYA ({resolvedFindings.length} ITEM)
+                  </div>
+                  <div className="space-y-2">
+                    {resolvedFindings.map((rf, idx) => (
+                      <div
+                        key={idx}
+                        className="rounded-xl bg-slate-950/70 border border-emerald-500/30 px-4 py-2.5 flex flex-wrap items-center justify-between gap-2 text-xs"
+                      >
+                        <span className="text-emerald-200 font-semibold line-through decoration-emerald-400/70">
+                          {rf.title}
+                        </span>
+                        <span className="font-mono text-emerald-300/80 text-[11px]">
+                          {rf.file_path}:{rf.line_number} ✓
+                        </span>
+                      </div>
+                    ))}
+                  </div>
+                </div>
               )}
             </div>
           )}

@@ -107,6 +107,33 @@ export async function ensureAdminAccount() {
     }
   }
 
+  // Pastikan tabel riwayat Audit Kodingan (SAST + CVE) tersedia otomatis di MariaDB
+  await query(
+    `CREATE TABLE IF NOT EXISTS \`code_audit_runs\` (
+      \`id\` BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
+      \`user_id\` BIGINT UNSIGNED NOT NULL,
+      \`source_type\` VARCHAR(32) NOT NULL DEFAULT 'server_mss',
+      \`project_name\` VARCHAR(160) NOT NULL,
+      \`project_path\` VARCHAR(500) NOT NULL,
+      \`files_scanned\` INT UNSIGNED NOT NULL DEFAULT 0,
+      \`skipped_compiled_files\` INT UNSIGNED NOT NULL DEFAULT 0,
+      \`lines_scanned\` INT UNSIGNED NOT NULL DEFAULT 0,
+      \`total_findings\` INT UNSIGNED NOT NULL DEFAULT 0,
+      \`cve_count\` INT UNSIGNED NOT NULL DEFAULT 0,
+      \`score\` TINYINT UNSIGNED NOT NULL DEFAULT 100,
+      \`grade\` VARCHAR(4) NOT NULL DEFAULT 'A',
+      \`summary_json\` MEDIUMTEXT NULL,
+      \`findings_json\` MEDIUMTEXT NULL,
+      \`cve_audit_json\` MEDIUMTEXT NULL,
+      \`comparison_json\` TEXT NULL,
+      \`ai_fix_prompt\` MEDIUMTEXT NULL,
+      \`created_at\` DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+      PRIMARY KEY (\`id\`),
+      KEY \`idx_car_user_created\` (\`user_id\`, \`created_at\`),
+      KEY \`idx_car_user_proj\` (\`user_id\`, \`project_name\`, \`id\`)
+    ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci`
+  );
+
   const existingAdmin = await query(
     "SELECT id, username, email FROM users WHERE role = 'admin' ORDER BY id ASC LIMIT 1"
   );

@@ -223,7 +223,8 @@ export function generateCodeAuditPdfBuffer(auditResult) {
     doc.on('end', () => resolve(Buffer.concat(chunks)));
     doc.on('error', reject);
 
-    const { projectName, projectPath, summary, findings = [], aiFixPrompt } = auditResult;
+    const { projectName, projectPath, summary, findings = [], cveAudit, aiFixPrompt } = auditResult;
+    const cveVulns = Array.isArray(cveAudit?.vulnerabilities) ? cveAudit.vulnerabilities : [];
 
     doc.rect(0, 0, doc.page.width, 102).fill('#0F172A');
     doc
@@ -303,12 +304,48 @@ export function generateCodeAuditPdfBuffer(auditResult) {
       });
     }
 
+    if (cveVulns.length > 0) {
+      doc.moveDown(0.8);
+      if (doc.y > 660) doc.addPage();
+      doc
+        .fillColor('#0F172A')
+        .fontSize(13.5)
+        .font('Helvetica-Bold')
+        .text(`3. Paket / Library Rentan CVE (OSV.dev: ${cveVulns.length} Paket)`);
+      doc.moveDown(0.4);
+
+      cveVulns.forEach((c, idx) => {
+        if (doc.y > 685) doc.addPage();
+        const sevColor = SEVERITY_COLORS[c.severity] || '#334155';
+        doc
+          .fillColor(sevColor)
+          .fontSize(10)
+          .font('Helvetica-Bold')
+          .text(
+            `${idx + 1}. [${String(c.severity || 'medium').toUpperCase()} | ${c.cve_id}] ${c.package_name}@${c.installed_version} (${c.ecosystem})`
+          );
+        doc
+          .fillColor('#334155')
+          .fontSize(8.8)
+          .font('Helvetica')
+          .text(`Manifest: ${c.manifest}  |  Versi Aman: ${c.fixed_version || 'Terbaru'}`)
+          .text(`Ringkasan: ${c.summary}`)
+          .fillColor('#0F172A')
+          .font('Courier')
+          .fontSize(8.2)
+          .text(`Fix: ${c.update_command}`, { indent: 10 });
+        doc.moveDown(0.5);
+      });
+    }
+
     doc.addPage();
     doc
       .fillColor('#0F172A')
       .fontSize(13.5)
       .font('Helvetica-Bold')
-      .text('3. Master Prompt Perbaikan Kodingan untuk AI Assistant');
+      .text(
+        `${cveVulns.length > 0 ? '4' : '3'}. Master Prompt Perbaikan Kodingan untuk AI Assistant`
+      );
     doc.moveDown(0.4);
     doc
       .fillColor('#0F172A')

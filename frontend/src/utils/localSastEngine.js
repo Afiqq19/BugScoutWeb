@@ -608,6 +608,97 @@ function scanTextContent({ relPath, ext, content, findings }) {
   return { linesCount: lines.length, skippedMinified: false };
 }
 
+function extractManifestDeps(relPath, content, depsMap) {
+  const lower = relPath.toLowerCase();
+  const depth = relPath.split('/').length - 1;
+  if (depth > 2) return;
+
+  const addDep = (ecosystem, name, rawVer) => {
+    if (!name || name === 'php' || name.startsWith('ext-') || name.startsWith('lib-')) return;
+    const match = String(rawVer || '').match(/(\d+\.\d+(?:\.\d+)?)/);
+    if (!match) return;
+    const parts = match[1].split('.');
+    const version = parts.length === 2 ? `${parts[0]}.${parts[1]}.0` : match[1];
+    const key = `${ecosystem}::${name.toLowerCase()}`;
+    if (!depsMap.has(key)) {
+      depsMap.set(key, { ecosystem, name, version, manifest: relPath });
+    }
+  };
+
+  try {
+    if (lower.endsWith('composer.lock')) {
+      const lock = JSON.parse(content);
+      for (const p of [...(lock.packages || []), ...(lock['packages-dev'] || [])]) {
+        addDep('Packagist', p.name, p.version);
+      }
+    } else if (lower.endsWith('composer.json')) {
+      const cj = JSON.parse(content);
+      for (const [n, v] of Object.entries(cj.require || {})) {
+        addDep('Packagist', n, v);
+      }
+    } else if (lower.endsWith('package.json')) {
+      const pj = JSON.parse(content);
+      for (const [n, v] of Object.entries({ ...(pj.dependencies || {}), ...(pj.devDependencies || {}) })) {
+        addDep('npm', n, v);
+      }
+    }
+  } catch {
+    // abaikan manifest JSON tidak valid
+  }
+}
+
+export function buildLocalMasterPrompt({ projectPath, score, grade, findings = [], cveVulnerabilities = [] }) {
+  if (!findings.length && !cveVulnerabilities.length) {
+    return `Audit kodingan lokal (SAST + CVE) pada proyek ${projectPath} menghasilkan skor ${score}/100 (Grade ${grade}) tanpa temuan pola kerentanan statis maupun paket CVE rentan.`;
+  }
+  const sections = [
+    `Tolong perbaiki celah keamanan kodingan & paket rentan (CVE) hasil audit SAST BugScoutWeb pada proyek lokal saya (${projectPath}).`,
+    `Skor keamanan kodingan saat ini: ${score}/100 (Grade ${grade}), total ${findings.length} celah kode & ${cveVulnerabilities.length} paket CVE rentan.`,
+    '',
+    'Instruksi untuk AI:',
+    '1. Buka setiap file pada nomor baris yang tercantum di bawah dan perbaiki celah keamanannya.',
+    '2. Untuk paket npm/Composer yang memiliki CVE, perbarui ke versi aman yang disarankan.',
+    '3. Setelah selesai, rangkum daftar file & paket yang diperbarui agar saya bisa audit ulang.',
+  ];
+  if (findings.length) {
+    sections.push(
+      '',
+      `=== DAFTAR CELAH KODINGAN (${findings.length} TEMUAN) ===`,
+      '',
+      findings
+        .slice(0, 40)
+        .map(
+          (f, idx) =>
+            `${idx + 1}. [${f.severity.toUpperCase()}] ${f.title}\n` +
+            `   - File & Baris : ${f.file_path} (Baris ${f.line_number})\n` +
+            `   - OWASP        : ${f.owasp_category}\n` +
+            `   - Potongan Kode: ${f.matched_line}\n` +
+            `   - Perbaikan    : ${f.remediation}`
+        )
+        .join('\n\n')
+    );
+  }
+  if (cveVulnerabilities.length) {
+    sections.push(
+      '',
+      `=== PAKET / LIBRARY RENTAN CVE (${cveVulnerabilities.length} PAKET) ===`,
+      '',
+      cveVulnerabilities
+        .slice(0, 20)
+        .map(
+          (c, idx) =>
+            `${idx + 1}. [${String(c.severity || 'medium').toUpperCase()} | ${c.cve_id}] ${c.package_name}@${c.installed_version} (${c.ecosystem})\n` +
+            `   - Manifest    : ${c.manifest}\n` +
+            `   - Ringkasan   : ${c.summary}\n` +
+            `   - Versi Aman  : ${c.fixed_version || 'Terbaru'}\n` +
+            `   - Perintah Fix: ${c.update_command}`
+        )
+        .join('\n\n')
+    );
+  }
+  return sections.join('\n');
+}
+
 function finalizeAuditResult({
   projectName,
   projectPath,
@@ -615,6 +706,7 @@ function finalizeAuditResult({
   skippedCompiledFiles = 0,
   linesScanned,
   findings,
+  extractedDependencies = [],
 }) {
   const severityOrder = { critical: 0, high: 1, medium: 2, low: 3 };
   findings.sort((a, b) => severityOrder[a.severity] - severityOrder[b.severity]);
@@ -667,11 +759,15 @@ function finalizeAuditResult({
       skippedCompiledFiles,
       linesScanned,
       totalFindings: findings.length,
+      cveCheckedCount: 0,
+      cveCount: 0,
       score,
       grade,
       severityBreakdown: counts,
     },
     findings,
+    extractedDependencies: extractedDependencies.slice(0, 120),
+    cveAudit: { checkedCount: 0, vulnerabilities: [] },
     aiFixPrompt: masterPrompt,
   };
 }
@@ -681,6 +777,7 @@ function finalizeAuditResult({
  */
 export async function scanLocalDirectoryHandle(dirHandle, onProgress = () => {}) {
   const findings = [];
+  const depsMap = new Map();
   let filesScanned = 0;
   let skippedCompiledFiles = 0;
   let linesScanned = 0;
@@ -695,6 +792,18 @@ export async function scanLocalDirectoryHandle(dirHandle, onProgress = () => {})
         await walk(entry, prefix ? `${prefix}/${name}` : name);
       } else if (entry.kind === 'file') {
         const relPath = prefix ? `${prefix}/${name}` : name;
+        const lowerName = name.toLowerCase();
+        if (lowerName === 'composer.lock') {
+          try {
+            const f = await entry.getFile();
+            if (f.size <= 3 * 1024 * 1024) {
+              extractManifestDeps(relPath, await f.text(), depsMap);
+            }
+          } catch {
+            // ignore
+          }
+          continue;
+        }
         if (isCompiledOrMinifiedPath(relPath)) {
           skippedCompiledFiles += 1;
           continue;
@@ -704,6 +813,9 @@ export async function scanLocalDirectoryHandle(dirHandle, onProgress = () => {})
           const file = await entry.getFile();
           if (file.size > MAX_FILE_BYTES) continue;
           const content = await file.text();
+          if (lowerName === 'package.json' || lowerName === 'composer.json') {
+            extractManifestDeps(relPath, content, depsMap);
+          }
           const res = scanTextContent({
             relPath,
             ext: getFileExtension(name),
@@ -736,6 +848,7 @@ export async function scanLocalDirectoryHandle(dirHandle, onProgress = () => {})
     skippedCompiledFiles,
     linesScanned,
     findings,
+    extractedDependencies: Array.from(depsMap.values()),
   });
 }
 
@@ -745,6 +858,7 @@ export async function scanLocalDirectoryHandle(dirHandle, onProgress = () => {})
 export async function scanLocalFileList(fileList, onProgress = () => {}) {
   const files = Array.from(fileList || []);
   const findings = [];
+  const depsMap = new Map();
   let filesScanned = 0;
   let skippedCompiledFiles = 0;
   let linesScanned = 0;
@@ -758,6 +872,17 @@ export async function scanLocalFileList(fileList, onProgress = () => {}) {
     const pathParts = rawRel.split('/');
     if (pathParts.some((seg) => IGNORED_DIRS.has(seg))) continue;
     const relPath = pathParts.length > 1 ? pathParts.slice(1).join('/') : rawRel;
+    const lowerName = file.name.toLowerCase();
+    if (lowerName === 'composer.lock') {
+      try {
+        if (file.size <= 3 * 1024 * 1024) {
+          extractManifestDeps(relPath, await file.text(), depsMap);
+        }
+      } catch {
+        // ignore
+      }
+      continue;
+    }
     if (isCompiledOrMinifiedPath(relPath)) {
       skippedCompiledFiles += 1;
       continue;
@@ -767,6 +892,9 @@ export async function scanLocalFileList(fileList, onProgress = () => {}) {
 
     try {
       const content = await file.text();
+      if (lowerName === 'package.json' || lowerName === 'composer.json') {
+        extractManifestDeps(relPath, content, depsMap);
+      }
       const res = scanTextContent({
         relPath,
         ext: getFileExtension(file.name),
@@ -794,5 +922,6 @@ export async function scanLocalFileList(fileList, onProgress = () => {}) {
     skippedCompiledFiles,
     linesScanned,
     findings,
+    extractedDependencies: Array.from(depsMap.values()),
   });
 }

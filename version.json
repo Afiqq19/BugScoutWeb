@@ -1,9 +1,19 @@
 {
-  "version": "4.6.0",
-  "codename": "Taint-Aware SAST Pro",
-  "engine": "BugScout Engine v4.6 + Taint-Aware SAST + Bot v4",
+  "version": "5.0.0",
+  "codename": "HyperSpeed SAST + CVE Intelligence",
+  "engine": "BugScout Engine v5.0 + OSV CVE + Bot v4",
   "releasedAt": "2026-12-25",
   "changelog": [
+    {
+      "version": "5.0.0",
+      "date": "2026-12-25",
+      "codename": "HyperSpeed SAST + CVE Intelligence",
+      "highlights": [
+        "Optimasi Kecepatan Loading (#1): React.lazy() per halaman + Vite manualChunks (memisahkan Three.js, Recharts, Face-API, Framer Motion) sehingga loading awal di HP/4G jauh lebih ringan & ngebut!",
+        "Audit Paket Rentan CVE Asli (#4): integrasi Google OSV.dev (100% gratis) untuk memeriksa dependensi package.json / package-lock.json / composer.json / composer.lock lengkap dengan versi aman & perintah update siap-salin.",
+        "Riwayat Audit Kodingan di MariaDB (#5): setiap hasil audit SAST Server MSS maupun Lokal Laptop otomatis tersimpan permanen di tabel code_audit_runs lengkap dengan perbandingan diff (Baru / Masih Ada / Sudah Diperbaiki)!"
+      ]
+    },
     {
       "version": "4.6.0",
       "date": "2026-12-25",

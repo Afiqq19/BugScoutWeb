@@ -278,6 +278,32 @@ export const api = {
     });
   },
 
+  checkCodeAuditCves(dependencies = []) {
+    return request('/code-audit/check-cve', {
+      method: 'POST',
+      body: JSON.stringify({ dependencies }),
+    });
+  },
+
+  saveLocalCodeAudit(auditData) {
+    return request('/code-audit/save-local', {
+      method: 'POST',
+      body: JSON.stringify({ auditData }),
+    });
+  },
+
+  listCodeAuditHistory() {
+    return request('/code-audit/history');
+  },
+
+  getCodeAuditHistoryDetail(runId) {
+    return request(`/code-audit/history/${runId}`);
+  },
+
+  deleteCodeAuditHistory(runId) {
+    return request(`/code-audit/history/${runId}`, { method: 'DELETE' });
+  },
+
   async downloadCodeAuditPdf(projectPath, auditData = null) {
     const blob = await request('/code-audit/pdf', {
       method: 'POST',
