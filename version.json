@@ -1,9 +1,17 @@
 {
-  "version": "6.3.0",
-  "codename": "Smart Storage Discovery & Door AI Fix Prompts",
+  "version": "6.3.1",
+  "codename": "Hotfix Cheerio Scope on Access Map",
   "engine": "BugScout Engine v6.3 + Access Map + Bot v5",
   "releasedAt": "2026-12-25",
   "changelog": [
+    {
+      "version": "6.3.1",
+      "date": "2026-12-25",
+      "codename": "Hotfix Cheerio Scope on Access Map",
+      "highlights": [
+        "Perbaikan cepat ReferenceError (Cannot access '$' before initialization) pada modul Peta Pintu Masuk di exposedPathsScanner.js sehingga Quick Scan & Deep Scan berjalan mulus 100%."
+      ]
+    },
     {
       "version": "6.3.0",
       "date": "2026-12-25",

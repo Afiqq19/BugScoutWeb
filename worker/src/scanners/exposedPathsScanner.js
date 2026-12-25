@@ -323,9 +323,9 @@ export async function scanExposedPathsAndLinks({
 
   // B. Cek Peta Pintu Masuk & Exposed Sensitive Paths
   // Otomatis tambahkan juga folder /storage/... atau /uploads/... yang ditemukan langsung di HTML website target!
-  const $htmlPre = cheerio.load(homepageHtml || '');
+  const $ = cheerio.load(homepageHtml || '');
   const discoveredStorageDirs = new Set();
-  $htmlPre('img[src], a[href], source[src]').each((_, el) => {
+  $('img[src], a[href], source[src]').each((_, el) => {
     const raw = ($(el).attr('src') || $(el).attr('href') || '').trim();
     if (!raw) return;
     try {
@@ -562,8 +562,7 @@ export async function scanExposedPathsAndLinks({
     }
   }
 
-  // C. Cek Broken Internal Links (maks 8 link pada Quick, 20 link pada Deep)
-  const $ = cheerio.load(homepageHtml || '');
+  // C. Cek Broken Internal Links (maks 5 link pada Quick, 15 link pada Deep)
   const internalLinks = new Set();
   $('a[href]').each((_, el) => {
     const href = ($(el).attr('href') || '').trim();
