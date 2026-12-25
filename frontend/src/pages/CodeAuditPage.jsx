@@ -291,6 +291,13 @@ export default function CodeAuditPage() {
     await loadHistory();
   }
 
+  async function handleClearAllHistory() {
+    if (!window.confirm('Hapus SEMUA riwayat Audit Kodingan (SAST) dari MariaDB?')) return;
+    await api.clearCodeAuditHistory();
+    setAudit(null);
+    await loadHistory();
+  }
+
   async function handleDownloadPdf() {
     if (!audit) return;
     setDownloadingPdf(true);
@@ -600,7 +607,7 @@ export default function CodeAuditPage() {
       {/* PANEL 3: RIWAYAT AUDIT KODINGAN (MARIADB) */}
       {sourceMode === 'history' && (
         <div className="glass-panel p-6 space-y-4">
-          <div className="flex items-center justify-between gap-2">
+          <div className="flex flex-wrap items-center justify-between gap-2">
             <div>
               <h2 className="text-base font-bold text-white flex items-center gap-2">
                 <History className="h-4 w-4 text-indigo-400" />
@@ -610,6 +617,16 @@ export default function CodeAuditPage() {
                 Klik salah satu riwayat untuk langsung membuka kembali laporan lengkap, CVE, dan PDF-nya.
               </p>
             </div>
+            {historyList.length > 0 && (
+              <button
+                type="button"
+                onClick={handleClearAllHistory}
+                className="btn-danger text-xs py-1.5 px-3 shrink-0"
+              >
+                <Trash2 className="h-3.5 w-3.5" />
+                Hapus Semua Riwayat
+              </button>
+            )}
           </div>
 
           {loadingHistory ? (

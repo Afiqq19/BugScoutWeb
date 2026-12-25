@@ -1,3 +1,5 @@
+import fs from 'node:fs/promises';
+import path from 'node:path';
 import { query } from '../config/database.js';
 import { signalScanCancellation } from '../config/redis.js';
 import { env } from '../config/env.js';
@@ -440,4 +442,80 @@ export const exportScanPdf = asyncHandler(async (req, res) => {
   res.setHeader('Content-Type', 'application/pdf');
   res.setHeader('Content-Disposition', `attachment; filename="${safeFilename}"`);
   res.send(buffer);
+});
+
+async function removeScanScreenshotDir(scanJobId) {
+  const dir = path.join(env.storageDir, 'screenshots', String(scanJobId));
+  await fs.rm(dir, { recursive: true, force: true }).catch(() => {});
+}
+
+/**
+ * DELETE /api/scans/:id — Hapus 1 riwayat scan beserta temuan & file screenshot fisiknya di disk!
+ */
+export const deleteScan = asyncHandler(async (req, res) => {
+  const scans = await query(
+    `SELECT sj.id, sj.status
+     FROM scan_jobs sj
+     INNER JOIN targets t ON t.id = sj.target_id
+     WHERE sj.id = ? AND t.user_id = ? LIMIT 1`,
+    [Number(req.params.id), req.user.id]
+  );
+
+  if (!scans.length) {
+    throw new AppError('Riwayat scan tidak ditemukan.', 404, 'SCAN_NOT_FOUND');
+  }
+  if (['queued', 'running'].includes(scans[0].status)) {
+    throw new AppError(
+      'Batalkan pemindaian yang sedang berjalan terlebih dahulu sebelum menghapus.',
+      400,
+      'SCAN_IN_PROGRESS'
+    );
+  }
+
+  await query('DELETE FROM scan_jobs WHERE id = ?', [scans[0].id]);
+  await removeScanScreenshotDir(scans[0].id);
+
+  res.json({
+    success: true,
+    message: `Riwayat scan #${scans[0].id} dan file screenshotnya berhasil dihapus.`,
+  });
+});
+
+/**
+ * DELETE /api/scans/cleanup?mode=failed|all — Bersihkan riwayat scan & file screenshot sampah sekaligus!
+ */
+export const cleanupScans = asyncHandler(async (req, res) => {
+  const mode = String(req.query.mode || 'failed').toLowerCase();
+  const statusFilter =
+    mode === 'all' ? "('completed', 'failed', 'cancelled')" : "('failed', 'cancelled')";
+
+  const rows = await query(
+    `SELECT sj.id
+     FROM scan_jobs sj
+     INNER JOIN targets t ON t.id = sj.target_id
+     WHERE t.user_id = ? AND sj.status IN ${statusFilter}`,
+    [req.user.id]
+  );
+
+  if (!rows.length) {
+    return res.json({
+      success: true,
+      deletedCount: 0,
+      message: 'Tidak ada riwayat scan yang perlu dibersihkan.',
+    });
+  }
+
+  const ids = rows.map((r) => r.id);
+  const placeholders = ids.map(() => '?').join(',');
+  await query(`DELETE FROM scan_jobs WHERE id IN (${placeholders})`, ids);
+
+  for (const id of ids) {
+    await removeScanScreenshotDir(id);
+  }
+
+  res.json({
+    success: true,
+    deletedCount: ids.length,
+    message: `Berhasil menghapus ${ids.length} riwayat scan beserta seluruh file screenshotnya dari server.`,
+  });
 });

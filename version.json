@@ -1,9 +1,18 @@
 {
-  "version": "5.0.0",
-  "codename": "HyperSpeed SAST + CVE Intelligence",
-  "engine": "BugScout Engine v5.0 + OSV CVE + Bot v4",
+  "version": "5.1.0",
+  "codename": "History Cleanup & Disk Guard",
+  "engine": "BugScout Engine v5.1 + OSV CVE + Bot v4",
   "releasedAt": "2026-12-25",
   "changelog": [
+    {
+      "version": "5.1.0",
+      "date": "2026-12-25",
+      "codename": "History Cleanup & Disk Guard",
+      "highlights": [
+        "Fitur hapus satuan & bersihkan massal untuk Riwayat Scan URL (otomatis menghapus folder screenshot PNG fisiknya di disk server agar tidak menumpuk sampah!).",
+        "Tombol cepat 'Hapus Scan Gagal' dan 'Bersihkan Semua' untuk Riwayat Scan URL, Riwayat SAST Kode, dan Audit Log Aktivitas."
+      ]
+    },
     {
       "version": "5.0.0",
       "date": "2026-12-25",

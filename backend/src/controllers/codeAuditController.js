@@ -308,6 +308,15 @@ export const deleteCodeAuditHistory = asyncHandler(async (req, res) => {
   res.json({ success: true, message: 'Riwayat audit berhasil dihapus.' });
 });
 
+export const clearCodeAuditHistory = asyncHandler(async (req, res) => {
+  const del = await query('DELETE FROM code_audit_runs WHERE user_id = ?', [req.user.id]);
+  res.json({
+    success: true,
+    deletedCount: Number(del?.affectedRows || 0),
+    message: 'Seluruh riwayat Audit Kodingan (SAST) berhasil dibersihkan.',
+  });
+});
+
 export const exportCodeAuditPdf = asyncHandler(async (req, res) => {
   const { projectPath, auditData } = req.body || {};
 

@@ -1,6 +1,7 @@
 import { Router } from 'express';
 import {
   checkDependencyCves,
+  clearCodeAuditHistory,
   deleteCodeAuditHistory,
   exportCodeAuditPdf,
   getCodeAuditHistoryDetail,
@@ -19,6 +20,7 @@ router.post('/scan', scanSourceCode);
 router.post('/check-cve', checkDependencyCves);
 router.post('/save-local', saveLocalCodeAudit);
 router.get('/history', listCodeAuditHistory);
+router.delete('/history', clearCodeAuditHistory);
 router.get('/history/:id', getCodeAuditHistoryDetail);
 router.delete('/history/:id', deleteCodeAuditHistory);
 router.post('/pdf', exportCodeAuditPdf);

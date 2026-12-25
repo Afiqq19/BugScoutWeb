@@ -188,6 +188,14 @@ export const api = {
     return request(`/scans/${scanId}/cancel`, { method: 'POST' });
   },
 
+  deleteScan(scanId) {
+    return request(`/scans/${scanId}`, { method: 'DELETE' });
+  },
+
+  cleanupScans(mode = 'failed') {
+    return request(`/scans/cleanup?mode=${encodeURIComponent(mode)}`, { method: 'DELETE' });
+  },
+
   async downloadScanPdf(scanId, scope = 'unfixed', meta = {}) {
     const validScope = ['unfixed', 'new', 'all'].includes(scope) ? scope : 'unfixed';
     const suffixMap = {
@@ -263,6 +271,14 @@ export const api = {
     return request('/audit/logs');
   },
 
+  deleteAuditLog(logId) {
+    return request(`/audit/logs/${logId}`, { method: 'DELETE' });
+  },
+
+  clearAuditLogs() {
+    return request('/audit/logs', { method: 'DELETE' });
+  },
+
   getQuota() {
     return request('/audit/quota');
   },
@@ -302,6 +318,10 @@ export const api = {
 
   deleteCodeAuditHistory(runId) {
     return request(`/code-audit/history/${runId}`, { method: 'DELETE' });
+  },
+
+  clearCodeAuditHistory() {
+    return request('/code-audit/history', { method: 'DELETE' });
   },
 
   async downloadCodeAuditPdf(projectPath, auditData = null) {
