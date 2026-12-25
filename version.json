@@ -1,9 +1,18 @@
 {
-  "version": "5.2.2",
-  "codename": "Anti-Blank Deploy Guard & HD 3D Emblem",
+  "version": "5.2.3",
+  "codename": "Transparent 3D Hologram Emblem",
   "engine": "BugScout Engine v5.2 + OSV CVE + Bot v4",
   "releasedAt": "2026-12-25",
   "changelog": [
+    {
+      "version": "5.2.3",
+      "date": "2026-12-25",
+      "codename": "Transparent 3D Hologram Emblem",
+      "highlights": [
+        "Background kotak pada bugscout-icon.svg dihapus menjadi 100% transparan sehingga logo perisai & kumbang cyber langsung menyatu elegan di tengah cincin orbital 3D Three.js, favicon, dan seluruh UI.",
+        "Ukuran emblem 3D diperbesar dengan aura neon cyan halus + depthWrite=false + renderOrder prioritas agar selalu tampil tajam bercahaya di depan wireframe shield."
+      ]
+    },
     {
       "version": "5.2.2",
       "date": "2026-12-25",

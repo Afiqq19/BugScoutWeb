@@ -71,8 +71,9 @@ export default function BugScoutThreeIntro({ onFinish, durationMs = 2600 }) {
       const group = new THREE.Group();
       scene.add(group);
 
-      // 1. Emblem 3D resmi /assets/branding/bugscout-icon.svg diraster ke Canvas 512x512 agar 100% tajam di WebGL (bebas error SVG texSubImage2D!)
-      const emblemGeo = new THREE.PlaneGeometry(2.35, 2.35);
+      // 1. Emblem 3D resmi /assets/branding/bugscout-icon.svg (background transparan)
+      // Diraster tajam ke Canvas 512x512 agar menyatu alami di ruang 3D tanpa bingkai kotak & bebas warning WebGL!
+      const emblemGeo = new THREE.PlaneGeometry(2.85, 2.85);
       const emblemCanvas = document.createElement('canvas');
       emblemCanvas.width = 512;
       emblemCanvas.height = 512;
@@ -86,18 +87,26 @@ export default function BugScoutThreeIntro({ onFinish, durationMs = 2600 }) {
       svgImg.onload = () => {
         if (!emblemCtx) return;
         emblemCtx.clearRect(0, 0, 512, 512);
-        emblemCtx.drawImage(svgImg, 0, 0, 512, 512);
+        // Tambahkan sedikit aura neon cyan halus di belakang perisai agar makin menyatu dengan cincin 3D
+        emblemCtx.save();
+        emblemCtx.shadowColor = 'rgba(34, 230, 255, 0.55)';
+        emblemCtx.shadowBlur = 24;
+        emblemCtx.drawImage(svgImg, 24, 24, 464, 464);
+        emblemCtx.restore();
         emblemTex.needsUpdate = true;
       };
-      svgImg.src = '/assets/branding/bugscout-icon.svg';
+      svgImg.src = '/assets/branding/bugscout-icon.svg?v=transparent';
 
       const emblemMat = new THREE.MeshBasicMaterial({
         map: emblemTex,
         transparent: true,
+        alphaTest: 0.01,
+        depthWrite: false,
         side: THREE.DoubleSide,
       });
       const emblemMesh = new THREE.Mesh(emblemGeo, emblemMat);
-      emblemMesh.scale.set(0.01, 0.01, 0.01);
+      emblemMesh.renderOrder = 10;
+      emblemMesh.scale.set(0.25, 0.25, 0.25);
       group.add(emblemMesh);
       disposables.push(emblemGeo, emblemMat, emblemTex);
 
