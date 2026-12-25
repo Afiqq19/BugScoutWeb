@@ -184,9 +184,10 @@ const SENSITIVE_PROBES = [
     title: 'Panel Database phpMyAdmin (/phpmyadmin) Terbuka ke Internet Publik',
     severity: 'high',
     owaspKey: 'A05',
+    isPublicLoginPanel: true,
     matchBody: /phpMyAdmin|pma_username/i,
     remediation:
-      'Jangan ekspos phpMyAdmin ke internet publik; batasi hanya lewat VPN/SSH Tunnel atau IP Whitelist Cloudflare Zero Trust.',
+      'Jangan ekspos halaman login phpMyAdmin ke internet publik; batasi hanya lewat VPN/SSH Tunnel atau IP Whitelist Cloudflare Zero Trust.',
   },
   {
     path: '/wp-json/wp/v2/users',
@@ -429,7 +430,9 @@ export async function scanExposedPathsAndLinks({
 
       if (isVulnerable) {
         statusTag = 'vulnerable';
-        note = `TERBUKA PUBLIK TANPA LOGIN (HTTP 200)! ${probe.remediation}`;
+        note = probe.isPublicLoginPanel
+          ? `PANEL LOGIN TERBUKA KE INTERNET (HTTP 200)! Meski masih meminta username & password, pintu panel database ini rawan dibombardir bot brute-force dari seluruh dunia. ${probe.remediation}`
+          : `BOCOR LANGSUNG TANPA LOGIN (HTTP 200)! Konten di URL ini dapat diakses langsung tanpa autentikasi. ${probe.remediation}`;
         findings.push(
           createFinding({
             category: 'exposed_paths',
@@ -437,7 +440,9 @@ export async function scanExposedPathsAndLinks({
             severity: probe.severity,
             owaspKey: probe.owaspKey,
             urlAffected: probeUrl,
-            evidenceSummary: `Path sensitif ${probe.path} merespons HTTP 200 tanpa login dan mengandung pola konten sensitif.`,
+            evidenceSummary: probe.isPublicLoginPanel
+              ? `Halaman login panel sensitif ${probe.path} dapat diakses bebas dari internet publik (HTTP 200).`
+              : `Path sensitif ${probe.path} merespons HTTP 200 tanpa login dan mengandung pola konten sensitif.`,
             remediation: probe.remediation,
             configSnippet: probe.configSnippet || null,
           })

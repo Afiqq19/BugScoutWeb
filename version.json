@@ -1,9 +1,17 @@
 {
-  "version": "6.3.1",
-  "codename": "Hotfix Cheerio Scope on Access Map",
+  "version": "6.3.2",
+  "codename": "Clear Exposed Panel vs No-Login Leak Labels",
   "engine": "BugScout Engine v6.3 + Access Map + Bot v5",
   "releasedAt": "2026-12-25",
   "changelog": [
+    {
+      "version": "6.3.2",
+      "date": "2026-12-25",
+      "codename": "Clear Exposed Panel vs No-Login Leak Labels",
+      "highlights": [
+        "Membedakan label dengan jelas antara 'PANEL LOGIN TERBUKA KE INTERNET' (seperti /phpmyadmin/ yang masih minta login tapi rawan brute-force) dengan 'BOCOR LANGSUNG TANPA LOGIN' (seperti /.env, backup.sql, /api/users, atau directory listing)."
+      ]
+    },
     {
       "version": "6.3.1",
       "date": "2026-12-25",
