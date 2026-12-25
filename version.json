@@ -1,9 +1,19 @@
 {
-  "version": "5.2.3",
-  "codename": "Transparent 3D Hologram Emblem",
-  "engine": "BugScout Engine v5.2 + OSV CVE + Bot v4",
+  "version": "5.3.0",
+  "codename": "Plain-Language Impact & Smart Cookie Guard",
+  "engine": "BugScout Engine v5.3 + OSV CVE + Bot v4",
   "releasedAt": "2026-12-25",
   "changelog": [
+    {
+      "version": "5.3.0",
+      "date": "2026-12-25",
+      "codename": "Plain-Language Impact & Smart Cookie Guard",
+      "highlights": [
+        "Penjelasan '2. AKIBAT JIKA DIBIARKAN' dirombak total dengan bahasa sehari-hari yang jelas: langsung menjawab apakah celah BISA DIBOBOL LANGSUNG atau tidak, lengkap dengan contoh skenario serangan hacker.",
+        "Perbaikan bug salah cocok kategori Cookie vs CORS (temuan Cookie tidak lagi menampilkan penjelasan CORS!).",
+        "Smart Laravel/Axios XSRF-TOKEN Guard: cookie XSRF-TOKEN tidak lagi memicu alarm palsu HIGH karena tanpa HttpOnly (karena memang wajib dibaca JS), fokus cek Secure & SameSite."
+      ]
+    },
     {
       "version": "5.2.3",
       "date": "2026-12-25",

@@ -20,14 +20,17 @@ export async function scanCookiesAndCors(url, headers, httpClient) {
   for (const rawCookie of setCookies) {
     const cookieName = rawCookie.split('=')[0]?.trim() || 'cookie';
     const lower = rawCookie.toLowerCase();
+    // Cookie XSRF-TOKEN / CSRF-TOKEN di Laravel/Angular/Axios MEMANG sengaja tanpa HttpOnly agar JS frontend bisa membacanya!
+    const isCsrfClientCookie = /^(xsrf[-_]?token|csrf[-_]?token|_csrf)$/i.test(cookieName);
     const missingFlags = [];
 
     if (isHttps && !lower.includes('secure')) missingFlags.push('Secure');
-    if (!lower.includes('httponly')) missingFlags.push('HttpOnly');
+    if (!isCsrfClientCookie && !lower.includes('httponly')) missingFlags.push('HttpOnly');
     if (!lower.includes('samesite=')) missingFlags.push('SameSite');
 
     if (missingFlags.length > 0) {
-      const isSessionLike = /(sess|sid|token|auth|jwt|laravel|wp_logged_in)/i.test(cookieName);
+      const isSessionLike =
+        !isCsrfClientCookie && /(sess|sid|token|auth|jwt|laravel|wp_logged_in)/i.test(cookieName);
       findings.push(
         createFinding({
           category: 'cookie_cors',
@@ -36,9 +39,10 @@ export async function scanCookiesAndCors(url, headers, httpClient) {
           owaspKey: 'A07',
           urlAffected: url,
           evidenceSummary: `Cookie '${cookieName}' tidak memiliki atribut: ${missingFlags.join(', ')}.`,
-          remediation:
-            'Tambahkan atribut Secure, HttpOnly, dan SameSite=Lax (atau Strict) pada setiap cookie sesi agar tidak dapat dicuri via JavaScript (XSS) maupun CSRF.',
-          configSnippet: `# Laravel (config/session.php)\n'secure' => true,\n'http_only' => true,\n'same_site' => 'lax',\n\n# Express.js\nres.cookie('${cookieName}', value, { httpOnly: true, secure: true, sameSite: 'lax' });`,
+          remediation: isCsrfClientCookie
+            ? 'Tambahkan atribut Secure dan SameSite=Lax pada cookie XSRF-TOKEN (biarkan HttpOnly=false agar JavaScript/Axios tetap bisa membaca token anti-CSRF).'
+            : 'Tambahkan atribut Secure, HttpOnly, dan SameSite=Lax (atau Strict) pada setiap cookie sesi agar tidak dapat dicuri via JavaScript (XSS) maupun CSRF.',
+          configSnippet: `# Laravel (.env & config/session.php)\nSESSION_SECURE_COOKIE=true\n'http_only' => true,\n'same_site' => 'lax',\n\n# Express.js\nres.cookie('${cookieName}', value, { httpOnly: ${isCsrfClientCookie ? 'false' : 'true'}, secure: true, sameSite: 'lax' });`,
         })
       );
     }
