@@ -1,9 +1,18 @@
 {
-  "version": "5.1.0",
-  "codename": "History Cleanup & Disk Guard",
-  "engine": "BugScout Engine v5.1 + OSV CVE + Bot v4",
+  "version": "5.2.0",
+  "codename": "3D Three.js Cyber Intro",
+  "engine": "BugScout Engine v5.2 + OSV CVE + Bot v4",
   "releasedAt": "2026-12-25",
   "changelog": [
+    {
+      "version": "5.2.0",
+      "date": "2026-12-25",
+      "codename": "3D Three.js Cyber Intro",
+      "highlights": [
+        "Animasi pembuka 3D Three.js memakai emblem resmi bugscout-icon.svg (berputar 3D dikelilingi 3 cincin orbital neon, wireframe shield & 240 partikel cyber selama ~2,6 detik) saat pertama masuk ke bugscout.xie.my.id, lalu otomatis lanjut ke halaman Login / Face ID.",
+        "WebGL Three.js langsung dibersihkan total setelah intro selesai sehingga kamera Face ID tetap super ringan di HP."
+      ]
+    },
     {
       "version": "5.1.0",
       "date": "2026-12-25",

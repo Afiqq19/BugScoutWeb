@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { Suspense, lazy, useEffect, useState } from 'react';
 import { Navigate, useNavigate } from 'react-router-dom';
 import { motion } from 'framer-motion';
 import {
@@ -17,9 +17,20 @@ import { useAuth } from '../context/AuthContext.jsx';
 import { api } from '../services/api.js';
 import FaceScanner from '../components/auth/FaceScanner.jsx';
 
+const BugScoutThreeIntro = lazy(() => import('../components/visuals/BugScoutThreeIntro.jsx'));
+
 export default function AuthPage() {
   const { user, login, loginWithFace, refreshProfile } = useAuth();
   const navigate = useNavigate();
+
+  // Tampilkan animasi 3D Three.js bugscout-icon.svg 1x per sesi saat pertama masuk (~2.6 detik)
+  const [showIntro, setShowIntro] = useState(() => {
+    try {
+      return !sessionStorage.getItem('bugscout_intro_seen');
+    } catch {
+      return false;
+    }
+  });
 
   // Status dari server: faceEnrolled, lockout 5 menit, sisa percobaan
   const [statusLoading, setStatusLoading] = useState(true);
@@ -88,6 +99,15 @@ export default function AuthPage() {
     const timer = setInterval(tick, 1000);
     return () => clearInterval(timer);
   }, [lockedUntilMs, maxAttempts]);
+
+  // Tampilkan 3D Three.js Intro Splash singkat 1x per sesi saat pertama masuk bugscout.xie.my.id (~2.6 detik)
+  if (showIntro) {
+    return (
+      <Suspense fallback={<div className="min-h-screen bg-[#050a16]" />}>
+        <BugScoutThreeIntro onFinish={() => setShowIntro(false)} durationMs={2600} />
+      </Suspense>
+    );
+  }
 
   // Jika sudah login DAN tidak sedang dalam step pendaftaran wajah wajib -> langsung ke Dashboard
   if (user && step !== 'face_enroll') {
