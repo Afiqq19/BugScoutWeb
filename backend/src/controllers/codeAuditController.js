@@ -32,6 +32,46 @@ function resolveWorkspacesBaseDir() {
   return path.dirname(PROJECT_ROOT);
 }
 
+/**
+ * Proteksi Anti-Path Traversal (Defense-in-Depth):
+ * Memastikan folder proyek SAST hanya berada di dalam direktori workspace resmi (/host-www atau folder proyek),
+ * sehingga tidak pernah bisa diarahkan membaca /etc, /root, atau folder sistem server!
+ */
+function assertSafeWorkspaceProjectPath(rawProjectPath) {
+  const baseDir = path.resolve(resolveWorkspacesBaseDir());
+  const projectRoot = path.resolve(PROJECT_ROOT);
+  const resolved = path.resolve(String(rawProjectPath || '').trim());
+
+  const isInside = (target, root) => {
+    const normalizedRoot = root.endsWith(path.sep) ? root : `${root}${path.sep}`;
+    return target === root || target.startsWith(normalizedRoot);
+  };
+
+  if (!isInside(resolved, baseDir) && !isInside(resolved, projectRoot)) {
+    throw new AppError(
+      `Akses ditolak: folder audit hanya diizinkan di dalam direktori workspace resmi (${baseDir}).`,
+      403,
+      'PATH_OUTSIDE_WORKSPACE'
+    );
+  }
+
+  // Validasi symlink agar tidak bisa lolos lewat symbolic link ke luar workspace
+  if (fs.existsSync(resolved)) {
+    const realTarget = fs.realpathSync(resolved);
+    const realBase = fs.existsSync(baseDir) ? fs.realpathSync(baseDir) : baseDir;
+    const realRoot = fs.existsSync(projectRoot) ? fs.realpathSync(projectRoot) : projectRoot;
+    if (!isInside(realTarget, realBase) && !isInside(realTarget, realRoot)) {
+      throw new AppError(
+        'Akses ditolak: symlink mengarah ke luar direktori workspace yang diizinkan.',
+        403,
+        'SYMLINK_OUTSIDE_WORKSPACE'
+      );
+    }
+  }
+
+  return resolved;
+}
+
 function buildSastFingerprint(f) {
   return `${f.rule_id || 'RULE'}::${String(f.file_path || '').toLowerCase()}`;
 }
@@ -158,10 +198,11 @@ export const scanSourceCode = asyncHandler(async (req, res) => {
   if (!projectPath || !String(projectPath).trim()) {
     throw new AppError('Path folder proyek website wajib diisi.', 400, 'VALIDATION_ERROR');
   }
+  const safeProjectPath = assertSafeWorkspaceProjectPath(projectPath);
 
   let rawResult;
   try {
-    rawResult = await runSourceCodeAudit(projectPath);
+    rawResult = await runSourceCodeAudit(safeProjectPath);
   } catch (err) {
     throw new AppError(err.message, 400, 'CODE_AUDIT_ERROR');
   }
@@ -335,8 +376,9 @@ export const exportCodeAuditPdf = asyncHandler(async (req, res) => {
     if (!projectPath || !String(projectPath).trim()) {
       throw new AppError('Path folder proyek website wajib diisi.', 400, 'VALIDATION_ERROR');
     }
+    const safeProjectPath = assertSafeWorkspaceProjectPath(projectPath);
     try {
-      result = await runSourceCodeAudit(projectPath);
+      result = await runSourceCodeAudit(safeProjectPath);
     } catch (err) {
       throw new AppError(err.message, 400, 'CODE_AUDIT_ERROR');
     }

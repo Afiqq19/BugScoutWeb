@@ -3,6 +3,7 @@ import path from 'node:path';
 import { query } from '../config/database.js';
 import { signalScanCancellation } from '../config/redis.js';
 import { env } from '../config/env.js';
+import { buildSignedStorageUrl } from '../utils/storageSigner.js';
 import { AppError, asyncHandler } from '../middleware/errorHandler.js';
 import { assertSafeTargetUrl } from '../utils/ssrfGuard.js';
 import { compareScanFindings } from '../utils/scoring.js';
@@ -330,7 +331,7 @@ async function loadOwnedScanDetail(scanId, userId) {
       ...s,
       console_errors: safeJsonParse(s.console_errors_json, []),
       page_metrics: safeJsonParse(s.page_metrics_json, null),
-      image_url: `/storage/${String(s.file_path).replace(/\\/g, '/')}`,
+      image_url: buildSignedStorageUrl(s.file_path),
     })),
     comparison,
   };

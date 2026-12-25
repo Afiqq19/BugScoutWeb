@@ -1,7 +1,7 @@
 # =============================================================================
 # BugScoutWeb — Docker Compose untuk Server MSS (Port 5001 + mss-db)
 # Domain Publik  : https://bugscout.xie.my.id
-# Link Auto-Deploy: https://bugscout.xie.my.id/api/mss-deploy?key=mss-191204
+# Link Auto-Deploy: https://bugscout.xie.my.id/api/mss-deploy?key=<DEPLOY_KEY di .env>
 # =============================================================================
 
 services:

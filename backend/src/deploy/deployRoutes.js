@@ -1,3 +1,4 @@
+import crypto from 'node:crypto';
 import { Router } from 'express';
 import rateLimit from 'express-rate-limit';
 import { env } from '../config/env.js';
@@ -115,14 +116,26 @@ router.post('/trigger', requireAuth, requireRole('admin'), deployRateLimiter, as
   setTimeout(() => process.exit(0), 1200);
 });
 
+function safeKeyEquals(provided, expected) {
+  const h1 = crypto.createHash('sha256').update(String(provided || '')).digest();
+  const h2 = crypto.createHash('sha256').update(String(expected || '')).digest();
+  return crypto.timingSafeEqual(h1, h2);
+}
+
 /**
- * GET/POST /api/mss-deploy?key=mss-191204 (Link 1-Klik Bookmark Browser / HP)
+ * GET/POST /api/mss-deploy?key=<DEPLOY_KEY> (Link 1-Klik Bookmark Browser / HP)
  */
 router.all('/', deployRateLimiter, async (req, res) => {
   const providedKey = String(req.query.key || req.headers['x-deploy-key'] || '');
   const expectedKey = env.deployKey || 'mss-191204';
 
-  if (!providedKey || providedKey !== expectedKey) {
+  if (!providedKey || !safeKeyEquals(providedKey, expectedKey)) {
+    await recordAuditLog({
+      userId: null,
+      action: 'MSS_AUTO_DEPLOY_UNAUTHORIZED',
+      details: { reason: 'Invalid deploy key attempt', method: req.method },
+      ipAddress: req.ip,
+    }).catch(() => {});
     return res.status(403).json({ success: false, error: 'Unauthorized' });
   }
 

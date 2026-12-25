@@ -1,9 +1,20 @@
 {
-  "version": "6.0.0",
-  "codename": "Deep Brain Security Suite",
-  "engine": "BugScout Engine v6.0 + SAST 40 Rules + Bot v5",
+  "version": "6.1.0",
+  "codename": "Fortress Self-Hardening",
+  "engine": "BugScout Engine v6.1 + SAST 40 Rules + Bot v5",
   "releasedAt": "2026-12-25",
   "changelog": [
+    {
+      "version": "6.1.0",
+      "date": "2026-12-25",
+      "codename": "Fortress Self-Hardening",
+      "highlights": [
+        "Proteksi Screenshot Privat (/storage): seluruh file tangkapan layar bot kini wajib memakai tanda tangan HMAC-SHA256 berbatas waktu (2 jam) — akses langsung tanpa izin otomatis ditolak HTTP 403.",
+        "Anti-Path Traversal & Symlink Guard pada Audit SAST Server: folder audit dikunci ketat hanya di dalam /host-www (blokir ../../etc atau symlink keluar workspace).",
+        "Rate-Limiter Ketat Khusus Login & Face ID (20x / 15 menit per IP) berlapis di atas lockout 3x gagal / 5 menit, plus timingSafeEqual & pencatatan IP penyusup pada endpoint /api/mss-deploy.",
+        "Header X-Robots-Tag: noindex, nofollow agar konsol admin pribadi tidak terindeks mesin pencari."
+      ]
+    },
     {
       "version": "6.0.0",
       "date": "2026-12-25",

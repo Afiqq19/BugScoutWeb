@@ -8,6 +8,7 @@ import rateLimit from 'express-rate-limit';
 import { env } from './config/env.js';
 import apiRoutes from './routes/index.js';
 import { errorHandler, notFoundHandler } from './middleware/errorHandler.js';
+import { verifyStorageSignature } from './utils/storageSigner.js';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -41,11 +42,13 @@ export function createApp() {
   );
 
   // Batasi izin perangkat browser (izinkan kamera hanya untuk domain sendiri demi Face ID)
+  // + X-Robots-Tag noindex agar mesin pencari (Google/Bing) tidak mengindeks konsol admin pribadi
   app.use((_req, res, next) => {
     res.setHeader(
       'Permissions-Policy',
       'camera=(self), microphone=(), geolocation=(), payment=(), usb=()'
     );
+    res.setHeader('X-Robots-Tag', 'noindex, nofollow, noarchive');
     next();
   });
 
@@ -98,8 +101,20 @@ export function createApp() {
     })
   );
 
-  // Sajikan screenshot hasil bot Playwright secara statis
-  app.use('/storage', express.static(env.storageDir));
+  // Sajikan screenshot hasil bot Playwright HANYA jika membawa tanda tangan HMAC-SHA256 valid (anti akses publik langsung!)
+  app.use('/storage', (req, res, next) => {
+    const relPath = decodeURIComponent(String(req.path || '')).replace(/^\/+/, '');
+    if (relPath.includes('..') || !verifyStorageSignature(relPath, req.query.exp, req.query.sig)) {
+      return res.status(403).json({
+        success: false,
+        code: 'STORAGE_FORBIDDEN',
+        message: 'Akses langsung ke file screenshot ditolak (tanda tangan tidak valid atau kedaluwarsa).',
+      });
+    }
+    res.setHeader('Cache-Control', 'private, max-age=1800');
+    return next();
+  });
+  app.use('/storage', express.static(env.storageDir, { dotfiles: 'deny', index: false }));
 
   // REST API Routes
   app.use('/api', apiRoutes);
