@@ -1,9 +1,19 @@
 {
-  "version": "5.3.0",
-  "codename": "Plain-Language Impact & Smart Cookie Guard",
-  "engine": "BugScout Engine v5.3 + OSV CVE + Bot v4",
+  "version": "6.0.0",
+  "codename": "Deep Brain Security Suite",
+  "engine": "BugScout Engine v6.0 + SAST 40 Rules + Bot v5",
   "releasedAt": "2026-12-25",
   "changelog": [
+    {
+      "version": "6.0.0",
+      "date": "2026-12-25",
+      "codename": "Deep Brain Security Suite",
+      "highlights": [
+        "Scan Website v6 (DevTools Sources & Exposed Probes): cek kebocoran Source Map produksi (.js.map), kebocoran hash bcrypt & stack trace produksi, Laravel Telescope/Ignition, WordPress /wp-json/wp/v2/users & xmlrpc.php, phpMyAdmin, serta endpoint /api/users tanpa login.",
+        "Audit Kodingan SAST Pro v6 (40 Aturan OWASP): +10 aturan tajam baru mencakup Laravel ($guarded=[], Route::get mutasi), PHP unserialize(), Node.js jwt.decode() tanpa verify, Path Traversal, CORS origin:true, Unrestricted Upload, plus audit Dockerfile & docker-compose.yml (port DB terbuka publik & password lemah).",
+        "Bot Uji Login Playwright v5 (Inspect + Console + Network): uji Broken Access Control pra-login (/dashboard, /admin, /profile tanpa login), inspektor live XHR/Fetch JSON (tangkap kebocoran field sensitif password_hash/secret & API lambat >2,5 detik), lengkap dengan screenshot otomatis."
+      ]
+    },
     {
       "version": "5.3.0",
       "date": "2026-12-25",

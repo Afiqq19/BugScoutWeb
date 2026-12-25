@@ -281,7 +281,7 @@ export const getCodeAuditHistoryDetail = asyncHandler(async (req, res) => {
       projectName: r.project_name,
       projectPath: r.project_path,
       scannedAt: r.created_at,
-      rulesCount: 30,
+      rulesCount: 40,
       summary: safeParseJson(r.summary_json, {
         filesScanned: r.files_scanned,
         skippedCompiledFiles: r.skipped_compiled_files,

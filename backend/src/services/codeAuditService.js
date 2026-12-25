@@ -451,6 +451,129 @@ export const SAST_RULES = [
       'Pilih kolom secara eksplisit (misal `SELECT id, name, email, role FROM users`) agar kolom `password_hash` atau token tidak pernah tak sengaja terkirim di respons API.',
     safeExample: `SELECT id, name, email, role FROM users WHERE id = ?`,
   },
+  // === v6.0 DEEP BRAIN SAST RULES (+10 Aturan Laravel, Node.js, & Docker) ===
+  {
+    id: 'LARAVEL_GUARDED_EMPTY',
+    title: 'Laravel Mass Assignment Berbahaya (protected $guarded = [])',
+    severity: 'high',
+    owasp: 'A01:2021 - Broken Access Control',
+    category: 'mass_assignment',
+    exts: ['.php'],
+    regex: /protected\s+\$guarded\s*=\s*\[\s*\]\s*;/,
+    remediation:
+      'Hindari `$guarded = []` yang mengizinkan semua kolom (termasuk `role`/`is_admin`) diisi lewat request user. Gunakan whitelist `protected $fillable = [...]`.',
+    safeExample: `protected $fillable = ['name', 'email'];`,
+  },
+  {
+    id: 'PHP_UNSERIALIZE_INPUT',
+    title: 'PHP Object Injection Berbahaya (unserialize dengan Variabel Dinamis)',
+    severity: 'critical',
+    owasp: 'A08:2021 - Software and Data Integrity Failures',
+    category: 'deserialization',
+    exts: ['.php'],
+    regex: /\bunserialize\s*\(\s*\$[a-zA-Z_]/,
+    remediation:
+      'Ganti `unserialize()` dengan `json_decode()` yang aman, atau minimal wajibkan opsi `[\'allowed_classes\' => false]`.',
+    safeExample: `$data = json_decode($payload, true);`,
+  },
+  {
+    id: 'JWT_DECODE_NO_VERIFY',
+    title: 'JWT Dibaca Menggunakan jwt.decode() Tanpa Verifikasi Signature (jwt.verify)',
+    severity: 'high',
+    owasp: 'A07:2021 - Identification and Authentication Failures',
+    category: 'auth_bypass',
+    exts: ['.js', '.mjs', '.cjs', '.ts'],
+    regex: /\bjwt\.decode\s*\(/,
+    remediation:
+      'Gunakan `jwt.verify(token, secret)` di sisi backend! `jwt.decode()` tidak memeriksa tanda tangan kriptografis sehingga token bisa dipalsukan siapa saja.',
+    safeExample: `const payload = jwt.verify(token, process.env.JWT_SECRET);`,
+  },
+  {
+    id: 'NODE_PATH_TRAVERSAL',
+    title: 'Potensi Path Traversal (Akses File Sistem Menggunakan Input User)',
+    severity: 'high',
+    owasp: 'A01:2021 - Broken Access Control',
+    category: 'path_traversal',
+    exts: ['.js', '.mjs', '.cjs', '.ts'],
+    regex:
+      /\b(?:fs\.(?:readFile|readFileSync|createReadStream)|res\.(?:sendFile|download))\s*\([^)\n]*req\.(?:query|params|body)\b/,
+    remediation:
+      'Validasi nama file dengan `path.basename()` dan pastikan hasil `path.resolve(baseDir, file)` masih diawali `baseDir` agar penyerang tidak bisa membaca `../../.env`.',
+    safeExample: `const safe = path.resolve(BASE_DIR, path.basename(req.params.file));\nif (!safe.startsWith(BASE_DIR)) return res.status(403).end();`,
+  },
+  {
+    id: 'LARAVEL_GET_MUTATION',
+    title: 'Route GET Digunakan untuk Aksi Ubah/Hapus Data (Rentan CSRF & Prefetch)',
+    severity: 'medium',
+    owasp: 'A01:2021 - Broken Access Control',
+    category: 'csrf',
+    exts: ['.php'],
+    regex: /Route::get\s*\(\s*['"][^'"]*(?:delete|destroy|remove|drop|hapus)[^'"]*['"]/i,
+    remediation:
+      'Gunakan `Route::delete()` atau `Route::post()` yang terlindungi token CSRF untuk setiap operasi penghapusan/perubahan data.',
+    safeExample: `Route::delete('/items/{id}', [ItemController::class, 'destroy'])->middleware('auth');`,
+  },
+  {
+    id: 'CORS_ORIGIN_TRUE_CREDS',
+    title: 'Konfigurasi Express CORS Berbahaya (origin: true + credentials: true)',
+    severity: 'high',
+    owasp: 'A05:2021 - Security Misconfiguration',
+    category: 'cors',
+    exts: ['.js', '.mjs', '.cjs', '.ts'],
+    regex: /origin\s*:\s*true[\s\S]{0,80}credentials\s*:\s*true|credentials\s*:\s*true[\s\S]{0,80}origin\s*:\s*true/,
+    remediation:
+      'Ganti `origin: true` dengan array/fungsi whitelist domain frontend resmi Anda saja.',
+    safeExample: `app.use(cors({ origin: ['https://domain-anda.com'], credentials: true }));`,
+  },
+  {
+    id: 'UNRESTRICTED_FILE_UPLOAD',
+    title: 'Upload File Tanpa Validasi Nama/Ekstensi (Risiko Upload Webshell)',
+    severity: 'high',
+    owasp: 'A04:2021 - Insecure Design',
+    category: 'file_upload',
+    exts: ['.php', '.js', '.mjs', '.ts'],
+    regex: /move_uploaded_file\s*\([^,\n]+,\s*[^)\n]*\$_FILES\[[^\]]+\]\[['"]name['"]\]/,
+    remediation:
+      'Jangan pakai nama file asli dari user (`$_FILES[...][\'name\']`). Validasi MIME type + whitelist ekstensi (jpg/png/pdf) lalu buat nama file acak (UUID).',
+    safeExample: `$safeName = bin2hex(random_bytes(16)) . '.jpg';`,
+  },
+  {
+    id: 'DOCKER_EXPOSED_DB_PORT',
+    title: 'Docker Compose Membuka Port Database/Redis ke Publik (0.0.0.0)',
+    severity: 'high',
+    owasp: 'A05:2021 - Security Misconfiguration',
+    category: 'docker_security',
+    exts: ['.yml', '.yaml'],
+    regex: /^\s*-\s*['"]?(?:3306|5432|6379|27017):(?:3306|5432|6379|27017)['"]?/,
+    remediation:
+      'Bind port database hanya ke localhost (`127.0.0.1:3306:3306`) atau hapus `ports:` dan gunakan Docker internal network saja.',
+    safeExample: `ports:\n  - "127.0.0.1:3306:3306"`,
+  },
+  {
+    id: 'DOCKER_WEAK_DB_PASSWORD',
+    title: 'Password Database Default/Lemah di File Docker Compose',
+    severity: 'high',
+    owasp: 'A07:2021 - Identification and Authentication Failures',
+    category: 'weak_secret',
+    exts: ['.yml', '.yaml'],
+    regex:
+      /(?:MYSQL_ROOT_PASSWORD|MYSQL_PASSWORD|POSTGRES_PASSWORD|DB_PASSWORD|REDIS_PASSWORD)\s*[:=]\s*['"]?(?:root|password|123456|admin|admin123|secret|rahasia)['"]?\s*$/i,
+    remediation:
+      'Jangan simpan password lemah di docker-compose.yml. Gunakan variabel `${DB_PASSWORD}` dari file `.env` dengan password acak kuat.',
+    safeExample: `MYSQL_PASSWORD: \${DB_PASSWORD}`,
+  },
+  {
+    id: 'DOCKERFILE_HARDCODED_SECRET',
+    title: 'Secret / Password Tertanam di Layer Image Dockerfile (ENV)',
+    severity: 'high',
+    owasp: 'A02:2021 - Cryptographic Failures',
+    category: 'hardcoded_secret',
+    exts: ['dockerfile'],
+    regex: /^\s*ENV\s+(?:[A-Z0-9_]*(?:PASSWORD|SECRET|API_KEY|PRIVATE_KEY|TOKEN)[A-Z0-9_]*)\s*=?\s*\S{6,}/i,
+    remediation:
+      'Jangan tanam secret lewat `ENV` di Dockerfile karena permanen di history image. Suntikkan saat runtime lewat `env_file: .env` di docker-compose.yml.',
+    safeExample: `# Masukkan di docker-compose.yml:\nenv_file:\n  - .env`,
+  },
 ];
 
 async function collectFiles(rootDir, currentDir, bucket) {
@@ -476,12 +599,17 @@ async function collectFiles(rootDir, currentDir, bucket) {
         SCANNABLE_EXTENSIONS.has(ext) ||
         lowerName === '.env' ||
         lowerName === '.htaccess' ||
+        lowerName === 'dockerfile' ||
+        lowerName.startsWith('dockerfile.') ||
         lowerName.endsWith('.blade.php')
       ) {
         bucket.push({
           fullPath,
           relPath: path.relative(rootDir, fullPath).replace(/\\/g, '/'),
-          ext: ext || lowerName,
+          ext:
+            lowerName === 'dockerfile' || lowerName.startsWith('dockerfile.')
+              ? 'dockerfile'
+              : ext || lowerName,
         });
       }
     }

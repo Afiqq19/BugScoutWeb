@@ -76,6 +76,78 @@ export async function runPlaywrightAuthenticatedCrawl({
     const page = await context.newPage();
     page.setDefaultTimeout(pageTimeout);
 
+    // v6.0 DevTools Network / Live XHR & Fetch JSON Inspector
+    const requestStartTimes = new WeakMap();
+    const reportedApiLeaks = new Set();
+    const reportedSlowApis = new Set();
+
+    page.on('request', (req) => {
+      if (['xhr', 'fetch'].includes(req.resourceType())) {
+        requestStartTimes.set(req, Date.now());
+      }
+    });
+
+    page.on('response', async (res) => {
+      try {
+        const req = res.request();
+        const rType = req.resourceType();
+        if (!['xhr', 'fetch'].includes(rType)) return;
+        const resUrl = res.url();
+        const parsed = new URL(resUrl);
+        if (parsed.hostname.toLowerCase() !== allowedHost.toLowerCase()) return;
+
+        // 1. Deteksi API Lambat (> 2500ms)
+        const started = requestStartTimes.get(req);
+        if (started) {
+          const durMs = Date.now() - started;
+          if (durMs > 2500 && !reportedSlowApis.has(parsed.pathname) && reportedSlowApis.size < 3) {
+            reportedSlowApis.add(parsed.pathname);
+            findings.push(
+              createFinding({
+                category: 'authenticated_bot',
+                title: `Endpoint API Lambat (>2,5 Detik): ${parsed.pathname}`,
+                severity: 'low',
+                owaspKey: 'A05',
+                urlAffected: resUrl,
+                evidenceSummary: `Permintaan ${req.method()} ${parsed.pathname} memakan waktu ${durMs}ms (status HTTP ${res.status()}).`,
+                remediation:
+                  'Optimalkan query database (tambahkan index / hindari N+1 query) dan aktifkan caching atau pagination pada endpoint API ini.',
+              })
+            );
+          }
+        }
+
+        // 2. Inspeksi Respons JSON (Deteksi kebocoran field rahasia & hash password di tab Network)
+        const ct = (res.headers()['content-type'] || '').toLowerCase();
+        if (res.status() < 400 && ct.includes('application/json') && !reportedApiLeaks.has(parsed.pathname)) {
+          const bodyText = (await res.text().catch(() => '')).slice(0, 60000);
+          const sensitiveKeyMatch = bodyText.match(
+            /"(password_hash|db_password|jwt_secret|app_key|encryption_key|private_key|auth_credentials_encrypted)"\s*:\s*"[^"]{4,}"/i
+          );
+          const bcryptMatch = bodyText.match(/\$2[aby]\$(?:0[4-9]|1[0-4])\$[./A-Za-z0-9]{53}/);
+          if (sensitiveKeyMatch || bcryptMatch) {
+            reportedApiLeaks.add(parsed.pathname);
+            findings.push(
+              createFinding({
+                category: 'authenticated_bot',
+                title: `Kebocoran Field Sensitif pada Respons JSON API: ${parsed.pathname}`,
+                severity: 'critical',
+                owaspKey: 'A01',
+                urlAffected: resUrl,
+                evidenceSummary: sensitiveKeyMatch
+                  ? `Field sensitif "${sensitiveKeyMatch[1]}" ikut terkirim pada respons JSON ${parsed.pathname} (nilai disensor otomatis).`
+                  : `Hash password bcrypt ($2y$/$2b$) ikut terkirim pada respons JSON ${parsed.pathname}.`,
+                remediation:
+                  'Sembunyikan kolom sensitif pada serialisasi API (`$hidden` di Laravel Model atau SELECT kolom eksplisit di Node.js/SQL) agar tidak pernah terlihat di tab Network browser.',
+              })
+            );
+          }
+        }
+      } catch {
+        // abaikan jika body stream sudah ditutup saat navigasi
+      }
+    });
+
     await page.route('**/*', async (route) => {
       const req = route.request();
       const reqUrl = req.url();
@@ -261,6 +333,74 @@ export async function runPlaywrightAuthenticatedCrawl({
       }
 
       return true;
+    }
+
+    // Fase 0 (v6.0): Uji Broken Access Control Pra-Login (Pastikan halaman privat TIDAK bisa dibuka tanpa login!)
+    if (credentials?.loginUrl && Date.now() < deadline - 15000 && !(await isCancelledFn())) {
+      const originUrl = new URL(startUrl).origin;
+      const loginPathname = new URL(credentials.loginUrl).pathname.toLowerCase();
+      const privateProbePaths = ['/dashboard', '/admin', '/profile'].filter(
+        (p) => p !== loginPathname
+      );
+      await onProgress(64, 'Bot Playwright v5: Menguji proteksi akses tanpa login (Broken Access Control)...');
+
+      for (const pPath of privateProbePaths) {
+        if (Date.now() > deadline - 12000 || (await isCancelledFn())) break;
+        const probeUrl = `${originUrl}${pPath}`;
+        try {
+          await assertSafeUrl(probeUrl);
+          const probeStart = Date.now();
+          const probeRes = await page.goto(probeUrl, {
+            waitUntil: 'domcontentloaded',
+            timeout: Math.min(pageTimeout, 6500),
+          });
+          await sleep(650);
+          const finalProbeUrl = page.url();
+          const finalPath = new URL(finalProbeUrl).pathname.toLowerCase();
+          const probeStatus = probeRes ? probeRes.status() : 200;
+
+          if (probeStatus === 200 && finalPath.startsWith(pPath)) {
+            const probeCheck = await page
+              .evaluate(() => {
+                const hasPwdInput = Boolean(document.querySelector('input[type="password"]'));
+                const txt = (document.body?.innerText || '').trim();
+                const hasAuthMarkers =
+                  /\b(logout|keluar|sign out|dashboard|pengaturan|profil admin|manajemen user)\b/i.test(
+                    txt
+                  );
+                return { hasPwdInput, textLen: txt.length, hasAuthMarkers };
+              })
+              .catch(() => ({ hasPwdInput: true, textLen: 0, hasAuthMarkers: false }));
+
+            if (!probeCheck.hasPwdInput && probeCheck.textLen > 240 && probeCheck.hasAuthMarkers) {
+              findings.push(
+                createFinding({
+                  category: 'authenticated_bot',
+                  title: `Potensi Broken Access Control: Halaman Privat ${pPath} Dapat Diakses Tanpa Login`,
+                  severity: 'critical',
+                  owaspKey: 'A01',
+                  urlAffected: finalProbeUrl,
+                  evidenceSummary: `Mengakses ${pPath} sebelum login merespons HTTP 200 tanpa redirect ke halaman login dan menampilkan konten internal (${probeCheck.textLen} karakter).`,
+                  remediation:
+                    'Pasang middleware autentikasi wajib (Laravel `auth` / `auth:sanctum` atau Express JWT/Session guard) pada seluruh route privat & redirect pengguna tamu ke halaman login.',
+                })
+              );
+
+              await inspectAndCapturePage({
+                url: finalProbeUrl,
+                status: probeStatus,
+                loadTimeMs: Date.now() - probeStart,
+                labelOverride: `🚨 Akses Tanpa Login: ${pPath}`,
+                phaseLabel: 'Bot v5 — Broken Access Control',
+                errors: [`[CRITICAL] Halaman privat ${pPath} terbuka tanpa login!`],
+                forceCapture: true,
+              });
+            }
+          }
+        } catch {
+          // gagal akses / diblokir — aman
+        }
+      }
     }
 
     // Fase 1: Login menggunakan akun uji coba + Bukti Pra-Login & Verifikasi Login

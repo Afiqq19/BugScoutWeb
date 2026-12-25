@@ -149,8 +149,9 @@ export async function scanApiAndClientSecrets({
     }
   });
 
-  const maxBundles = scanMode === 'deep' ? 5 : 2;
+  const maxBundles = scanMode === 'deep' ? 6 : 3;
   let fetched = 0;
+  const exposedSourceMaps = [];
   for (const jsUrl of scriptUrls) {
     if (fetched >= maxBundles || (await isCancelledFn())) break;
     fetched += 1;
@@ -162,10 +163,83 @@ export async function scanApiAndClientSecrets({
       if (response.status === 200) {
         const jsText = (await response.text()).slice(0, 350000);
         scanSources.push({ sourceUrl: jsUrl, text: jsText });
+
+        // v6.0 DevTools Sources Check: Cek apakah file Source Map (.js.map) bocor ke publik!
+        const mapMatch = jsText.match(/\/\/[#@]\s*sourceMappingURL=([^\s'"]+\.map)/i);
+        const candidateMapUrl = mapMatch
+          ? new URL(mapMatch[1], jsUrl).toString()
+          : `${jsUrl}.map`;
+        if (
+          exposedSourceMaps.length < 3 &&
+          new URL(candidateMapUrl).hostname.toLowerCase() === allowedHost
+        ) {
+          try {
+            const { response: mapRes } = await httpClient.fetch(candidateMapUrl, {
+              method: 'GET',
+              enforceSameHost: true,
+            });
+            if (mapRes.status === 200) {
+              const mapHead = (await mapRes.text()).slice(0, 1200);
+              if (/"version"\s*:\s*3/i.test(mapHead) && /"sources"\s*:/i.test(mapHead)) {
+                exposedSourceMaps.push(new URL(candidateMapUrl).pathname);
+              }
+            }
+          } catch {
+            // tidak ada source map — aman
+          }
+        }
       }
     } catch {
       // skip unreachable bundle
     }
+  }
+
+  if (exposedSourceMaps.length > 0) {
+    findings.push(
+      createFinding({
+        category: 'client_secrets',
+        title: `Kebocoran Source Map Produksi (.js.map) Membuka Kodingan Asli Frontend (${exposedSourceMaps.length} File)`,
+        severity: 'high',
+        owaspKey: 'A05',
+        urlAffected: `${origin}${exposedSourceMaps[0]}`,
+        evidenceSummary: `File .js.map dapat diunduh publik lewat DevTools Sources: ${exposedSourceMaps.join(', ')}`,
+        remediation:
+          'Nonaktifkan sourcemap pada build produksi (Vite: `build.sourcemap: false`, Webpack: `devtool: false`, Next.js: `productionBrowserSourceMaps: false`) agar kodingan asli frontend tidak terbuka ke publik.',
+        configSnippet: `// vite.config.js\nexport default defineConfig({\n  build: { sourcemap: false }\n});`,
+      })
+    );
+  }
+
+  // v6.0 Cek Kebocoran Hash Password / Debug Stack Trace di HTML/JS publik
+  if (/\$2[aby]\$(?:0[4-9]|1[0-4])\$[./A-Za-z0-9]{53}/.test(homepageHtml)) {
+    findings.push(
+      createFinding({
+        category: 'client_secrets',
+        title: 'Kebocoran Hash Password (bcrypt) pada Respons Halaman Publik',
+        severity: 'critical',
+        owaspKey: 'A02',
+        urlAffected: finalUrl,
+        evidenceSummary: 'Pola hash password bcrypt ($2y$/$2b$) ditemukan langsung di dalam respons HTML publik.',
+        remediation:
+          'Jangan pernah mengirimkan field password/password_hash ke template frontend atau state SSR (seperti __NEXT_DATA__ / Inertia props).',
+      })
+    );
+  }
+
+  if (/(?:Whoops! There was an error|Illuminate\\Database\\QueryException|Fatal error:.*on line \d+|Stack trace:\s*#0)/i.test(homepageHtml)) {
+    findings.push(
+      createFinding({
+        category: 'client_secrets',
+        title: 'Mode Debug / Stack Trace Server Bocor di Halaman Produksi',
+        severity: 'high',
+        owaspKey: 'A05',
+        urlAffected: finalUrl,
+        evidenceSummary: 'Halaman produksi menampilkan stack trace error internal (Laravel/PHP/Database).',
+        remediation:
+          'Matikan mode debug pada produksi (`APP_DEBUG=false`, `display_errors=Off`) agar struktur folder & query SQL tidak bocor ke publik.',
+        configSnippet: `# .env Laravel\nAPP_ENV=production\nAPP_DEBUG=false`,
+      })
+    );
   }
 
   // 5. Pindai kebocoran API Key / Secret & Sink DOM berbahaya pada HTML & JS bundle

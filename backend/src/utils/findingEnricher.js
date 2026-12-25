@@ -17,6 +17,55 @@ const RISK_SCORE_MAP = {
 
 const ENRICHMENT_PATTERNS = [
   {
+    match: /source map|\.js\.map/i,
+    where: 'Tab DevTools "Sources" — File Build Frontend Produksi (*.js.map)',
+    impact:
+      'BERISIKO KEBOCORAN KODINGAN ASLI FRONTEND: Siapa saja cukup buka Inspect → Sources di browser untuk melihat dan mengunduh 100% kode sumber asli React/Vue/Next.js Anda lengkap dengan nama variabel, rute API internal, dan logika bisnis frontend, sehingga jauh lebih mudah bagi hacker mencari titik lemah API backend.',
+    steps: [
+      'Matikan pembuatan source map pada build produksi (`vite.config.js`: `build: { sourcemap: false }`).',
+      'Hapus semua file `*.js.map` yang terlanjur berada di folder `dist/` atau `public/build/` di server.',
+    ],
+  },
+  {
+    match: /broken access control|diakses tanpa login|endpoint api sensitif.*tanpa login/i,
+    where: 'Middleware Autentikasi Route / API Backend (Broken Access Control)',
+    impact:
+      'SANGAT KRITIS — BISA LANGSUNG DIBOBOL TANPA LOGIN! Orang asing atau hacker tidak perlu username & password sama sekali untuk membuka halaman privat atau menyedot data sensitif dari API Anda. Cukup ketik URL-nya langsung di browser atau curl, seluruh data langsung terbuka!',
+    steps: [
+      'Pasang middleware autentikasi wajib (`auth:sanctum` di Laravel atau `requireAuth` JWT di Express) pada seluruh route privat/admin & API sensitif.',
+      'Pastikan jika belum login, server mengembalikan HTTP `401 Unauthorized` (untuk API) atau redirect langsung ke halaman `/login` (untuk halaman web).',
+    ],
+  },
+  {
+    match: /field sensitif.*json|kebocoran hash password/i,
+    where: 'Respons JSON API Backend / Serialisasi Model Database',
+    impact:
+      'SANGAT KRITIS — BISA DIPAKAI MEMBOBOL AKUN! Data rahasia seperti `password_hash`, `secret`, `token`, atau `stack` ikut terkirim di tab Network/Inspect browser. Hacker tinggal klik kanan → Inspect → Network untuk menyalin hash password atau token rahasia dari respons API.',
+    steps: [
+      'Di Laravel Model: tambahkan kolom sensitif ke properti `protected $hidden = [\'password\', \'remember_token\'];`.',
+      'Di Node.js/SQL: pilih kolom secara eksplisit (`SELECT id, name, email, role FROM users`) dan hapus properti rahasia sebelum `res.json(...)`.',
+    ],
+  },
+  {
+    match: /telescope|_ignition|phpmyadmin|xmlrpc|wp-json\/wp\/v2\/users/i,
+    where: 'Panel Debug / Endpoint Bawaan Framework yang Terbuka Publik',
+    impact:
+      'BERISIKO TINGGI PENGAMBILALIHAN SERVER / AKUN: Panel debug (Telescope/Ignition) atau phpMyAdmin yang terbuka publik memudahkan hacker membaca log permintaan (termasuk token & password), memanen daftar username admin WordPress, atau melancarkan serangan brute-force otomatis.',
+    steps: [
+      'Nonaktifkan mode debug di produksi (`APP_DEBUG=false`, `TELESCOPE_ENABLED=false`) dan blokir `/xmlrpc.php` serta `/phpmyadmin` di Nginx/Cloudflare.',
+      'Lindungi panel admin/database hanya lewat VPN, SSH Tunnel, atau Cloudflare Access.',
+    ],
+  },
+  {
+    match: /api lambat/i,
+    where: 'Endpoint API Backend (Kinerja Query Database / Respons Jaringan)',
+    impact:
+      'GANGGUAN PERFORMA & RISIKO TIMEOUT: Bukan celah bobol langsung, tetapi endpoint API yang lambat (>2,5 detik) membuat website terasa berat bagi pengguna dan rentan kena serangan habis resource (Application-Level DoS) jika dipanggil berulang kali.',
+    steps: [
+      'Periksa query SQL di endpoint tersebut (tambahkan INDEX database, hindari N+1 query, dan terapkan pagination / caching).',
+    ],
+  },
+  {
     match: /xsrf-token|csrf-token/i,
     where: 'Pengaturan Cookie Anti-CSRF Aplikasi (Laravel config/session.php / Middleware Framework)',
     impact:

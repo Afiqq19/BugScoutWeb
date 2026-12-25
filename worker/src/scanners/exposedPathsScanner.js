@@ -91,6 +91,63 @@ const SENSITIVE_PROBES = [
     remediation:
       'Jika API bersifat privat/internal, batasi akses dokumentasi Swagger hanya untuk lingkungan development atau balik autentikasi admin.',
   },
+  {
+    path: '/telescope/requests',
+    title: 'Panel Debug Laravel Telescope (/telescope) Terbuka ke Publik',
+    severity: 'critical',
+    owaspKey: 'A05',
+    matchBody: /"entries"\s*:\s*\[|Laravel Telescope/i,
+    remediation:
+      'Segera batasi akses Laravel Telescope dengan Gate autentikasi admin atau matikan di produksi (`TELESCOPE_ENABLED=false`).',
+    configSnippet: `# .env Laravel produksi\nTELESCOPE_ENABLED=false`,
+  },
+  {
+    path: '/_ignition/health-check',
+    title: 'Mode Debug Laravel Ignition (/_ignition) Aktif di Produksi',
+    severity: 'high',
+    owaspKey: 'A05',
+    matchBody: /"can_execute_commands"|"ignition"/i,
+    remediation:
+      'Set `APP_DEBUG=false` dan `APP_ENV=production` di file `.env` agar panel debug Ignition tidak terbuka di produksi.',
+    configSnippet: `# .env Laravel produksi\nAPP_ENV=production\nAPP_DEBUG=false`,
+  },
+  {
+    path: '/wp-json/wp/v2/users',
+    title: 'WordPress REST API Membocorkan Daftar Username Admin (/wp-json/wp/v2/users)',
+    severity: 'medium',
+    owaspKey: 'A01',
+    matchBody: /"slug"\s*:\s*"[^"]+".*"avatar_urls"/i,
+    remediation:
+      'Batasi endpoint `/wp-json/wp/v2/users` hanya untuk pengguna terautentikasi agar username admin tidak mudah dipanen untuk brute-force.',
+  },
+  {
+    path: '/xmlrpc.php',
+    title: 'Endpoint WordPress XML-RPC (/xmlrpc.php) Aktif & Terbuka',
+    severity: 'medium',
+    owaspKey: 'A05',
+    matchBody: /XML-RPC server accepts POST requests only/i,
+    remediation:
+      'Blokir akses `/xmlrpc.php` di Nginx/Apache/.htaccess atau Cloudflare WAF untuk mencegah serangan brute-force & DDoS amplifikasi.',
+    configSnippet: `# Nginx\nlocation = /xmlrpc.php {\n    deny all;\n    return 403;\n}`,
+  },
+  {
+    path: '/phpmyadmin/',
+    title: 'Panel Database phpMyAdmin (/phpmyadmin) Terbuka ke Internet Publik',
+    severity: 'high',
+    owaspKey: 'A05',
+    matchBody: /phpMyAdmin|pma_username/i,
+    remediation:
+      'Jangan ekspos phpMyAdmin ke internet publik; batasi hanya lewat VPN/SSH Tunnel atau IP Whitelist Cloudflare Zero Trust.',
+  },
+  {
+    path: '/api/users',
+    title: 'Endpoint API Sensitif (/api/users) Mengembalikan Data JSON Tanpa Login',
+    severity: 'critical',
+    owaspKey: 'A01',
+    matchBody: /^\s*[\[{][\s\S]{0,1200}"(?:email|password|password_hash|role|phone)"\s*:/i,
+    remediation:
+      'Pasang middleware autentikasi (JWT / Sanctum / Session Guard) pada endpoint `/api/users` dan jangan pernah kembalikan data pengguna secara publik.',
+  },
 ];
 
 /**
@@ -123,8 +180,8 @@ export async function scanExposedPathsAndLinks({
     );
   }
 
-  // B. Cek Exposed Sensitive Paths (Quick cek top 6; Deep cek seluruh daftar)
-  const probes = scanMode === 'deep' ? SENSITIVE_PROBES : SENSITIVE_PROBES.slice(0, 6);
+  // B. Cek Exposed Sensitive Paths (Quick cek top 8; Deep cek seluruh daftar v6)
+  const probes = scanMode === 'deep' ? SENSITIVE_PROBES : SENSITIVE_PROBES.slice(0, 8);
   for (const probe of probes) {
     if (await isCancelledFn()) break;
     const probeUrl = `${origin}${probe.path}`;
