@@ -3,6 +3,7 @@ import { asyncHandler } from '../middleware/errorHandler.js';
 import { getUserDailyQuotaStatus } from '../middleware/quotaMiddleware.js';
 import { enrichFindingExplanation } from '../utils/findingEnricher.js';
 import { buildSingleFindingAiPrompt } from '../utils/fixPromptBuilder.js';
+import { generateExecutiveSummaryPdfBuffer } from '../services/pdfService.js';
 
 export const listAuditLogs = asyncHandler(async (req, res) => {
   const limit = Math.max(1, Math.min(200, Number(req.query.limit || 50)));
@@ -75,8 +76,7 @@ function safeParseJson(str, fallback = null) {
  * Mengumpulkan peta kelemahan aktif dari seluruh website milik user (Scan URL terbaru + SAST kodingan terbaru)
  * beserta langkah penanganan & AI prompt perbaikan yang 100% defensif.
  */
-export const getVulnerabilitySummary = asyncHandler(async (req, res) => {
-  const userId = req.user.id;
+async function buildVulnerabilitySummaryData(userId) {
 
   const latestScans = await query(
     `SELECT sj.id AS scan_id, sj.target_id, sj.scan_mode, sj.security_score, sj.security_grade,
@@ -182,9 +182,38 @@ export const getVulnerabilitySummary = asyncHandler(async (req, res) => {
     sastProjects = [];
   }
 
-  res.json({
-    success: true,
+  return {
     websites,
     sastProjects,
+  };
+}
+
+export const getVulnerabilitySummary = asyncHandler(async (req, res) => {
+  const data = await buildVulnerabilitySummaryData(req.user.id);
+  res.json({
+    success: true,
+    ...data,
   });
+});
+
+export const exportExecutiveSummaryPdf = asyncHandler(async (req, res) => {
+  const data = await buildVulnerabilitySummaryData(req.user.id);
+  const buffer = await generateExecutiveSummaryPdfBuffer(data);
+
+  const parts = new Intl.DateTimeFormat('en-GB', {
+    timeZone: 'Asia/Jakarta',
+    day: '2-digit',
+    month: '2-digit',
+    year: 'numeric',
+  }).formatToParts(new Date());
+  const dateSlug = `${parts.find((p) => p.type === 'day')?.value || '01'}-${
+    parts.find((p) => p.type === 'month')?.value || '01'
+  }-${parts.find((p) => p.type === 'year')?.value || '2026'}`;
+
+  res.setHeader('Content-Type', 'application/pdf');
+  res.setHeader(
+    'Content-Disposition',
+    `attachment; filename="BugScoutWeb-Ringkasan-Semua-Website-${dateSlug}.pdf"`
+  );
+  res.send(buffer);
 });

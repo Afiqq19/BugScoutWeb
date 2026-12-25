@@ -287,6 +287,31 @@ export const api = {
     return request('/audit/vulnerability-summary');
   },
 
+  async downloadExecutiveSummaryPdf() {
+    const blob = await request('/audit/vulnerability-summary/pdf', {
+      responseType: 'blob',
+    });
+    const nowParts = new Intl.DateTimeFormat('en-GB', {
+      timeZone: 'Asia/Jakarta',
+      day: '2-digit',
+      month: '2-digit',
+      year: 'numeric',
+    }).formatToParts(new Date());
+    const dateSlug = `${nowParts.find((p) => p.type === 'day')?.value || '01'}-${
+      nowParts.find((p) => p.type === 'month')?.value || '01'
+    }-${nowParts.find((p) => p.type === 'year')?.value || '2026'}`;
+
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `BugScoutWeb-Ringkasan-Semua-Website-${dateSlug}.pdf`;
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    URL.revokeObjectURL(url);
+    return true;
+  },
+
   getCodeAuditWorkspaces() {
     return request('/code-audit/workspaces');
   },

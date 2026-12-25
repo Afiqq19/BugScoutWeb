@@ -63,7 +63,7 @@ async function lookupTxtMatching(domainList, prefix, matcherFn) {
  * 7. Email Spoofing Check Scanner (SPF & DMARC) — v4.3.1 (RFC Organizational Domain Fallback)
  * Memeriksa TXT record SPF & DMARC pada subdomain sekaligus domain induknya (kompatibel Cloudflare Tunnel CNAME).
  */
-export async function scanEmailSecurity(url, hostname) {
+export async function scanEmailSecurity(url, hostname, scanMode = 'quick') {
   const findings = [];
   const candidates = getDomainLookupCandidates(hostname);
   const primaryDomain = candidates[0] || String(hostname || '').replace(/^www\./i, '');
@@ -138,6 +138,36 @@ export async function scanEmailSecurity(url, hostname) {
         configSnippet: `v=DMARC1; p=reject; sp=reject; pct=100`,
       })
     );
+  }
+
+  // C. Deep Scan: Cek DNS CAA Record (mencegah penerbitan sertifikat SSL oleh CA yang tidak berwenang)
+  if (scanMode === 'deep' && candidates.length > 0) {
+    let hasCaa = false;
+    for (const dom of candidates) {
+      try {
+        const caaRecords = await dns.resolveCaa(dom);
+        if (Array.isArray(caaRecords) && caaRecords.length > 0) {
+          hasCaa = true;
+          break;
+        }
+      } catch {
+        // lanjut cek domain induk
+      }
+    }
+    if (!hasCaa) {
+      findings.push(
+        createFinding({
+          category: 'email_security',
+          title: 'DNS CAA Record Belum Dikonfigurasi',
+          severity: 'low',
+          owaspKey: 'A05',
+          urlAffected: url,
+          evidenceSummary: `Tidak ditemukan DNS CAA record pada ${candidates.join(' maupun ')}.`,
+          remediation:
+            'Tambahkan DNS CAA record (misal `0 issue "letsencrypt.org"` / `0 issue "pki.goog"`) agar hanya CA tepercaya yang boleh menerbitkan sertifikat SSL untuk domain Anda.',
+        })
+      );
+    }
   }
 
   return findings;

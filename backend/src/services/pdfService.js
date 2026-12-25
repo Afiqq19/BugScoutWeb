@@ -356,3 +356,191 @@ export function generateCodeAuditPdfBuffer(auditResult) {
     doc.end();
   });
 }
+
+/**
+ * Menghasilkan 1 PDF Eksekutif Ringkasan Seluruh Website & Proyek Kodingan (v7.0)
+ */
+export function generateExecutiveSummaryPdfBuffer({ websites = [], sastProjects = [] }) {
+  return new Promise((resolve, reject) => {
+    const doc = new PDFDocument({ margin: 46, size: 'A4' });
+    const chunks = [];
+
+    doc.on('data', (chunk) => chunks.push(chunk));
+    doc.on('end', () => resolve(Buffer.concat(chunks)));
+    doc.on('error', reject);
+
+    const ver = getAppVersionInfo();
+    doc.rect(0, 0, doc.page.width, 102).fill('#0F172A');
+    doc
+      .fillColor('#22D3EE')
+      .fontSize(20)
+      .font('Helvetica-Bold')
+      .text(`BugScoutWeb ${ver.tag} — Ringkasan Keamanan Semua Website`, 46, 26);
+    doc
+      .fillColor('#CBD5E1')
+      .fontSize(10)
+      .font('Helvetica')
+      .text(
+        `Total Website: ${websites.length}  |  Proyek Kodingan (SAST): ${sastProjects.length}  |  Tanggal: ${new Date().toLocaleString('id-ID')}`,
+        46,
+        56
+      )
+      .fillColor('#34D399')
+      .text(`Engine: ${ver.engine}`, 46, 74);
+
+    doc.y = 120;
+
+    // 1. Ringkasan Skor Semua Website
+    doc
+      .fillColor('#0F172A')
+      .fontSize(13.5)
+      .font('Helvetica-Bold')
+      .text(`1. Ringkasan Skor & Pintu Terbuka per Website (${websites.length})`);
+    doc.moveDown(0.4);
+
+    if (!websites.length) {
+      doc
+        .fontSize(10)
+        .font('Helvetica')
+        .fillColor('#475569')
+        .text('Belum ada website yang selesai dipindai.');
+    } else {
+      websites.forEach((w, idx) => {
+        if (doc.y > 700) doc.addPage();
+        doc
+          .fillColor('#0F172A')
+          .fontSize(11)
+          .font('Helvetica-Bold')
+          .text(
+            `${idx + 1}. ${w.host} — Skor ${w.score}/100 (Grade ${w.grade}) [${String(w.scanMode || 'quick').toUpperCase()}]`
+          );
+        doc
+          .fillColor('#334155')
+          .fontSize(9.2)
+          .font('Helvetica')
+          .text(
+            `   Temuan Aktif: ${w.counts.critical} Critical, ${w.counts.high} High, ${w.counts.medium} Medium, ${w.counts.low} Low`
+          );
+        if (w.openDoors?.length) {
+          doc
+            .fillColor('#DC2626')
+            .text(
+              `   Pintu Sensitif Terbuka/Perlu Cek: ${w.openDoors.map((d) => `${d.path} (HTTP ${d.httpStatus})`).join(', ')}`
+            );
+        }
+        doc.moveDown(0.45);
+      });
+    }
+
+    // 2. Daftar Prioritas Temuan Lintas Website
+    const allWebFindings = [];
+    for (const w of websites) {
+      for (const f of w.findings || []) {
+        allWebFindings.push({ ...f, _host: w.host });
+      }
+    }
+    allWebFindings.sort((a, b) => {
+      const rank = { critical: 0, high: 1, medium: 2, low: 3 };
+      return (rank[a.severity] ?? 4) - (rank[b.severity] ?? 4);
+    });
+
+    doc.moveDown(0.7);
+    if (doc.y > 670) doc.addPage();
+    doc
+      .fillColor('#0F172A')
+      .fontSize(13.5)
+      .font('Helvetica-Bold')
+      .text(`2. Prioritas Perbaikan Lintas Website (${allWebFindings.length} Temuan Aktif)`);
+    doc.moveDown(0.4);
+
+    if (!allWebFindings.length) {
+      doc
+        .fillColor('#15803D')
+        .fontSize(10)
+        .font('Helvetica')
+        .text('Mantap! Seluruh website Anda bersih dari temuan aktif.');
+    } else {
+      allWebFindings.slice(0, 45).forEach((f, idx) => {
+        if (doc.y > 670) doc.addPage();
+        const sevColor = SEVERITY_COLORS[f.severity] || '#334155';
+        doc
+          .fillColor(sevColor)
+          .fontSize(10)
+          .font('Helvetica-Bold')
+          .text(`${idx + 1}. [${String(f.severity || 'medium').toUpperCase()}] [${f._host}] ${f.title}`);
+        doc
+          .fillColor('#334155')
+          .fontSize(8.8)
+          .font('Helvetica')
+          .text(`   URL/Lokasi : ${redactSensitiveText(f.url_affected)}`)
+          .text(`   Akibat     : ${redactSensitiveText(f.impact_detail || f.evidence_summary)}`)
+          .text(`   Solusi     : ${redactSensitiveText(f.remediation)}`);
+        doc.moveDown(0.45);
+      });
+    }
+
+    // 3. Ringkasan Audit Kodingan (SAST + CVE)
+    if (sastProjects.length) {
+      doc.moveDown(0.7);
+      if (doc.y > 660) doc.addPage();
+      doc
+        .fillColor('#0F172A')
+        .fontSize(13.5)
+        .font('Helvetica-Bold')
+        .text(`3. Ringkasan Audit Kodingan & CVE (${sastProjects.length} Proyek)`);
+      doc.moveDown(0.4);
+      sastProjects.forEach((p, idx) => {
+        if (doc.y > 700) doc.addPage();
+        doc
+          .fillColor('#0F172A')
+          .fontSize(10)
+          .font('Helvetica-Bold')
+          .text(
+            `${idx + 1}. ${p.projectName} — Skor ${p.score}/100 (Grade ${p.grade}) | ${p.totalFindings} celah kode, ${p.cveCount} CVE paket`
+          );
+        (p.findings || []).slice(0, 5).forEach((cf) => {
+          doc
+            .fillColor('#334155')
+            .fontSize(8.6)
+            .font('Helvetica')
+            .text(`   • [${String(cf.severity).toUpperCase()}] ${cf.file_path}:${cf.line_number} — ${cf.title}`);
+        });
+        doc.moveDown(0.35);
+      });
+    }
+
+    // 4. Master Prompt Gabungan untuk AI Coding Assistant
+    doc.addPage();
+    doc
+      .fillColor('#0F172A')
+      .fontSize(13.5)
+      .font('Helvetica-Bold')
+      .text('Master Prompt Perbaikan Gabungan (Semua Website & Proyek)');
+    doc.moveDown(0.4);
+
+    const promptLines = [
+      'Tolong perbaiki celah keamanan prioritas berikut di seluruh proyek website saya berdasarkan laporan BugScoutWeb:',
+      '',
+      ...allWebFindings
+        .slice(0, 25)
+        .map(
+          (f, i) =>
+            `${i + 1}. [${String(f.severity).toUpperCase()}] [${f._host}] ${f.title}\n   - URL: ${redactSensitiveText(f.url_affected)}\n   - Solusi: ${f.remediation}`
+        ),
+    ];
+    if (sastProjects.length) {
+      promptLines.push('', '=== PROYEK KODINGAN (SAST) ===');
+      sastProjects.slice(0, 5).forEach((p) => {
+        promptLines.push(`• ${p.projectName} (${p.score}/100 Grade ${p.grade}): ${p.totalFindings} celah kode, ${p.cveCount} CVE.`);
+      });
+    }
+
+    doc
+      .fillColor('#0F172A')
+      .font('Courier')
+      .fontSize(8.2)
+      .text(redactSensitiveText(promptLines.join('\n')), { lineGap: 2.5 });
+
+    doc.end();
+  });
+}

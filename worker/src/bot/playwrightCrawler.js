@@ -339,10 +339,18 @@ export async function runPlaywrightAuthenticatedCrawl({
     if (credentials?.loginUrl && Date.now() < deadline - 15000 && !(await isCancelledFn())) {
       const originUrl = new URL(startUrl).origin;
       const loginPathname = new URL(credentials.loginUrl).pathname.toLowerCase();
-      const privateProbePaths = ['/dashboard', '/admin', '/profile'].filter(
-        (p) => p !== loginPathname
-      );
-      await onProgress(64, 'Bot Playwright v5: Menguji proteksi akses tanpa login (Broken Access Control)...');
+      const privateProbePaths = [
+        '/dashboard',
+        '/admin',
+        '/profile',
+        '/settings',
+        '/users',
+        '/logs',
+        '/backups',
+        '/api/me',
+        '/api/logs',
+      ].filter((p) => p !== loginPathname);
+      await onProgress(64, 'Bot Playwright v6: Menguji 9 rute privat tanpa login (Broken Access Control)...');
 
       for (const pPath of privateProbePaths) {
         if (Date.now() > deadline - 12000 || (await isCancelledFn())) break;
@@ -436,10 +444,52 @@ export async function runPlaywrightAuthenticatedCrawl({
           status: loginRes ? loginRes.status() : 200,
           loadTimeMs: loginLoadMs,
           labelOverride: '1. Halaman Login (Pra-Login)',
-          phaseLabel: 'Auth Bot v4 — Pra-Login',
+          phaseLabel: 'Auth Bot v6 — Pra-Login',
           errors: loginErrors,
           forceCapture: true,
         });
+
+        // v6.0 Passive Login Protection Inspector (RateLimit header + CAPTCHA + CSRF)
+        try {
+          const loginHeaders = loginRes ? loginRes.headers() : {};
+          const hasRateLimitHeader = Boolean(
+            loginHeaders['x-ratelimit-limit'] ||
+              loginHeaders['ratelimit-limit'] ||
+              loginHeaders['retry-after']
+          );
+          const loginFormCheck = await page.evaluate(() => {
+            const hasCaptcha = Boolean(
+              document.querySelector(
+                '[class*="captcha" i], [id*="captcha" i], iframe[src*="recaptcha"], iframe[src*="turnstile"], iframe[src*="hcaptcha"]'
+              )
+            );
+            const hasCsrf = Boolean(
+              document.querySelector(
+                'input[name="_token"], input[name*="csrf" i], meta[name="csrf-token"]'
+              )
+            );
+            return { hasCaptcha, hasCsrf };
+          });
+
+          if (!hasRateLimitHeader && !loginFormCheck.hasCaptcha) {
+            findings.push(
+              createFinding({
+                category: 'authenticated_bot',
+                title: 'Halaman Login Belum Terlihat Header Rate-Limit atau CAPTCHA Anti-Bot',
+                severity: 'low',
+                owaspKey: 'A07',
+                urlAffected: credentials.loginUrl,
+                evidenceSummary: `Halaman login tidak menampilkan widget CAPTCHA/Turnstile maupun header RateLimit pada respons awal (CSRF Token: ${
+                  loginFormCheck.hasCsrf ? 'Ada' : 'Tidak terdeteksi di DOM'
+                }).`,
+                remediation:
+                  'Pastikan endpoint POST login memiliki pembatasan percobaan (rate-limit / lockout sementara) dan pertimbangkan Cloudflare Turnstile atau CAPTCHA.',
+              })
+            );
+          }
+        } catch {
+          // abaikan error inspeksi pasif form login
+        }
 
         const userSel =
           credentials.usernameSelector ||
@@ -758,6 +808,57 @@ export async function runPlaywrightAuthenticatedCrawl({
         }
       } catch {
         // abaikan jika mobile audit timeout
+      }
+    }
+
+    // Fase 5 (Bot v6): Verifikasi Penutupan Sesi Pasca-Logout
+    if (
+      loginSucceeded &&
+      Date.now() < deadline - 3000 &&
+      !(await isCancelledFn()) &&
+      isSafeCrawlUrl(initialUrl, allowedHost)
+    ) {
+      try {
+        await onProgress(90, 'Bot Playwright v6: Memverifikasi sesi setelah Logout...');
+        await context.clearCookies();
+        await page.evaluate(() => {
+          try {
+            window.localStorage.clear();
+            window.sessionStorage.clear();
+          } catch {
+            // ignore
+          }
+        });
+        await page.setViewportSize({ width: 1280, height: 800 });
+        await page.goto(initialUrl, { waitUntil: 'domcontentloaded', timeout: Math.min(pageTimeout, 6000) });
+        await sleep(600);
+
+        const postLogoutCheck = await page
+          .evaluate(() => {
+            const hasPwd = Boolean(document.querySelector('input[type="password"]'));
+            const txt = (document.body?.innerText || '').trim();
+            const stillShowsLogout = /\b(logout|keluar|sign out)\b/i.test(txt);
+            return { hasPwd, stillShowsLogout, textLen: txt.length };
+          })
+          .catch(() => ({ hasPwd: true, stillShowsLogout: false, textLen: 0 }));
+
+        if (!postLogoutCheck.hasPwd && postLogoutCheck.stillShowsLogout && postLogoutCheck.textLen > 200) {
+          findings.push(
+            createFinding({
+              category: 'authenticated_bot',
+              title: 'Halaman Internal Masih Tampil Setelah Sesi Dihapus (Cek Cache / Auth Guard)',
+              severity: 'medium',
+              owaspKey: 'A07',
+              urlAffected: page.url() || initialUrl,
+              evidenceSummary:
+                'Setelah cookie & Web Storage dibersihkan, halaman internal masih menampilkan elemen sesi aktif tanpa mengarahkan ke login.',
+              remediation:
+                'Pastikan halaman internal memeriksa validitas sesi di server setiap kali dimuat dan gunakan header `Cache-Control: no-store`.',
+            })
+          );
+        }
+      } catch {
+        // abaikan timeout fase verifikasi pasca-logout
       }
     }
 

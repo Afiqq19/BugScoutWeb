@@ -116,10 +116,47 @@ export async function executeScanJob({ scanJobId, notifyChannel = 'email' }) {
     // Step 6: Outdated JS Library Check
     allFindings.push(...scanOutdatedJsLibraries(finalUrl, homepageHtml));
 
-    // Step 7: Email Spoofing Check (SPF & DMARC)
-    await updateProgress(50, 'Memeriksa DNS SPF/DMARC, Broken Links & Exposed Paths...');
-    const emailFindings = await scanEmailSecurity(finalUrl, allowedHost);
+    // Step 7: Email Spoofing Check (SPF, DMARC & CAA pada Deep Scan)
+    await updateProgress(50, 'Memeriksa DNS SPF/DMARC/CAA, Broken Links & Exposed Paths...');
+    const emailFindings = await scanEmailSecurity(finalUrl, allowedHost, job.scan_mode);
     allFindings.push(...emailFindings);
+
+    if (await checkCancelled()) return handleCancelled(scanJobId);
+
+    // Step 7b (Deep Scan v7): Cek konsistensi Security Headers pada sub-rute (/login, /register)
+    if (job.scan_mode === 'deep') {
+      for (const subPath of ['/login', '/register']) {
+        if (await checkCancelled()) break;
+        const subUrl = `${origin}${subPath}`;
+        try {
+          const { response: subRes, finalUrl: subFinalUrl } = await httpClient.fetch(subUrl, {
+            method: 'GET',
+            enforceSameHost: true,
+          });
+          if (subRes.status === 200) {
+            const subHeaders = subRes.headers;
+            const cacheCtrl = (subHeaders.get('cache-control') || '').toLowerCase();
+            if (!cacheCtrl.includes('no-store') && !cacheCtrl.includes('no-cache')) {
+              const { createFinding } = await import('../utils/owaspMapper.js');
+              allFindings.push(
+                createFinding({
+                  category: 'security_headers',
+                  title: `Halaman ${subPath} Tidak Memakai Cache-Control: no-store`,
+                  severity: 'low',
+                  owaspKey: 'A05',
+                  urlAffected: subFinalUrl || subUrl,
+                  evidenceSummary: `Sub-rute ${subPath} merespons HTTP 200 tanpa header Cache-Control: no-store (saat ini: ${cacheCtrl || 'kosong'}).`,
+                  remediation:
+                    'Tambahkan header `Cache-Control: no-store, no-cache, must-revalidate` pada halaman autentikasi (/login, /register).',
+                })
+              );
+            }
+          }
+        } catch {
+          // abaikan sub-rute yang tidak tersedia
+        }
+      }
+    }
 
     if (await checkCancelled()) return handleCancelled(scanJobId);
 

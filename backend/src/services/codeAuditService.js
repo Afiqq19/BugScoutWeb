@@ -451,19 +451,7 @@ export const SAST_RULES = [
       'Pilih kolom secara eksplisit (misal `SELECT id, name, email, role FROM users`) agar kolom `password_hash` atau token tidak pernah tak sengaja terkirim di respons API.',
     safeExample: `SELECT id, name, email, role FROM users WHERE id = ?`,
   },
-  // === v6.0 DEEP BRAIN SAST RULES (+10 Aturan Laravel, Node.js, & Docker) ===
-  {
-    id: 'LARAVEL_GUARDED_EMPTY',
-    title: 'Laravel Mass Assignment Berbahaya (protected $guarded = [])',
-    severity: 'high',
-    owasp: 'A01:2021 - Broken Access Control',
-    category: 'mass_assignment',
-    exts: ['.php'],
-    regex: /protected\s+\$guarded\s*=\s*\[\s*\]\s*;/,
-    remediation:
-      'Hindari `$guarded = []` yang mengizinkan semua kolom (termasuk `role`/`is_admin`) diisi lewat request user. Gunakan whitelist `protected $fillable = [...]`.',
-    safeExample: `protected $fillable = ['name', 'email'];`,
-  },
+  // === v7.0 SENTINEL SAST RULES (Clean, Non-Overlapping) ===
   {
     id: 'PHP_UNSERIALIZE_INPUT',
     title: 'PHP Object Injection Berbahaya (unserialize dengan Variabel Dinamis)',
@@ -475,18 +463,6 @@ export const SAST_RULES = [
     remediation:
       'Ganti `unserialize()` dengan `json_decode()` yang aman, atau minimal wajibkan opsi `[\'allowed_classes\' => false]`.',
     safeExample: `$data = json_decode($payload, true);`,
-  },
-  {
-    id: 'JWT_DECODE_NO_VERIFY',
-    title: 'JWT Dibaca Menggunakan jwt.decode() Tanpa Verifikasi Signature (jwt.verify)',
-    severity: 'high',
-    owasp: 'A07:2021 - Identification and Authentication Failures',
-    category: 'auth_bypass',
-    exts: ['.js', '.mjs', '.cjs', '.ts'],
-    regex: /\bjwt\.decode\s*\(/,
-    remediation:
-      'Gunakan `jwt.verify(token, secret)` di sisi backend! `jwt.decode()` tidak memeriksa tanda tangan kriptografis sehingga token bisa dipalsukan siapa saja.',
-    safeExample: `const payload = jwt.verify(token, process.env.JWT_SECRET);`,
   },
   {
     id: 'NODE_PATH_TRAVERSAL',
@@ -514,6 +490,32 @@ export const SAST_RULES = [
     safeExample: `Route::delete('/items/{id}', [ItemController::class, 'destroy'])->middleware('auth');`,
   },
   {
+    id: 'LARAVEL_ROUTE_NO_AUTH',
+    title: 'Review Manual: Route Sensitif Laravel Belum Terlihat Middleware auth',
+    severity: 'medium',
+    owasp: 'A01:2021 - Broken Access Control',
+    category: 'access_control',
+    exts: ['.php'],
+    regex:
+      /Route::(?:delete|put|patch)\s*\(\s*['"][^'"]*(?:admin|user|users|setting|backup|role|delete|destroy)[^'"]*['"][^\n;]*(?!auth)/i,
+    remediation:
+      'Pastikan route ubah/hapus/admin di Laravel dibungkus `->middleware(\'auth\')` atau berada di dalam `Route::middleware(\'auth\')->group(...)`.',
+    safeExample: `Route::middleware('auth:sanctum')->delete('/users/{id}', [UserController::class, 'destroy']);`,
+  },
+  {
+    id: 'EXPRESS_MUTATION_NO_AUTH',
+    title: 'Review Manual: Route Express DELETE/PUT/PATCH Belum Terlihat Middleware Auth',
+    severity: 'medium',
+    owasp: 'A01:2021 - Broken Access Control',
+    category: 'access_control',
+    exts: ['.js', '.mjs', '.cjs', '.ts'],
+    regex:
+      /(?:app|router)\.(?:delete|put|patch)\s*\(\s*['"][^'"]*(?:admin|user|users|setting|backup|role|logs)[^'"]*['"]\s*,(?![^\n;]*(?:auth|requireAuth|verify|protect|guard))/i,
+    remediation:
+      'Pasang middleware autentikasi (`requireAuth`, `verifyJwt`) sebelum handler pada route mutasi/admin atau di `router.use(requireAuth)` di atasnya.',
+    safeExample: `router.delete('/users/:id', requireAuth, requireRole('admin'), deleteUser);`,
+  },
+  {
     id: 'CORS_ORIGIN_TRUE_CREDS',
     title: 'Konfigurasi Express CORS Berbahaya (origin: true + credentials: true)',
     severity: 'high',
@@ -526,16 +528,16 @@ export const SAST_RULES = [
     safeExample: `app.use(cors({ origin: ['https://domain-anda.com'], credentials: true }));`,
   },
   {
-    id: 'UNRESTRICTED_FILE_UPLOAD',
-    title: 'Upload File Tanpa Validasi Nama/Ekstensi (Risiko Upload Webshell)',
-    severity: 'high',
-    owasp: 'A04:2021 - Insecure Design',
-    category: 'file_upload',
+    id: 'TRUST_PROXY_WILDCARD',
+    title: 'Konfigurasi Trust Proxy Wildcard (Risiko IP Spoofing & Bypass Rate-Limit)',
+    severity: 'medium',
+    owasp: 'A05:2021 - Security Misconfiguration',
+    category: 'misconfiguration',
     exts: ['.php', '.js', '.mjs', '.ts'],
-    regex: /move_uploaded_file\s*\([^,\n]+,\s*[^)\n]*\$_FILES\[[^\]]+\]\[['"]name['"]\]/,
+    regex: /(?:protected\s+\$proxies\s*=\s*['"]\*['"]|app\.set\s*\(\s*['"]trust proxy['"]\s*,\s*true\s*\))/,
     remediation:
-      'Jangan pakai nama file asli dari user (`$_FILES[...][\'name\']`). Validasi MIME type + whitelist ekstensi (jpg/png/pdf) lalu buat nama file acak (UUID).',
-    safeExample: `$safeName = bin2hex(random_bytes(16)) . '.jpg';`,
+      'Batasi `trust proxy` hanya ke jumlah hop proxy sebenarnya (mis. `app.set(\'trust proxy\', 1)` di belakang Nginx/Cloudflare) atau daftar IP proxy tepercaya agar header `X-Forwarded-For` tidak bisa dipalsukan.',
+    safeExample: `app.set('trust proxy', 1);`,
   },
   {
     id: 'DOCKER_EXPOSED_DB_PORT',
@@ -574,18 +576,17 @@ export const SAST_RULES = [
       'Jangan tanam secret lewat `ENV` di Dockerfile karena permanen di history image. Suntikkan saat runtime lewat `env_file: .env` di docker-compose.yml.',
     safeExample: `# Masukkan di docker-compose.yml:\nenv_file:\n  - .env`,
   },
-  // === v6.5 DEFENSIVE LOGIN & ANTI BRUTE-FORCE SAST RULES ===
   {
-    id: 'AUTH_WEAK_PASSWORD_HASH',
-    title: 'Hashing Password Lemah (md5 / sha1) pada Logika Autentikasi',
-    severity: 'critical',
-    owasp: 'A02:2021 - Cryptographic Failures',
-    category: 'weak_crypto',
-    exts: ['.php', '.js', '.mjs', '.cjs', '.ts', '.py'],
-    regex: /\b(?:md5|sha1)\s*\([^)\n]*(?:pass|pwd|password)/i,
+    id: 'DOCKERFILE_OLD_RUNTIME',
+    title: 'Base Image Dockerfile Memakai Runtime Kedaluwarsa / EOL (Node <18 / PHP <8.1)',
+    severity: 'medium',
+    owasp: 'A06:2021 - Vulnerable and Outdated Components',
+    category: 'docker_security',
+    exts: ['dockerfile'],
+    regex: /^\s*FROM\s+(?:node:(?:1[0-7]|[68])(?:\.\d+)?\b|php:(?:5|7)\.\d+)/i,
     remediation:
-      'Ganti md5()/sha1() untuk password dengan algoritma modern bcrypt/Argon2 (`password_hash($pwd, PASSWORD_BCRYPT)` di PHP, `Hash::make()` di Laravel, atau `bcrypt.hash()` di Node.js).',
-    safeExample: `// PHP:\n$hash = password_hash($password, PASSWORD_BCRYPT, ['cost' => 12]);\n// Laravel:\n$hash = Hash::make($password);`,
+      'Perbarui base image Dockerfile ke versi LTS yang masih didukung penuh (Node 20/22 atau PHP 8.2/8.3) agar mendapat patch keamanan resmi.',
+    safeExample: `FROM node:20-slim`,
   },
   {
     id: 'PLAINTEXT_PASSWORD_COMPARE',
@@ -649,6 +650,7 @@ async function collectFiles(rootDir, currentDir, bucket) {
         SCANNABLE_EXTENSIONS.has(ext) ||
         lowerName === '.env' ||
         lowerName === '.htaccess' ||
+        lowerName === '.gitignore' ||
         lowerName === 'dockerfile' ||
         lowerName.startsWith('dockerfile.') ||
         lowerName.endsWith('.blade.php')
@@ -659,6 +661,8 @@ async function collectFiles(rootDir, currentDir, bucket) {
           ext:
             lowerName === 'dockerfile' || lowerName.startsWith('dockerfile.')
               ? 'dockerfile'
+              : lowerName === '.gitignore'
+              ? '.gitignore'
               : ext || lowerName,
         });
       }
@@ -785,6 +789,33 @@ export async function runSourceCodeAudit(projectPath) {
     scannedFilesCount += 1;
     totalLinesScanned += lines.length;
 
+    // Audit khusus .gitignore di root proyek (pastikan .env tidak terbawa ke Git!)
+    if (file.relPath === '.gitignore') {
+      const ignoresEnv = /^\s*\.env(?:\.\*)?\s*$/m.test(content);
+      if (!ignoresEnv) {
+        findings.push({
+          id: `GITIGNORE_ENV-${findings.length + 1}`,
+          rule_id: 'GITIGNORE_MISSING_ENV',
+          title: 'File .gitignore Belum Memblokir .env (Risiko Rahasia Ter-push ke Git)',
+          severity: 'high',
+          confidence: 'Pasti Celah',
+          owasp_category: 'A05:2021 - Security Misconfiguration',
+          category: 'hardcoded_secrets',
+          file_path: file.relPath,
+          line_number: 1,
+          extra_lines: [],
+          matched_line: '.gitignore tidak memuat baris .env',
+          code_context: lines.slice(0, 3).map((l, idx) => `   ${idx + 1} | ${l}`).join('\n'),
+          remediation:
+            'Tambahkan `.env` dan `.env.*` ke dalam file `.gitignore` agar password database dan API key tidak pernah ikut ter-commit ke GitHub.',
+          safe_example: `.env\n.env.*\n*.pem\n*.key`,
+          ai_fix_prompt:
+            'Tolong tambahkan .env, .env.*, *.pem, dan *.key ke dalam file .gitignore proyek saya agar file rahasia tidak ikut ter-push ke Git.',
+        });
+      }
+      continue;
+    }
+
     const effectiveExt = file.relPath.endsWith('.env')
       ? '.env'
       : file.relPath.endsWith('.htaccess')
@@ -793,11 +824,20 @@ export async function runSourceCodeAudit(projectPath) {
 
     const applicableRules = SAST_RULES.filter((r) => r.exts.includes(effectiveExt));
     const fileRuleMap = new Map();
+    let inBlockComment = false;
 
     for (let i = 0; i < lines.length; i += 1) {
       const lineText = lines[i];
       if (lineText.length > 1000) continue; // Lewati baris bundle minified
       const trimmed = lineText.trim();
+      if (inBlockComment) {
+        if (trimmed.includes('*/')) inBlockComment = false;
+        continue;
+      }
+      if (trimmed.startsWith('/*')) {
+        if (!trimmed.includes('*/')) inBlockComment = true;
+        continue;
+      }
       if (!trimmed || trimmed.startsWith('//') || trimmed.startsWith('*') || trimmed.startsWith('#')) {
         continue;
       }

@@ -19,6 +19,7 @@ import {
   FileCode2,
   Sparkles,
   Radar,
+  Download,
 } from 'lucide-react';
 import { api } from '../services/api.js';
 import GradeBadge from '../components/common/GradeBadge.jsx';
@@ -221,6 +222,7 @@ export default function DefenseCenterPage() {
   const [selectedHostFilter, setSelectedHostFilter] = useState('all');
   const [expandedItems, setExpandedItems] = useState({});
   const [copiedId, setCopiedId] = useState(null);
+  const [downloadingPdf, setDownloadingPdf] = useState(false);
 
   // Playbook filters & learned progress
   const [guideCategory, setGuideCategory] = useState('Semua');
@@ -321,11 +323,30 @@ export default function DefenseCenterPage() {
           </p>
         </div>
 
-        <div className="inline-flex items-center gap-2 text-xs px-3.5 py-2 rounded-xl bg-emerald-500/10 border border-emerald-500/30 text-emerald-200 self-start">
-          <Sparkles className="h-4 w-4 text-emerald-400" />
-          <span>
-            Pemahaman Pertahanan: <strong>{masteredIds.length}/{PLAYBOOK_GUIDES.length}</strong> ({masteredPct}%)
-          </span>
+        <div className="flex flex-wrap items-center gap-2.5 self-start">
+          <div className="inline-flex items-center gap-2 text-xs px-3.5 py-2 rounded-xl bg-emerald-500/10 border border-emerald-500/30 text-emerald-200">
+            <Sparkles className="h-4 w-4 text-emerald-400" />
+            <span>
+              Pemahaman Pertahanan: <strong>{masteredIds.length}/{PLAYBOOK_GUIDES.length}</strong> ({masteredPct}%)
+            </span>
+          </div>
+
+          <button
+            type="button"
+            disabled={downloadingPdf || loading}
+            onClick={async () => {
+              setDownloadingPdf(true);
+              try {
+                await api.downloadExecutiveSummaryPdf();
+              } finally {
+                setDownloadingPdf(false);
+              }
+            }}
+            className="btn-primary text-xs py-2"
+          >
+            <Download className="h-4 w-4" />
+            {downloadingPdf ? 'Menyiapkan PDF...' : 'Download PDF Semua Website'}
+          </button>
         </div>
       </div>
 

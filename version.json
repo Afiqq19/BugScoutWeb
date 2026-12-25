@@ -1,9 +1,21 @@
 {
-  "version": "6.5.0",
-  "codename": "Defensive Login & Auth SAST Rules",
-  "engine": "BugScout Engine v6.5 + SAST 44 Rules + Defense Center",
+  "version": "7.0.0",
+  "codename": "Sentinel Ultimate Suite",
+  "engine": "BugScout Engine v7.0 + SAST v7 + Bot v6",
   "releasedAt": "2026-12-25",
   "changelog": [
+    {
+      "version": "7.0.0",
+      "date": "2026-12-25",
+      "codename": "Sentinel Ultimate Suite",
+      "highlights": [
+        "Export PDF Ringkasan Semua Website (1 Klik): tombol 'Download PDF Semua Website' di menu Penanganan Celah merangkum skor, pintu terbuka, temuan lintas website, hasil SAST, dan Master Prompt gabungan dalam 1 PDF.",
+        "Quick Scan v7: tambah cek /graphql, /api/health, /config.json, /backup.zip, /dump.sql, /api/v1/users, header CORP, library modern (Axios, DOMPurify, Vue 2 EOL), __NEXT_DATA__ leak, & form POST tanpa CSRF.",
+        "Deep Scan v7: tambah cek DNS CAA Record, scope Domain cookie terlalu lebar, dan konsistensi Cache-Control: no-store di sub-rute /login & /register.",
+        "Bot Playwright v6: perluas tes Broken Access Control pra-login ke 9 rute sensitif (/dashboard, /admin, /profile, /settings, /users, /logs, /backups, /api/me, /api/logs), inspektor proteksi form login (RateLimit/CAPTCHA/CSRF), serta verifikasi penutupan sesi pasca-logout.",
+        "SAST Pro v7: pembersihan rule tumpang tindih (zero double-count), cek block-comment /* ... */, audit .gitignore (blokir .env), deteksi route mutasi tanpa auth, Trust Proxy wildcard, dan base image Dockerfile runtime kedaluwarsa."
+      ]
+    },
     {
       "version": "6.5.0",
       "date": "2026-12-25",

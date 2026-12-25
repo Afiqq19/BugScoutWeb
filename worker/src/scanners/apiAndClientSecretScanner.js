@@ -82,6 +82,50 @@ export async function scanApiAndClientSecrets({
     );
   }
 
+  // 1b. Cek Form Login/POST di HTML tanpa field CSRF token (pasif Quick Scan)
+  let missingCsrfPostForms = 0;
+  $('form').each((_, el) => {
+    const method = ($(el).attr('method') || 'get').toLowerCase().trim();
+    if (method !== 'post') return;
+    const hasCsrfField =
+      $(el).find('input[name*="csrf" i], input[name*="token" i], input[name="_token"]').length > 0;
+    const hasPasswordOrAction = $(el).find('input[type="password"], input[type="email"]').length > 0;
+    if (hasPasswordOrAction && !hasCsrfField && !/\/search/i.test($(el).attr('action') || '')) {
+      missingCsrfPostForms += 1;
+    }
+  });
+  if (missingCsrfPostForms > 0) {
+    findings.push(
+      createFinding({
+        category: 'client_secrets',
+        title: `Form POST Autentikasi Tanpa Hidden CSRF Token (${missingCsrfPostForms} Form)`,
+        severity: 'medium',
+        owaspKey: 'A01',
+        urlAffected: finalUrl,
+        evidenceSummary: `Ditemukan ${missingCsrfPostForms} form POST berisi input email/password yang tidak memiliki hidden input _token / csrf_token di HTML awal.`,
+        remediation:
+          'Pastikan setiap form POST (login/register/ubah data) dilindungi token CSRF (`@csrf` di Laravel Blade atau header `X-CSRF-Token` pada SPA).',
+      })
+    );
+  }
+
+  // 1c. Cek Kebocoran Data Sensitif pada SSR State (__NEXT_DATA__ / window.__INITIAL_STATE__)
+  const nextDataText = ($('#__NEXT_DATA__').html() || '').slice(0, 80000);
+  if (nextDataText && /"(?:password|password_hash|jwt_secret|api_secret|db_password)"\s*:\s*"[^"]{4,}"/i.test(nextDataText)) {
+    findings.push(
+      createFinding({
+        category: 'client_secrets',
+        title: 'Kebocoran Field Sensitif di State SSR Halaman (__NEXT_DATA__)',
+        severity: 'critical',
+        owaspKey: 'A02',
+        urlAffected: finalUrl,
+        evidenceSummary: 'Objek __NEXT_DATA__ di HTML mengandung key sensitif (password/secret).',
+        remediation:
+          'Hapus seluruh field password/secret sebelum mengirim props dari getServerSideProps/SSR ke komponen frontend.',
+      })
+    );
+  }
+
   // 2. Cek Komentar HTML yang Mengandung Kata Sensitif (password, secret, todo auth, debug, sql)
   const commentMatches = [];
   const htmlComments = homepageHtml.match(/<!--([\s\S]*?)-->/g) || [];

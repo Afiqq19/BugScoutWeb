@@ -290,6 +290,70 @@ const SENSITIVE_PROBES = [
     remediation:
       'Jika API bersifat privat/internal, batasi akses dokumentasi Swagger hanya untuk lingkungan development atau balik autentikasi admin.',
   },
+  {
+    path: '/graphql',
+    group: 'API & Akses',
+    label: 'Endpoint GraphQL (/graphql)',
+    title: 'Endpoint GraphQL (/graphql) Terbuka ke Publik',
+    severity: 'low',
+    owaspKey: 'A05',
+    matchBody: /GraphiQL|graphql|Must provide query string|"errors"/i,
+    remediation:
+      'Matikan GraphQL Playground/GraphiQL & Introspection di server produksi, serta wajibkan autentikasi pada query sensitif.',
+  },
+  {
+    path: '/api/health',
+    group: 'Log & Debug',
+    label: 'Health Check Detail (/api/health)',
+    title: 'Endpoint /api/health Membocorkan Informasi Database/Server',
+    severity: 'low',
+    owaspKey: 'A05',
+    matchBody: /"(?:db_host|database_url|mysql_version|php_version|commit|internal_ip|redis_host)"/i,
+    remediation:
+      'Jangan sertakan versi detail server, host database, atau informasi internal infrastruktur pada endpoint health publik.',
+  },
+  {
+    path: '/config.json',
+    group: 'File Rahasia',
+    label: 'File Konfigurasi (/config.json)',
+    title: 'File Konfigurasi (/config.json) Terbuka ke Publik',
+    severity: 'high',
+    owaspKey: 'A05',
+    matchBody: /"(?:apiKey|api_key|secret|db_password|firebase|client_secret)"/i,
+    remediation:
+      'Pindahkan konfigurasi rahasia dari config.json publik ke environment variable (.env) di sisi backend.',
+  },
+  {
+    path: '/backup.zip',
+    group: 'Backup & DB',
+    label: 'Arsip Backup (/backup.zip)',
+    title: 'File Arsip Backup (/backup.zip) Dapat Diunduh Publik',
+    severity: 'critical',
+    owaspKey: 'A01',
+    matchBody: /^PK\x03\x04/,
+    remediation:
+      'SEGERA hapus file backup.zip dari direktori web publik agar source code & database tidak bisa diunduh siapa saja.',
+  },
+  {
+    path: '/dump.sql',
+    group: 'Backup & DB',
+    label: 'Dump Database (/dump.sql)',
+    title: 'File Dump Database (/dump.sql) Dapat Diunduh Publik',
+    severity: 'critical',
+    owaspKey: 'A01',
+    matchBody: /CREATE TABLE|INSERT INTO|MySQL dump|MariaDB dump/i,
+    remediation: 'Pindahkan atau hapus file dump.sql keluar dari folder publik server.',
+  },
+  {
+    path: '/api/v1/users',
+    group: 'API & Akses',
+    label: 'Endpoint API v1 (/api/v1/users)',
+    title: 'Endpoint /api/v1/users Mengembalikan Data Pengguna Tanpa Login',
+    severity: 'critical',
+    owaspKey: 'A01',
+    matchBody: /^\s*[\[{][\s\S]{0,1200}"(?:email|password|password_hash|role|phone)"\s*:/i,
+    remediation: 'Pasang middleware autentikasi wajib pada seluruh endpoint `/api/v1/users`.',
+  },
 ];
 
 /**
@@ -341,7 +405,7 @@ export async function scanExposedPathsAndLinks({
     }
   });
 
-  const baseProbes = scanMode === 'deep' ? SENSITIVE_PROBES : SENSITIVE_PROBES.slice(0, 17);
+  const baseProbes = scanMode === 'deep' ? SENSITIVE_PROBES : SENSITIVE_PROBES.slice(0, 19);
   const existingPaths = new Set(baseProbes.map((p) => p.path.toLowerCase()));
   const dynamicStorageProbes = [];
   for (const dirPath of discoveredStorageDirs) {

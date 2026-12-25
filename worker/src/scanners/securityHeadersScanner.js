@@ -174,5 +174,23 @@ export function scanSecurityHeaders(url, headers) {
     );
   }
 
+  const corp = get('cross-origin-resource-policy');
+  if (isHttps && !corp) {
+    findings.push(
+      createFinding({
+        category: 'security_headers',
+        title: 'Header Cross-Origin-Resource-Policy (CORP) Belum Dikonfigurasi',
+        severity: 'low',
+        owaspKey: 'A05',
+        urlAffected: url,
+        evidenceSummary:
+          'Header Cross-Origin-Resource-Policy tidak ditemukan (situs lain dapat menyematkan aset respons secara lintas-origin).',
+        remediation:
+          'Tambahkan header `Cross-Origin-Resource-Policy: same-origin` (atau `cross-origin` bila aset memang sengaja dipakai domain lain).',
+        configSnippet: `# Nginx\nadd_header Cross-Origin-Resource-Policy "same-origin" always;`,
+      })
+    );
+  }
+
   return findings;
 }

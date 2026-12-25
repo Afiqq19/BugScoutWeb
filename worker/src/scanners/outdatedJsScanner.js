@@ -40,6 +40,27 @@ const VULNERABLE_JS_SIGNATURES = [
     cve: 'CVE-2022-31129 (ReDoS pada parsing string tanggal)',
     severity: 'medium',
   },
+  {
+    name: 'Axios',
+    regex: /axios(?:[-.@](\d+\.\d+\.\d+))(?:\.min)?\.js/i,
+    minSafeVersion: '1.6.0',
+    cve: 'CVE-2023-45857 (Kebocoran XSRF-TOKEN ke host eksternal / SSRF)',
+    severity: 'high',
+  },
+  {
+    name: 'DOMPurify',
+    regex: /(?:dompurify|purify)(?:[-.@](\d+\.\d+\.\d+))(?:\.min)?\.js/i,
+    minSafeVersion: '3.0.8',
+    cve: 'CVE-2024-45801 (Prototype Pollution / mXSS Bypass)',
+    severity: 'high',
+  },
+  {
+    name: 'Vue.js (v2 EOL)',
+    regex: /vue(?:[-.@](2\.\d+\.\d+))(?:\.min)?\.js/i,
+    minSafeVersion: '3.0.0',
+    cve: 'Vue 2 telah End-of-Life (tidak lagi menerima patch keamanan resmi)',
+    severity: 'low',
+  },
 ];
 
 function compareSemver(a, b) {
@@ -90,6 +111,23 @@ export function scanOutdatedJsLibraries(url, html = '') {
       }
     }
   });
+
+  // Cek tag <meta name="generator"> yang membocorkan versi CMS/Framework
+  const generatorMeta = ($('meta[name="generator"]').attr('content') || '').trim();
+  if (generatorMeta && /\d+\.\d+/.test(generatorMeta)) {
+    findings.push(
+      createFinding({
+        category: 'outdated_js',
+        title: `Meta Tag 'generator' Membocorkan Versi Software: ${generatorMeta.slice(0, 60)}`,
+        severity: 'low',
+        owaspKey: 'A05',
+        urlAffected: url,
+        evidenceSummary: `Tag <meta name="generator" content="${generatorMeta.slice(0, 80)}"> mempermudah penyerang memetakan versi CMS/framework.`,
+        remediation:
+          'Hapus atau sembunyikan meta tag generator di tema/template produksi.',
+      })
+    );
+  }
 
   return findings;
 }

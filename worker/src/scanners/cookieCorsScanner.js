@@ -46,6 +46,22 @@ export async function scanCookiesAndCors(url, headers, httpClient) {
         })
       );
     }
+
+    // Cek apakah cookie sesi memakai Domain=.induk.com yang terlalu lebar ke semua subdomain
+    if (isSessionLike && /;\s*domain\s*=\s*\./i.test(rawCookie)) {
+      findings.push(
+        createFinding({
+          category: 'cookie_cors',
+          title: `Scope Domain Cookie Sesi '${cookieName}' Terlalu Lebar (Wildcard Subdomain)`,
+          severity: 'low',
+          owaspKey: 'A07',
+          urlAffected: url,
+          evidenceSummary: `Cookie '${cookieName}' disetel dengan atribut Domain=.xxx sehingga ikut terkirim ke seluruh subdomain lain.`,
+          remediation:
+            'Kosongkan atribut `Domain` pada cookie sesi (host-only cookie) kecuali memang sengaja dibutuhkan untuk Single Sign-On antar subdomain.',
+        })
+      );
+    }
   }
 
   // Cek CORS misconfiguration dengan Origin uji coba tidak terpercaya
@@ -83,6 +99,22 @@ export async function scanCookiesAndCors(url, headers, httpClient) {
           evidenceSummary: `Server mengirimkan Access-Control-Allow-Origin: * (Allow-Credentials: ${acac || 'tidak ada'}).`,
           remediation:
             'Jika endpoint mengembalikan data privat/internal, batasi Access-Control-Allow-Origin hanya pada domain frontend resmi Anda.',
+        })
+      );
+    }
+
+    // Cek apakah cookie sesi memakai Domain=.induk.com yang terlalu lebar ke semua subdomain
+    if (isSessionLike && /;\s*domain\s*=\s*\./i.test(rawCookie)) {
+      findings.push(
+        createFinding({
+          category: 'cookie_cors',
+          title: `Scope Domain Cookie Sesi '${cookieName}' Terlalu Lebar (Wildcard Subdomain)`,
+          severity: 'low',
+          owaspKey: 'A07',
+          urlAffected: url,
+          evidenceSummary: `Cookie '${cookieName}' disetel dengan atribut Domain=.xxx sehingga ikut terkirim ke seluruh subdomain lain.`,
+          remediation:
+            'Kosongkan atribut `Domain` pada cookie sesi (host-only cookie) kecuali memang sengaja dibutuhkan untuk Single Sign-On antar subdomain.',
         })
       );
     }
