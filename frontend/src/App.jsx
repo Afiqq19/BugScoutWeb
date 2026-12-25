@@ -1,18 +1,122 @@
-import React, { Suspense, lazy } from 'react';
+import React, { Component, Suspense, lazy } from 'react';
 import { BrowserRouter, Navigate, Route, Routes } from 'react-router-dom';
 import { AuthProvider, useAuth } from './context/AuthContext.jsx';
 import AppLayout from './components/layout/AppLayout.jsx';
 
+/**
+ * Helper lazy-load tahan update/deploy:
+ * Jika browser masih memegang index.html lama lalu gagal memuat chunk JS baru setelah auto-deploy,
+ * otomatis refresh 1x untuk mengambil bundle terbaru (anti layar gelap blank!).
+ */
+function lazyWithRetry(importer, chunkKey) {
+  return lazy(async () => {
+    const storageKey = `bugscout_chunk_retry_${chunkKey}`;
+    try {
+      const mod = await importer();
+      try {
+        sessionStorage.removeItem(storageKey);
+      } catch {
+        // ignore
+      }
+      return mod;
+    } catch (err) {
+      let alreadyRetried = false;
+      try {
+        alreadyRetried = sessionStorage.getItem(storageKey) === '1';
+      } catch {
+        // ignore
+      }
+      if (!alreadyRetried) {
+        try {
+          sessionStorage.setItem(storageKey, '1');
+        } catch {
+          // ignore
+        }
+        window.location.reload();
+        return new Promise(() => {});
+      }
+      throw err;
+    }
+  });
+}
+
+// Tangkap juga event vite:preloadError global jika ada chunk usang pasca-deploy
+if (typeof window !== 'undefined') {
+  window.addEventListener('vite:preloadError', (event) => {
+    event.preventDefault();
+    const key = 'bugscout_vite_preload_reload';
+    try {
+      if (sessionStorage.getItem(key) !== '1') {
+        sessionStorage.setItem(key, '1');
+        window.location.reload();
+      }
+    } catch {
+      window.location.reload();
+    }
+  });
+}
+
 // Lazy-load tiap halaman agar ukuran bundle awal super kecil & loading HP/4G jauh lebih cepat!
-const AuthPage = lazy(() => import('./pages/AuthPage.jsx'));
-const DashboardPage = lazy(() => import('./pages/DashboardPage.jsx'));
-const TargetsAndScanPage = lazy(() => import('./pages/TargetsAndScanPage.jsx'));
-const CodeAuditPage = lazy(() => import('./pages/CodeAuditPage.jsx'));
-const BotCredentialsPage = lazy(() => import('./pages/BotCredentialsPage.jsx'));
-const SchedulesPage = lazy(() => import('./pages/SchedulesPage.jsx'));
-const ScanDetailPage = lazy(() => import('./pages/ScanDetailPage.jsx'));
-const HistoryAuditPage = lazy(() => import('./pages/HistoryAuditPage.jsx'));
-const ProfileSecurityPage = lazy(() => import('./pages/ProfileSecurityPage.jsx'));
+const AuthPage = lazyWithRetry(() => import('./pages/AuthPage.jsx'), 'auth');
+const DashboardPage = lazyWithRetry(() => import('./pages/DashboardPage.jsx'), 'dashboard');
+const TargetsAndScanPage = lazyWithRetry(() => import('./pages/TargetsAndScanPage.jsx'), 'targets');
+const CodeAuditPage = lazyWithRetry(() => import('./pages/CodeAuditPage.jsx'), 'code_audit');
+const BotCredentialsPage = lazyWithRetry(() => import('./pages/BotCredentialsPage.jsx'), 'bot');
+const SchedulesPage = lazyWithRetry(() => import('./pages/SchedulesPage.jsx'), 'schedules');
+const ScanDetailPage = lazyWithRetry(() => import('./pages/ScanDetailPage.jsx'), 'scan_detail');
+const HistoryAuditPage = lazyWithRetry(() => import('./pages/HistoryAuditPage.jsx'), 'history');
+const ProfileSecurityPage = lazyWithRetry(() => import('./pages/ProfileSecurityPage.jsx'), 'profile');
+
+class AppErrorBoundary extends Component {
+  constructor(props) {
+    super(props);
+    this.state = { hasError: false, message: '' };
+  }
+
+  static getDerivedStateFromError(error) {
+    return {
+      hasError: true,
+      message: error?.message || 'Terjadi pembaruan modul aplikasi.',
+    };
+  }
+
+  render() {
+    if (this.state.hasError) {
+      return (
+        <div className="min-h-screen cyber-bg flex flex-col items-center justify-center p-6 text-center">
+          <div className="max-w-md w-full rounded-2xl bg-slate-900/90 border border-cyan-500/30 p-6 space-y-4 shadow-2xl">
+            <img
+              src="/assets/branding/bugscout-icon.svg"
+              alt="BugScout"
+              className="h-14 w-14 mx-auto rounded-2xl shadow-lg shadow-cyan-500/20"
+            />
+            <h2 className="text-lg font-bold text-white">Pembaruan Versi Terdeteksi</h2>
+            <p className="text-xs text-slate-300 leading-relaxed">
+              BugScoutWeb baru saja diperbarui di server atau modul halaman gagal dimuat. Klik tombol
+              di bawah untuk memuat ulang versi terbaru dengan bersih.
+            </p>
+            <p className="text-[11px] font-mono text-rose-300/80 break-all">{this.state.message}</p>
+            <button
+              type="button"
+              onClick={() => {
+                try {
+                  sessionStorage.clear();
+                } catch {
+                  // ignore
+                }
+                window.location.reload();
+              }}
+              className="w-full py-2.5 px-4 rounded-xl bg-gradient-to-r from-cyan-500 to-emerald-500 text-slate-950 font-bold text-sm hover:opacity-95 transition"
+            >
+              Muat Ulang Versi Terbaru
+            </button>
+          </div>
+        </div>
+      );
+    }
+    return this.props.children;
+  }
+}
 
 function PageLoader({ fullScreen = false }) {
   return (
@@ -46,81 +150,83 @@ function ProtectedRoute({ children }) {
 
 export default function App() {
   return (
-    <AuthProvider>
-      <BrowserRouter>
-        <Suspense fallback={<PageLoader fullScreen />}>
-          <Routes>
-            {/* Langsung Login / Verifikasi Wajah di root (tanpa Landing Page) */}
-            <Route path="/" element={<AuthPage />} />
-            <Route path="/auth" element={<AuthPage />} />
-            <Route
-              path="/dashboard"
-              element={
-                <ProtectedRoute>
-                  <DashboardPage />
-                </ProtectedRoute>
-              }
-            />
-            <Route
-              path="/targets"
-              element={
-                <ProtectedRoute>
-                  <TargetsAndScanPage />
-                </ProtectedRoute>
-              }
-            />
-            <Route
-              path="/code-audit"
-              element={
-                <ProtectedRoute>
-                  <CodeAuditPage />
-                </ProtectedRoute>
-              }
-            />
-            <Route
-              path="/bot"
-              element={
-                <ProtectedRoute>
-                  <BotCredentialsPage />
-                </ProtectedRoute>
-              }
-            />
-            <Route
-              path="/schedules"
-              element={
-                <ProtectedRoute>
-                  <SchedulesPage />
-                </ProtectedRoute>
-              }
-            />
-            <Route
-              path="/scans/:scanId"
-              element={
-                <ProtectedRoute>
-                  <ScanDetailPage />
-                </ProtectedRoute>
-              }
-            />
-            <Route
-              path="/history"
-              element={
-                <ProtectedRoute>
-                  <HistoryAuditPage />
-                </ProtectedRoute>
-              }
-            />
-            <Route
-              path="/profile"
-              element={
-                <ProtectedRoute>
-                  <ProfileSecurityPage />
-                </ProtectedRoute>
-              }
-            />
-            <Route path="*" element={<Navigate to="/" replace />} />
-          </Routes>
-        </Suspense>
-      </BrowserRouter>
-    </AuthProvider>
+    <AppErrorBoundary>
+      <AuthProvider>
+        <BrowserRouter>
+          <Suspense fallback={<PageLoader fullScreen />}>
+            <Routes>
+              {/* Langsung Login / Verifikasi Wajah di root (tanpa Landing Page) */}
+              <Route path="/" element={<AuthPage />} />
+              <Route path="/auth" element={<AuthPage />} />
+              <Route
+                path="/dashboard"
+                element={
+                  <ProtectedRoute>
+                    <DashboardPage />
+                  </ProtectedRoute>
+                }
+              />
+              <Route
+                path="/targets"
+                element={
+                  <ProtectedRoute>
+                    <TargetsAndScanPage />
+                  </ProtectedRoute>
+                }
+              />
+              <Route
+                path="/code-audit"
+                element={
+                  <ProtectedRoute>
+                    <CodeAuditPage />
+                  </ProtectedRoute>
+                }
+              />
+              <Route
+                path="/bot"
+                element={
+                  <ProtectedRoute>
+                    <BotCredentialsPage />
+                  </ProtectedRoute>
+                }
+              />
+              <Route
+                path="/schedules"
+                element={
+                  <ProtectedRoute>
+                    <SchedulesPage />
+                  </ProtectedRoute>
+                }
+              />
+              <Route
+                path="/scans/:scanId"
+                element={
+                  <ProtectedRoute>
+                    <ScanDetailPage />
+                  </ProtectedRoute>
+                }
+              />
+              <Route
+                path="/history"
+                element={
+                  <ProtectedRoute>
+                    <HistoryAuditPage />
+                  </ProtectedRoute>
+                }
+              />
+              <Route
+                path="/profile"
+                element={
+                  <ProtectedRoute>
+                    <ProfileSecurityPage />
+                  </ProtectedRoute>
+                }
+              />
+              <Route path="*" element={<Navigate to="/" replace />} />
+            </Routes>
+          </Suspense>
+        </BrowserRouter>
+      </AuthProvider>
+    </AppErrorBoundary>
   );
 }

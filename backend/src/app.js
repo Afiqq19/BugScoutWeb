@@ -114,11 +114,22 @@ export function createApp() {
     : null;
 
   if (distDir) {
-    app.use(express.static(distDir));
+    // Sajikan file statis build React SPA (tanpa auto-index agar header no-cache index.html selalu aktif)
+    app.use(express.static(distDir, { index: false }));
+
     app.get('*', (req, res, next) => {
-      if (req.path.startsWith('/api') || req.path.startsWith('/storage')) {
+      // Jangan pernah fallback ke index.html untuk API, storage, atau chunk /assets/* yang sudah kedaluwarsa (kembalikan 404 bersih)
+      if (
+        req.path.startsWith('/api') ||
+        req.path.startsWith('/storage') ||
+        req.path.startsWith('/assets/')
+      ) {
         return next();
       }
+      // Jangan pernah cache index.html di browser/Cloudflare agar pasca-deploy selalu memuat chunk terbaru!
+      res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate, proxy-revalidate');
+      res.setHeader('Pragma', 'no-cache');
+      res.setHeader('Expires', '0');
       return res.sendFile(path.join(distDir, 'index.html'));
     });
   }

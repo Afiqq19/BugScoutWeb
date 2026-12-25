@@ -1,9 +1,18 @@
 {
-  "version": "5.2.1",
-  "codename": "Zero-Orphan Server Disk Cleanup",
+  "version": "5.2.2",
+  "codename": "Anti-Blank Deploy Guard & HD 3D Emblem",
   "engine": "BugScout Engine v5.2 + OSV CVE + Bot v4",
   "releasedAt": "2026-12-25",
   "changelog": [
+    {
+      "version": "5.2.2",
+      "date": "2026-12-25",
+      "codename": "Anti-Blank Deploy Guard & HD 3D Emblem",
+      "highlights": [
+        "Anti Layar Gelap Pasca-Deploy: menambahkan lazyWithRetry(), vite:preloadError auto-reload, ErrorBoundary, serta header no-store pada index.html & HTTP 404 bersih untuk chunk lama agar pindah menu (seperti /profile) tidak pernah blank lagi setelah server update.",
+        "Perbaikan tekstur 3D Three.js bugscout-icon.svg: diraster tajam ke Canvas 512x512 (CanvasTexture) sehingga logo 3D tampil tajam sempurna tanpa error WebGL texSubImage2D."
+      ]
+    },
     {
       "version": "5.2.1",
       "date": "2026-12-25",
