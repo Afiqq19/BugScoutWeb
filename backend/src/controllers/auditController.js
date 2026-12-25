@@ -1,6 +1,8 @@
 import { query } from '../config/database.js';
 import { asyncHandler } from '../middleware/errorHandler.js';
 import { getUserDailyQuotaStatus } from '../middleware/quotaMiddleware.js';
+import { enrichFindingExplanation } from '../utils/findingEnricher.js';
+import { buildSingleFindingAiPrompt } from '../utils/fixPromptBuilder.js';
 
 export const listAuditLogs = asyncHandler(async (req, res) => {
   const limit = Math.max(1, Math.min(200, Number(req.query.limit || 50)));
@@ -57,4 +59,132 @@ export const clearAuditLogs = asyncHandler(async (req, res) => {
 export const getQuotaUsage = asyncHandler(async (req, res) => {
   const quota = await getUserDailyQuotaStatus(req.user.id, req.user.scan_quota_daily);
   res.json({ success: true, quota });
+});
+
+function safeParseJson(str, fallback = null) {
+  if (!str) return fallback;
+  try {
+    return typeof str === 'string' ? JSON.parse(str) : str;
+  } catch {
+    return fallback;
+  }
+}
+
+/**
+ * GET /api/audit/vulnerability-summary
+ * Mengumpulkan peta kelemahan aktif dari seluruh website milik user (Scan URL terbaru + SAST kodingan terbaru)
+ * beserta langkah penanganan & AI prompt perbaikan yang 100% defensif.
+ */
+export const getVulnerabilitySummary = asyncHandler(async (req, res) => {
+  const userId = req.user.id;
+
+  const latestScans = await query(
+    `SELECT sj.id AS scan_id, sj.target_id, sj.scan_mode, sj.security_score, sj.security_grade,
+            sj.category_scores_json, sj.finished_at, t.domain_url, t.normalized_host
+     FROM scan_jobs sj
+     INNER JOIN (
+       SELECT sj2.target_id, MAX(sj2.id) AS latest_id
+       FROM scan_jobs sj2
+       INNER JOIN targets t2 ON t2.id = sj2.target_id
+       WHERE t2.user_id = ? AND sj2.status = 'completed'
+       GROUP BY sj2.target_id
+     ) latest ON latest.latest_id = sj.id
+     INNER JOIN targets t ON t.id = sj.target_id
+     ORDER BY sj.security_score ASC, sj.id DESC`,
+    [userId]
+  );
+
+  const websites = [];
+  for (const s of latestScans) {
+    const rawFindings = await query(
+      `SELECT * FROM findings
+       WHERE scan_job_id = ? AND status != 'resolved'
+       ORDER BY FIELD(severity, 'critical', 'high', 'medium', 'low'), id ASC
+       LIMIT 35`,
+      [s.scan_id]
+    );
+
+    const catPayload = safeParseJson(s.category_scores_json, {});
+    const openDoors = Array.isArray(catPayload?._access_audit)
+      ? catPayload._access_audit.filter((d) => d.status === 'vulnerable' || d.status === 'review')
+      : [];
+
+    const targetPayload = {
+      id: s.target_id,
+      domain_url: s.domain_url,
+      normalized_host: s.normalized_host,
+    };
+
+    const enriched = rawFindings.map((f) =>
+      enrichFindingExplanation({
+        ...f,
+        ai_fix_prompt: buildSingleFindingAiPrompt({ target: targetPayload, finding: f }),
+      })
+    );
+
+    const counts = { critical: 0, high: 0, medium: 0, low: 0 };
+    for (const f of enriched) {
+      if (counts[f.severity] !== undefined) counts[f.severity] += 1;
+    }
+
+    websites.push({
+      targetId: s.target_id,
+      scanId: s.scan_id,
+      domainUrl: s.domain_url,
+      host: s.normalized_host,
+      scanMode: s.scan_mode,
+      score: Number(s.security_score ?? 0),
+      grade: s.security_grade || 'C',
+      finishedAt: s.finished_at,
+      counts,
+      totalActive: enriched.length,
+      openDoors,
+      findings: enriched,
+    });
+  }
+
+  let sastProjects = [];
+  try {
+    const latestSast = await query(
+      `SELECT r.*
+       FROM code_audit_runs r
+       INNER JOIN (
+         SELECT project_name, MAX(id) AS latest_id
+         FROM code_audit_runs
+         WHERE user_id = ?
+         GROUP BY project_name
+       ) latest ON latest.latest_id = r.id
+       ORDER BY r.score ASC, r.id DESC`,
+      [userId]
+    );
+
+    sastProjects = latestSast.map((r) => {
+      const summary = safeParseJson(r.summary_json, {});
+      const findings = safeParseJson(r.findings_json, []).filter((f) => f.diff_status !== 'resolved');
+      const cveAudit = safeParseJson(r.cve_audit_json, { vulnerabilities: [] });
+      return {
+        runId: r.id,
+        projectName: r.project_name,
+        projectPath: r.project_path,
+        sourceType: r.source_type,
+        score: Number(r.score ?? 100),
+        grade: r.grade || 'A',
+        totalFindings: Number(r.total_findings || 0),
+        cveCount: Number(r.cve_count || 0),
+        createdAt: r.created_at,
+        severityBreakdown: summary?.severityBreakdown || { critical: 0, high: 0, medium: 0, low: 0 },
+        findings: findings.slice(0, 15),
+        cves: (cveAudit?.vulnerabilities || []).slice(0, 10),
+        aiFixPrompt: r.ai_fix_prompt || '',
+      };
+    });
+  } catch {
+    sastProjects = [];
+  }
+
+  res.json({
+    success: true,
+    websites,
+    sastProjects,
+  });
 });

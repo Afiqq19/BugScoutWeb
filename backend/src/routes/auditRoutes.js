@@ -3,6 +3,7 @@ import {
   clearAuditLogs,
   deleteAuditLogItem,
   getQuotaUsage,
+  getVulnerabilitySummary,
   listAuditLogs,
 } from '../controllers/auditController.js';
 import { requireAuth } from '../middleware/authMiddleware.js';
@@ -14,5 +15,6 @@ router.get('/logs', listAuditLogs);
 router.delete('/logs', clearAuditLogs);
 router.delete('/logs/:id', deleteAuditLogItem);
 router.get('/quota', getQuotaUsage);
+router.get('/vulnerability-summary', getVulnerabilitySummary);
 
 export default router;

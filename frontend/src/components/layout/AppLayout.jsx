@@ -19,6 +19,7 @@ import {
   Sparkles,
   GitCommit,
   CheckCircle2,
+  ShieldCheck,
 } from 'lucide-react';
 import { useAuth } from '../../context/AuthContext.jsx';
 import { api } from '../../services/api.js';
@@ -30,6 +31,7 @@ const NAV_GROUPS = [
       { to: '/dashboard', label: 'Dashboard', icon: LayoutDashboard },
       { to: '/targets', label: 'Scan Website (URL)', icon: Crosshair },
       { to: '/code-audit', label: 'Audit Kodingan (SAST)', icon: FileCode2 },
+      { to: '/defense-guide', label: 'Penanganan Celah', icon: ShieldCheck },
     ],
   },
   {
@@ -52,6 +54,7 @@ const PAGE_TITLES = {
   '/dashboard': 'Dashboard Command Center',
   '/targets': 'Scan Keamanan Website (URL)',
   '/code-audit': 'Audit Celah Kodingan (SAST)',
+  '/defense-guide': 'Pusat Penanganan Celah & Panduan',
   '/bot': 'Bot Playwright & Uji Login',
   '/schedules': 'Jadwal & Notifikasi Alert',
   '/history': 'Riwayat Scan & Audit Log',

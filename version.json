@@ -1,9 +1,18 @@
 {
-  "version": "6.3.2",
-  "codename": "Clear Exposed Panel vs No-Login Leak Labels",
-  "engine": "BugScout Engine v6.3 + Access Map + Bot v5",
+  "version": "6.4.0",
+  "codename": "Defense Playbook & Weakness Map",
+  "engine": "BugScout Engine v6.4 + Defense Center + Bot v5",
   "releasedAt": "2026-12-25",
   "changelog": [
+    {
+      "version": "6.4.0",
+      "date": "2026-12-25",
+      "codename": "Defense Playbook & Weakness Map",
+      "highlights": [
+        "Menu baru 'Penanganan Celah' (/defense-guide): menampilkan Peta Kelemahan dari seluruh website & proyek kodingan Anda yang dikelompokkan ke 3 Zona Prioritas Aksi (Wajib Perbaiki Sekarang, Risiko Akun & Fitur, Penguatan Tambahan).",
+        "Dilengkapi 10 Panduan Cara Menangani Celah langkah demi langkah dengan perbandingan kode Rentan ❌ vs Aman ✅ (Laravel, Express, Nginx, Docker, Cloudflare), pelacak progres belajar, serta tombol 1-klik Salin Prompt Perbaikan AI."
+      ]
+    },
     {
       "version": "6.3.2",
       "date": "2026-12-25",

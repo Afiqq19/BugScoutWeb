@@ -283,6 +283,10 @@ export const api = {
     return request('/audit/quota');
   },
 
+  getVulnerabilitySummary() {
+    return request('/audit/vulnerability-summary');
+  },
+
   getCodeAuditWorkspaces() {
     return request('/code-audit/workspaces');
   },

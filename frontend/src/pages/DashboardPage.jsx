@@ -11,6 +11,7 @@ import {
   UserCog,
   CalendarClock,
   FileCode2,
+  ShieldCheck,
 } from 'lucide-react';
 import { api } from '../services/api.js';
 import MetricCard from '../components/common/MetricCard.jsx';
@@ -97,6 +98,10 @@ export default function DashboardPage() {
               <Link to="/code-audit" className="btn-secondary border-cyan-500/35 text-cyan-200">
                 <FileCode2 className="h-4 w-4 text-cyan-400" />
                 Audit Celah Kodingan
+              </Link>
+              <Link to="/defense-guide" className="btn-secondary border-emerald-500/35 text-emerald-200">
+                <ShieldCheck className="h-4 w-4 text-emerald-400" />
+                Cara Menangani Celah
               </Link>
               <Link to="/bot" className="btn-secondary">
                 <Bot className="h-4 w-4 text-emerald-400" />
