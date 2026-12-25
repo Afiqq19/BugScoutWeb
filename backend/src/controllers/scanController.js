@@ -512,25 +512,28 @@ export const deleteScan = asyncHandler(async (req, res) => {
  */
 export const cleanupScans = asyncHandler(async (req, res) => {
   const mode = String(req.query.mode || 'failed').toLowerCase();
-  const statusFilter =
-    mode === 'all' ? "('completed', 'failed', 'cancelled')" : "('failed', 'cancelled')";
 
-  const rows = await query(
-    `SELECT sj.id
-     FROM scan_jobs sj
-     INNER JOIN targets t ON t.id = sj.target_id
-     WHERE t.user_id = ? AND sj.status IN ${statusFilter}`,
-    [req.user.id]
-  );
+  const rows =
+    mode === 'all'
+      ? await query(
+          `SELECT sj.id
+           FROM scan_jobs sj
+           INNER JOIN targets t ON t.id = sj.target_id
+           WHERE t.user_id = ? AND sj.status IN (?, ?, ?)`,
+          [req.user.id, 'completed', 'failed', 'cancelled']
+        )
+      : await query(
+          `SELECT sj.id
+           FROM scan_jobs sj
+           INNER JOIN targets t ON t.id = sj.target_id
+           WHERE t.user_id = ? AND sj.status IN (?, ?)`,
+          [req.user.id, 'failed', 'cancelled']
+        );
 
-  const ids = rows.map((r) => r.id);
-  if (ids.length) {
-    const placeholders = ids.map(() => '?').join(',');
-    await query(`DELETE FROM scan_jobs WHERE id IN (${placeholders})`, ids);
-
-    for (const id of ids) {
-      await removeScanScreenshotDir(id);
-    }
+  const ids = rows.map((r) => Number(r.id)).filter((id) => Number.isInteger(id) && id > 0);
+  for (const id of ids) {
+    await query('DELETE FROM scan_jobs WHERE id = ?', [id]);
+    await removeScanScreenshotDir(id);
   }
 
   // Sekalian sapu bersih folder screenshot yatim (orphan) yang mungkin tersisa di disk server

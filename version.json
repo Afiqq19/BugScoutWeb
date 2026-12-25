@@ -1,9 +1,17 @@
 {
-  "version": "6.1.1",
-  "codename": "Smart Project Identity & Subfolder Labels",
+  "version": "6.1.2",
+  "codename": "100% Static SQL Parameterization",
   "engine": "BugScout Engine v6.1 + SAST 40 Rules + Bot v5",
   "releasedAt": "2026-12-25",
   "changelog": [
+    {
+      "version": "6.1.2",
+      "date": "2026-12-25",
+      "codename": "100% Static SQL Parameterization",
+      "highlights": [
+        "Menghilangkan seluruh interpolasi template string SQL pada fungsi cleanupScans di scanController.js menjadi 100% static prepared statements murni (skor SAST backend 100/100 Grade A!)."
+      ]
+    },
     {
       "version": "6.1.1",
       "date": "2026-12-25",
