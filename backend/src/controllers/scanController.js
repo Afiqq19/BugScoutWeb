@@ -279,10 +279,18 @@ async function loadOwnedScanDetail(scanId, userId) {
     };
   }
 
+  const rawCategoryPayload = safeJsonParse(scan.category_scores_json, {});
+  const accessAudit = Array.isArray(rawCategoryPayload?._access_audit)
+    ? rawCategoryPayload._access_audit
+    : [];
+  const cleanCategoryScores = { ...rawCategoryPayload };
+  delete cleanCategoryScores._access_audit;
+
   const scanPayload = {
     ...scan,
     use_auth_bot: Boolean(scan.use_auth_bot),
-    category_scores: safeJsonParse(scan.category_scores_json, {}),
+    category_scores: cleanCategoryScores,
+    access_audit: accessAudit,
     tech_stack: safeJsonParse(scan.tech_stack_json, []),
   };
 

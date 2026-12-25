@@ -1,9 +1,18 @@
 {
-  "version": "6.1.2",
-  "codename": "100% Static SQL Parameterization",
-  "engine": "BugScout Engine v6.1 + SAST 40 Rules + Bot v5",
+  "version": "6.2.0",
+  "codename": "Entry Point Protection Map",
+  "engine": "BugScout Engine v6.2 + Access Map + Bot v5",
   "releasedAt": "2026-12-25",
   "changelog": [
+    {
+      "version": "6.2.0",
+      "date": "2026-12-25",
+      "codename": "Entry Point Protection Map",
+      "highlights": [
+        "Tab baru 'Peta Pintu Masuk' langsung di setiap hasil Quick Scan (14 pintu utama) & Deep Scan (19 pintu lengkap): otomatis memeriksa /.env, /.git, /storage/, /uploads/, /storage/logs/laravel.log, /backup.sql, /phpinfo.php, /api/users, /telescope, /_ignition, /phpmyadmin/, /admin, /dashboard, dll.",
+        "Menampilkan status jelas per link (🚨 TERBUKA / ⚠️ CEK MANUAL / 🛡️ AMAN) beserta kode HTTP, link uji langsung, dan deteksi pintar untuk route /storage/ dinamis."
+      ]
+    },
     {
       "version": "6.1.2",
       "date": "2026-12-25",

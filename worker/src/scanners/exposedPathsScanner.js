@@ -4,6 +4,8 @@ import { createFinding } from '../utils/owaspMapper.js';
 const SENSITIVE_PROBES = [
   {
     path: '/.env',
+    group: 'File Rahasia',
+    label: 'File Konfigurasi (.env)',
     title: 'File Konfigurasi Sensitif (.env) Dapat Diakses Publik',
     severity: 'critical',
     owaspKey: 'A05',
@@ -14,6 +16,8 @@ const SENSITIVE_PROBES = [
   },
   {
     path: '/.git/config',
+    group: 'File Rahasia',
+    label: 'Repositori Git (/.git/config)',
     title: 'Direktori Repositori Git (/.git/config) Terbuka ke Publik',
     severity: 'critical',
     owaspKey: 'A05',
@@ -23,32 +27,34 @@ const SENSITIVE_PROBES = [
     configSnippet: `# Nginx\nlocation ~ /\\.git {\n    deny all;\n    return 404;\n}\n\n# Apache (.htaccess)\nRedirectMatch 404 /\\.git`,
   },
   {
-    path: '/phpinfo.php',
-    title: 'Halaman Debug phpinfo.php Terbuka ke Publik',
+    path: '/storage/',
+    group: 'Storage & Upload',
+    label: 'Folder Storage Publik (/storage/)',
+    title: 'Direktori /storage/ Terbuka (Directory Listing Aktif)',
     severity: 'high',
-    owaspKey: 'A05',
-    matchBody: /phpinfo\(\)|PHP Version/i,
-    remediation: 'Hapus file phpinfo.php dari server produksi karena membocorkan informasi konfigurasi dan variabel lingkungan.',
-    configSnippet: `# Hapus file debug dari root web\nrm -f /var/www/html/phpinfo.php`,
-  },
-  {
-    path: '/backup.sql',
-    title: 'File Backup Database (/backup.sql) Dapat Diunduh Publik',
-    severity: 'critical',
     owaspKey: 'A01',
-    matchBody: /CREATE TABLE|INSERT INTO|MySQL dump|MariaDB dump/i,
-    remediation: 'Pindahkan file backup database keluar dari direktori web publik (public_html/www).',
+    matchBody: /<title>\s*Index of \/storage|<h1>\s*Index of \/storage/i,
+    isStorageRoute: true,
+    remediation:
+      'Matikan directory listing (`autoindex off` / `Options -Indexes`) dan proteksi file privat dengan signed URL atau autentikasi.',
+    configSnippet: `# Nginx\nlocation ^~ /storage/ {\n    autoindex off;\n}`,
   },
   {
-    path: '/wp-config.php.bak',
-    title: 'File Backup Konfigurasi WordPress (wp-config.php.bak) Terbuka',
-    severity: 'critical',
-    owaspKey: 'A05',
-    matchBody: /DB_NAME|DB_PASSWORD|DB_USER/i,
-    remediation: 'Hapus seluruh file backup (.bak, .old, .swp) dari direktori publik dan ganti password database.',
+    path: '/uploads/',
+    group: 'Storage & Upload',
+    label: 'Folder Upload Publik (/uploads/)',
+    title: 'Direktori /uploads/ Terbuka (Directory Listing Aktif)',
+    severity: 'high',
+    owaspKey: 'A01',
+    matchBody: /<title>\s*Index of \/uploads|<h1>\s*Index of \/uploads/i,
+    isStorageRoute: true,
+    remediation:
+      'Matikan directory listing pada folder `/uploads/` dan pastikan file sensitif pengguna tidak dapat diakses langsung tanpa autentikasi.',
   },
   {
     path: '/storage/logs/laravel.log',
+    group: 'Log & Debug',
+    label: 'Log Laravel (/storage/logs/laravel.log)',
     title: 'File Log Laravel (/storage/logs/laravel.log) Dapat Diakses Publik',
     severity: 'high',
     owaspKey: 'A05',
@@ -58,41 +64,41 @@ const SENSITIVE_PROBES = [
     configSnippet: `# Nginx\nlocation ~ ^/storage/logs/ {\n    deny all;\n    return 404;\n}`,
   },
   {
-    path: '/.env.local',
-    title: 'File Konfigurasi /.env.local Dapat Diakses Publik',
+    path: '/backup.sql',
+    group: 'Backup & DB',
+    label: 'File Backup Database (/backup.sql)',
+    title: 'File Backup Database (/backup.sql) Dapat Diunduh Publik',
     severity: 'critical',
-    owaspKey: 'A05',
-    matchBody: /(APP_KEY|DB_PASSWORD|API_KEY|JWT_SECRET|NEXT_PUBLIC_|VITE_)=/i,
-    remediation: 'Blokir akses semua file berawalan .env* pada konfigurasi web server dan rotasi kredensial.',
+    owaspKey: 'A01',
+    matchBody: /CREATE TABLE|INSERT INTO|MySQL dump|MariaDB dump/i,
+    remediation: 'Pindahkan file backup database keluar dari direktori web publik (public_html/www).',
   },
   {
-    path: '/actuator/env',
-    title: 'Endpoint Spring Boot Actuator (/actuator/env) Terbuka Publik',
+    path: '/phpinfo.php',
+    group: 'Log & Debug',
+    label: 'Debug PHP (/phpinfo.php)',
+    title: 'Halaman Debug phpinfo.php Terbuka ke Publik',
+    severity: 'high',
+    owaspKey: 'A05',
+    matchBody: /phpinfo\(\)|PHP Version/i,
+    remediation: 'Hapus file phpinfo.php dari server produksi karena membocorkan informasi konfigurasi dan variabel lingkungan.',
+    configSnippet: `# Hapus file debug dari root web\nrm -f /var/www/html/phpinfo.php`,
+  },
+  {
+    path: '/api/users',
+    group: 'API & Akses',
+    label: 'Endpoint API User (/api/users)',
+    title: 'Endpoint API Sensitif (/api/users) Mengembalikan Data JSON Tanpa Login',
     severity: 'critical',
-    owaspKey: 'A05',
-    matchBody: /activeProfiles|propertySources/i,
-    remediation: 'Nonaktifkan atau lindungi endpoint /actuator/* dengan autentikasi ketat di jaringan internal saja.',
-  },
-  {
-    path: '/composer.json',
-    title: 'Manifest Dependensi Backend (/composer.json) Terbuka Publik',
-    severity: 'low',
-    owaspKey: 'A05',
-    matchBody: /"require"\s*:\s*\{/i,
+    owaspKey: 'A01',
+    matchBody: /^\s*[\[{][\s\S]{0,1200}"(?:email|password|password_hash|role|phone)"\s*:/i,
     remediation:
-      'Arahkan document root ke folder /public atau blokir akses ke composer.json agar versi paket backend tidak mudah dipetakan penyerang.',
-  },
-  {
-    path: '/swagger.json',
-    title: 'Dokumentasi OpenAPI / Swagger (/swagger.json) Terbuka ke Publik',
-    severity: 'low',
-    owaspKey: 'A05',
-    matchBody: /"swagger"|"openapi"/i,
-    remediation:
-      'Jika API bersifat privat/internal, batasi akses dokumentasi Swagger hanya untuk lingkungan development atau balik autentikasi admin.',
+      'Pasang middleware autentikasi (JWT / Sanctum / Session Guard) pada endpoint `/api/users` dan jangan pernah kembalikan data pengguna secara publik.',
   },
   {
     path: '/telescope/requests',
+    group: 'Log & Debug',
+    label: 'Laravel Telescope (/telescope)',
     title: 'Panel Debug Laravel Telescope (/telescope) Terbuka ke Publik',
     severity: 'critical',
     owaspKey: 'A05',
@@ -103,6 +109,8 @@ const SENSITIVE_PROBES = [
   },
   {
     path: '/_ignition/health-check',
+    group: 'Log & Debug',
+    label: 'Laravel Ignition (/_ignition)',
     title: 'Mode Debug Laravel Ignition (/_ignition) Aktif di Produksi',
     severity: 'high',
     owaspKey: 'A05',
@@ -112,7 +120,20 @@ const SENSITIVE_PROBES = [
     configSnippet: `# .env Laravel produksi\nAPP_ENV=production\nAPP_DEBUG=false`,
   },
   {
+    path: '/phpmyadmin/',
+    group: 'Backup & DB',
+    label: 'Panel Database (/phpmyadmin/)',
+    title: 'Panel Database phpMyAdmin (/phpmyadmin) Terbuka ke Internet Publik',
+    severity: 'high',
+    owaspKey: 'A05',
+    matchBody: /phpMyAdmin|pma_username/i,
+    remediation:
+      'Jangan ekspos phpMyAdmin ke internet publik; batasi hanya lewat VPN/SSH Tunnel atau IP Whitelist Cloudflare Zero Trust.',
+  },
+  {
     path: '/wp-json/wp/v2/users',
+    group: 'API & Akses',
+    label: 'WordPress Users (/wp-json/wp/v2/users)',
     title: 'WordPress REST API Membocorkan Daftar Username Admin (/wp-json/wp/v2/users)',
     severity: 'medium',
     owaspKey: 'A01',
@@ -121,7 +142,53 @@ const SENSITIVE_PROBES = [
       'Batasi endpoint `/wp-json/wp/v2/users` hanya untuk pengguna terautentikasi agar username admin tidak mudah dipanen untuk brute-force.',
   },
   {
+    path: '/admin',
+    group: 'API & Akses',
+    label: 'Panel Admin Tanpa Login (/admin)',
+    title: 'Halaman Panel Admin (/admin) Dapat Diakses Tanpa Login',
+    severity: 'critical',
+    owaspKey: 'A01',
+    isAdminRouteCheck: true,
+    matchBody: /\b(logout|keluar|sign out|manajemen user|data pengguna|pengaturan admin)\b/i,
+    remediation:
+      'Pasang middleware autentikasi wajib pada route `/admin` agar pengunjung yang belum login otomatis diarahkan ke halaman login.',
+  },
+  {
+    path: '/dashboard',
+    group: 'API & Akses',
+    label: 'Dashboard Privat Tanpa Login (/dashboard)',
+    title: 'Halaman Dashboard (/dashboard) Dapat Diakses Tanpa Login',
+    severity: 'critical',
+    owaspKey: 'A01',
+    isAdminRouteCheck: true,
+    matchBody: /\b(logout|keluar|sign out|manajemen user|total pendapatan|pengaturan akun)\b/i,
+    remediation:
+      'Pasang middleware autentikasi wajib pada route `/dashboard` agar tidak bisa diakses tanpa sesi login yang valid.',
+  },
+  {
+    path: '/.env.local',
+    group: 'File Rahasia',
+    label: 'File Konfigurasi (/.env.local)',
+    title: 'File Konfigurasi /.env.local Dapat Diakses Publik',
+    severity: 'critical',
+    owaspKey: 'A05',
+    matchBody: /(APP_KEY|DB_PASSWORD|API_KEY|JWT_SECRET|NEXT_PUBLIC_|VITE_)=/i,
+    remediation: 'Blokir akses semua file berawalan .env* pada konfigurasi web server dan rotasi kredensial.',
+  },
+  {
+    path: '/wp-config.php.bak',
+    group: 'Backup & DB',
+    label: 'Backup WP Config (/wp-config.php.bak)',
+    title: 'File Backup Konfigurasi WordPress (wp-config.php.bak) Terbuka',
+    severity: 'critical',
+    owaspKey: 'A05',
+    matchBody: /DB_NAME|DB_PASSWORD|DB_USER/i,
+    remediation: 'Hapus seluruh file backup (.bak, .old, .swp) dari direktori publik dan ganti password database.',
+  },
+  {
     path: '/xmlrpc.php',
+    group: 'API & Akses',
+    label: 'WordPress XML-RPC (/xmlrpc.php)',
     title: 'Endpoint WordPress XML-RPC (/xmlrpc.php) Aktif & Terbuka',
     severity: 'medium',
     owaspKey: 'A05',
@@ -131,22 +198,26 @@ const SENSITIVE_PROBES = [
     configSnippet: `# Nginx\nlocation = /xmlrpc.php {\n    deny all;\n    return 403;\n}`,
   },
   {
-    path: '/phpmyadmin/',
-    title: 'Panel Database phpMyAdmin (/phpmyadmin) Terbuka ke Internet Publik',
-    severity: 'high',
+    path: '/composer.json',
+    group: 'File Rahasia',
+    label: 'Manifest Dependensi (/composer.json)',
+    title: 'Manifest Dependensi Backend (/composer.json) Terbuka Publik',
+    severity: 'low',
     owaspKey: 'A05',
-    matchBody: /phpMyAdmin|pma_username/i,
+    matchBody: /"require"\s*:\s*\{/i,
     remediation:
-      'Jangan ekspos phpMyAdmin ke internet publik; batasi hanya lewat VPN/SSH Tunnel atau IP Whitelist Cloudflare Zero Trust.',
+      'Arahkan document root ke folder /public atau blokir akses ke composer.json agar versi paket backend tidak mudah dipetakan penyerang.',
   },
   {
-    path: '/api/users',
-    title: 'Endpoint API Sensitif (/api/users) Mengembalikan Data JSON Tanpa Login',
-    severity: 'critical',
-    owaspKey: 'A01',
-    matchBody: /^\s*[\[{][\s\S]{0,1200}"(?:email|password|password_hash|role|phone)"\s*:/i,
+    path: '/swagger.json',
+    group: 'API & Akses',
+    label: 'Dokumentasi API (/swagger.json)',
+    title: 'Dokumentasi OpenAPI / Swagger (/swagger.json) Terbuka ke Publik',
+    severity: 'low',
+    owaspKey: 'A05',
+    matchBody: /"swagger"|"openapi"/i,
     remediation:
-      'Pasang middleware autentikasi (JWT / Sanctum / Session Guard) pada endpoint `/api/users` dan jangan pernah kembalikan data pengguna secara publik.',
+      'Jika API bersifat privat/internal, batasi akses dokumentasi Swagger hanya untuk lingkungan development atau balik autentikasi admin.',
   },
 ];
 
@@ -180,35 +251,95 @@ export async function scanExposedPathsAndLinks({
     );
   }
 
-  // B. Cek Exposed Sensitive Paths (Quick cek top 8; Deep cek seluruh daftar v6)
-  const probes = scanMode === 'deep' ? SENSITIVE_PROBES : SENSITIVE_PROBES.slice(0, 8);
+  // B. Cek Peta Pintu Masuk & Exposed Sensitive Paths (Quick: 14 pintu utama; Deep: seluruh 19 pintu!)
+  const probes = scanMode === 'deep' ? SENSITIVE_PROBES : SENSITIVE_PROBES.slice(0, 14);
+  const accessAudit = [];
+
   for (const probe of probes) {
     if (await isCancelledFn()) break;
     const probeUrl = `${origin}${probe.path}`;
     try {
-      const { response } = await httpClient.fetch(probeUrl, {
+      const { response, finalUrl: resolvedProbeUrl } = await httpClient.fetch(probeUrl, {
         method: 'GET',
         enforceSameHost: true,
       });
-      if (response.status === 200) {
-        const text = (await response.text()).slice(0, 4000);
-        if (probe.matchBody.test(text)) {
-          findings.push(
-            createFinding({
-              category: 'exposed_paths',
-              title: probe.title,
-              severity: probe.severity,
-              owaspKey: probe.owaspKey,
-              urlAffected: probeUrl,
-              evidenceSummary: `Path sensitif ${probe.path} merespons HTTP 200 dan mengandung pola konten sensitif.`,
-              remediation: probe.remediation,
-              configSnippet: probe.configSnippet || null,
-            })
-          );
+      const httpStatus = response.status;
+      const text = httpStatus === 200 ? (await response.text()).slice(0, 6000) : '';
+      const redirectedAway =
+        resolvedProbeUrl &&
+        new URL(resolvedProbeUrl).pathname.toLowerCase() !== probe.path.toLowerCase();
+
+      let isVulnerable = false;
+      let statusTag = 'protected';
+      let note =
+        httpStatus === 403
+          ? 'Aman — Server menolak akses publik (HTTP 403 Forbidden).'
+          : httpStatus === 404
+          ? 'Aman — Path tidak tersedia / disembunyikan (HTTP 404).'
+          : httpStatus === 401
+          ? 'Aman — Wajib login / autentikasi (HTTP 401).'
+          : redirectedAway
+          ? `Aman — Dialihkan otomatis ke ${new URL(resolvedProbeUrl).pathname}.`
+          : `Aman — Tidak membocorkan konten sensitif (HTTP ${httpStatus}).`;
+
+      if (httpStatus === 200) {
+        if (probe.isAdminRouteCheck) {
+          const hasLoginInput = /<input[^>]+type\s*=\s*["']password["']/i.test(text);
+          const isSpaShell = /<div\s+id=["'](?:root|app)["']>\s*<\/div>/i.test(text);
+          if (!redirectedAway && !hasLoginInput && !isSpaShell && probe.matchBody.test(text)) {
+            isVulnerable = true;
+          } else if (hasLoginInput || redirectedAway) {
+            note = 'Aman — Mengarahkan atau menampilkan halaman login terlebih dahulu.';
+          } else if (isSpaShell) {
+            note = 'SPA Frontend — Proteksi halaman ditangani di sisi React/Vue + API token (uji lebih dalam lewat Bot Login).';
+          }
+        } else if (probe.matchBody.test(text)) {
+          isVulnerable = true;
+        } else if (probe.isStorageRoute && /invalid source image|image|file not found/i.test(text)) {
+          statusTag = 'review';
+          note =
+            'Route handler /storage aktif (bukan directory listing), namun pastikan di kodingan backend tidak rentan Path Traversal (../) & file privat wajib pakai Signed URL.';
         }
       }
+
+      if (isVulnerable) {
+        statusTag = 'vulnerable';
+        note = `TERBUKA PUBLIK (HTTP 200)! ${probe.remediation}`;
+        findings.push(
+          createFinding({
+            category: 'exposed_paths',
+            title: probe.title,
+            severity: probe.severity,
+            owaspKey: probe.owaspKey,
+            urlAffected: probeUrl,
+            evidenceSummary: `Path sensitif ${probe.path} merespons HTTP 200 dan mengandung pola konten sensitif.`,
+            remediation: probe.remediation,
+            configSnippet: probe.configSnippet || null,
+          })
+        );
+      }
+
+      accessAudit.push({
+        path: probe.path,
+        url: probeUrl,
+        group: probe.group || 'Lainnya',
+        label: probe.label || probe.path,
+        httpStatus,
+        status: statusTag,
+        severity: probe.severity,
+        note,
+      });
     } catch {
-      // Abaikan timeout / network error per probe
+      accessAudit.push({
+        path: probe.path,
+        url: probeUrl,
+        group: probe.group || 'Lainnya',
+        label: probe.label || probe.path,
+        httpStatus: 0,
+        status: 'protected',
+        severity: probe.severity,
+        note: 'Aman — Koneksi ditolak atau tidak merespons publik.',
+      });
     }
   }
 
@@ -357,6 +488,7 @@ export async function scanExposedPathsAndLinks({
 
   return {
     findings,
+    accessAudit,
     discoveredInternalLinks: Array.from(new Set([...internalLinks, ...sitemapLinks])),
   };
 }

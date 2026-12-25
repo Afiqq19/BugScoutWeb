@@ -290,7 +290,10 @@ export async function executeScanJob({ scanJobId, notifyChannel = 'email' }) {
       [
         scoreResult.score,
         scoreResult.grade,
-        JSON.stringify(scoreResult.categoryScores),
+        JSON.stringify({
+          ...scoreResult.categoryScores,
+          _access_audit: pathResult.accessAudit || [],
+        }),
         JSON.stringify(techStack),
         scanJobId,
       ]

@@ -24,6 +24,9 @@ import {
   FileCode2,
   ChevronDown,
   ShieldCheck,
+  DoorOpen,
+  ExternalLink,
+  Lock,
 } from 'lucide-react';
 import { api } from '../services/api.js';
 import StatusBadge from '../components/common/StatusBadge.jsx';
@@ -294,6 +297,10 @@ export default function ScanDetailPage() {
   const newOnlyCount = findings.filter((f) => f.status === 'new').length;
   const existingOnlyCount = findings.filter((f) => f.status === 'existing').length;
   const resolvedCount = findings.filter((f) => f.status === 'resolved').length;
+  const accessAudit = Array.isArray(scan.access_audit) ? scan.access_audit : [];
+  const openDoorsCount = accessAudit.filter((a) => a.status === 'vulnerable').length;
+  const reviewDoorsCount = accessAudit.filter((a) => a.status === 'review').length;
+  const safeDoorsCount = accessAudit.filter((a) => a.status === 'protected').length;
 
   const activePromptText =
     aiFixPrompts?.[promptScope] || aiFixPrompt || '';
@@ -580,14 +587,20 @@ export default function ScanDetailPage() {
             </div>
           </div>
 
-          {/* 4 INTERACTIVE REPORT TABS */}
+          {/* 5 INTERACTIVE REPORT TABS */}
           <div className="flex flex-wrap items-center gap-2 border-b border-slate-800/90 pb-3">
             {[
               { id: 'findings', label: `Temuan Keamanan (${findings.length})`, icon: ShieldAlert },
+              {
+                id: 'access_map',
+                label: `Peta Pintu Masuk (${accessAudit.length})`,
+                icon: DoorOpen,
+                alert: openDoorsCount > 0,
+              },
               { id: 'overview', label: 'Ringkasan AI & Grafik', icon: BarChart3 },
               { id: 'ai_prompt', label: 'Prompt Perbaikan AI', icon: Wand2 },
               { id: 'screenshots', label: `Screenshot Bot (${screenshots.length})`, icon: Camera },
-            ].map(({ id, label, icon: Icon }) => (
+            ].map(({ id, label, icon: Icon, alert }) => (
               <button
                 key={id}
                 type="button"
@@ -595,6 +608,8 @@ export default function ScanDetailPage() {
                 className={`inline-flex items-center gap-2 px-4 py-2.5 rounded-xl text-xs font-bold transition border ${
                   activeTab === id
                     ? 'bg-gradient-to-r from-cyan-500/20 to-emerald-500/10 border-cyan-400/50 text-cyan-200 shadow-sm'
+                    : alert
+                    ? 'bg-rose-500/10 border-rose-500/40 text-rose-200 hover:bg-rose-500/15'
                     : 'bg-slate-900/60 border-slate-800 text-slate-400 hover:text-slate-200'
                 }`}
               >
@@ -927,6 +942,144 @@ export default function ScanDetailPage() {
                     : `Prompt Perbaikan AI — Belum Diperbaiki / Baru + Masih Ada (${unfixedCount} item)`
                 }
               />
+            </div>
+          )}
+
+          {/* TAB 2: PETA PINTU MASUK & AKSES PUBLIK (v6.2) */}
+          {activeTab === 'access_map' && (
+            <div className="space-y-4">
+              {accessAudit.length === 0 ? (
+                <div className="glass-panel p-8 text-center space-y-2">
+                  <DoorOpen className="h-9 w-9 text-cyan-400 mx-auto opacity-75" />
+                  <div className="text-sm font-bold text-white">
+                    Peta Pintu Masuk belum tersedia pada hasil scan lama
+                  </div>
+                  <p className="text-xs text-slate-400 max-w-md mx-auto">
+                    Klik tombol <strong>Scan Ulang</strong> di kanan atas untuk menguji otomatis 14–19
+                    pintu sensitif (<code>/.env</code>, <code>/.git</code>, <code>/storage/</code>,{' '}
+                    <code>/uploads/</code>, <code>/api/users</code>, <code>/admin</code>,{' '}
+                    <code>/telescope</code>, dll.) langsung dari Quick maupun Deep Scan!
+                  </p>
+                </div>
+              ) : (
+                <>
+                  {/* Ringkasan Status Pintu */}
+                  <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                    <div className="rounded-xl border border-rose-500/40 bg-rose-500/10 p-4 flex items-center justify-between">
+                      <div>
+                        <div className="text-[11px] font-bold uppercase tracking-wider text-rose-300">
+                          Terbuka / Rentan
+                        </div>
+                        <div className="text-2xl font-black text-rose-200 mt-0.5">
+                          {openDoorsCount}
+                        </div>
+                      </div>
+                      <AlertTriangle className="h-6 w-6 text-rose-400" />
+                    </div>
+                    <div className="rounded-xl border border-amber-500/40 bg-amber-500/10 p-4 flex items-center justify-between">
+                      <div>
+                        <div className="text-[11px] font-bold uppercase tracking-wider text-amber-300">
+                          Perlu Cek Manual
+                        </div>
+                        <div className="text-2xl font-black text-amber-200 mt-0.5">
+                          {reviewDoorsCount}
+                        </div>
+                      </div>
+                      <DoorOpen className="h-6 w-6 text-amber-400" />
+                    </div>
+                    <div className="rounded-xl border border-emerald-500/40 bg-emerald-500/10 p-4 flex items-center justify-between">
+                      <div>
+                        <div className="text-[11px] font-bold uppercase tracking-wider text-emerald-300">
+                          Aman / Tertutup
+                        </div>
+                        <div className="text-2xl font-black text-emerald-200 mt-0.5">
+                          {safeDoorsCount}
+                        </div>
+                      </div>
+                      <Lock className="h-6 w-6 text-emerald-400" />
+                    </div>
+                  </div>
+
+                  {/* Daftar Pintu yang Diuji (Urutkan yang Rentan / Review di paling atas) */}
+                  <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+                    {[...accessAudit]
+                      .sort((a, b) => {
+                        const order = { vulnerable: 0, review: 1, protected: 2 };
+                        return (order[a.status] ?? 3) - (order[b.status] ?? 3);
+                      })
+                      .map((door, idx) => {
+                        const isVuln = door.status === 'vulnerable';
+                        const isRev = door.status === 'review';
+                        return (
+                          <div
+                            key={`${door.path}-${idx}`}
+                            className={`rounded-2xl border p-4 space-y-2.5 transition ${
+                              isVuln
+                                ? 'bg-rose-950/35 border-rose-500/50 shadow-lg shadow-rose-950/30'
+                                : isRev
+                                ? 'bg-amber-950/25 border-amber-500/40'
+                                : 'bg-slate-900/75 border-slate-800'
+                            }`}
+                          >
+                            <div className="flex items-start justify-between gap-2">
+                              <div className="min-w-0">
+                                <div className="flex items-center gap-2 flex-wrap">
+                                  <span className="text-[10px] font-bold uppercase tracking-wider px-2 py-0.5 rounded bg-slate-800 text-slate-300">
+                                    {door.group}
+                                  </span>
+                                  <span className="text-[10px] font-mono px-2 py-0.5 rounded bg-slate-950 border border-slate-700 text-slate-300">
+                                    HTTP {door.httpStatus || 'BLOCKED'}
+                                  </span>
+                                </div>
+                                <h4 className="text-sm font-bold text-white mt-1.5">
+                                  {door.label}
+                                </h4>
+                              </div>
+
+                              <span
+                                className={`px-2.5 py-1 rounded-full text-[10px] font-extrabold shrink-0 border ${
+                                  isVuln
+                                    ? 'bg-rose-500/20 text-rose-200 border-rose-400/50'
+                                    : isRev
+                                    ? 'bg-amber-500/20 text-amber-200 border-amber-400/50'
+                                    : 'bg-emerald-500/15 text-emerald-300 border-emerald-500/40'
+                                }`}
+                              >
+                                {isVuln
+                                  ? '🚨 TERBUKA'
+                                  : isRev
+                                  ? '⚠️ CEK MANUAL'
+                                  : '🛡️ AMAN'}
+                              </span>
+                            </div>
+
+                            <a
+                              href={door.url}
+                              target="_blank"
+                              rel="noopener noreferrer"
+                              className="inline-flex items-center gap-1.5 text-[11px] font-mono text-cyan-300 hover:text-cyan-200 break-all"
+                            >
+                              <span>{door.url}</span>
+                              <ExternalLink className="h-3 w-3 shrink-0" />
+                            </a>
+
+                            <p
+                              className={`text-xs leading-relaxed ${
+                                isVuln
+                                  ? 'text-rose-100'
+                                  : isRev
+                                  ? 'text-amber-100/90'
+                                  : 'text-slate-400'
+                              }`}
+                            >
+                              {door.note}
+                            </p>
+                          </div>
+                        );
+                      })}
+                  </div>
+                </>
+              )}
             </div>
           )}
 
