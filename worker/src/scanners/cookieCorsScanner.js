@@ -22,6 +22,8 @@ export async function scanCookiesAndCors(url, headers, httpClient) {
     const lower = rawCookie.toLowerCase();
     // Cookie XSRF-TOKEN / CSRF-TOKEN di Laravel/Angular/Axios MEMANG sengaja tanpa HttpOnly agar JS frontend bisa membacanya!
     const isCsrfClientCookie = /^(xsrf[-_]?token|csrf[-_]?token|_csrf)$/i.test(cookieName);
+    const isSessionLike =
+      !isCsrfClientCookie && /(sess|sid|token|auth|jwt|laravel|wp_logged_in)/i.test(cookieName);
     const missingFlags = [];
 
     if (isHttps && !lower.includes('secure')) missingFlags.push('Secure');
@@ -29,8 +31,6 @@ export async function scanCookiesAndCors(url, headers, httpClient) {
     if (!lower.includes('samesite=')) missingFlags.push('SameSite');
 
     if (missingFlags.length > 0) {
-      const isSessionLike =
-        !isCsrfClientCookie && /(sess|sid|token|auth|jwt|laravel|wp_logged_in)/i.test(cookieName);
       findings.push(
         createFinding({
           category: 'cookie_cors',

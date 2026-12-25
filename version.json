@@ -1,9 +1,17 @@
 {
-  "version": "7.0.1",
-  "codename": "Smart Semver CVE Upgrade (Anti-Downgrade)",
+  "version": "7.0.2",
+  "codename": "Hotfix Cookie Domain Scope",
   "engine": "BugScout Engine v7.0 + SAST v7 + Bot v6",
   "releasedAt": "2026-12-25",
   "changelog": [
+    {
+      "version": "7.0.2",
+      "date": "2026-12-25",
+      "codename": "Hotfix Cookie Domain Scope",
+      "highlights": [
+        "Perbaikan cepat ReferenceError (isSessionLike is not defined) pada cookieCorsScanner.js saat memindai website yang mengirimkan header Set-Cookie."
+      ]
+    },
     {
       "version": "7.0.1",
       "date": "2026-12-25",
