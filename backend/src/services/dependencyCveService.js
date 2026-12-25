@@ -34,19 +34,58 @@ function mapOsvSeverity(vuln) {
   return 'medium';
 }
 
-function extractFixedVersion(vuln, pkgName) {
+function parseSemverTuple(ver) {
+  const m = String(ver || '').match(/(\d+)\.(\d+)(?:\.(\d+))?/);
+  if (!m) return null;
+  return [Number(m[1]), Number(m[2]), Number(m[3] || 0)];
+}
+
+function compareSemverTuples(a, b) {
+  for (let i = 0; i < 3; i += 1) {
+    if (a[i] !== b[i]) return a[i] - b[i];
+  }
+  return 0;
+}
+
+/**
+ * Ambil versi aman terdekat yang LEBIH TINGGI dari versi terpasang (ANTI-DOWNGRADE!).
+ * Prioritaskan branch major yang sama (mis. 13.22.0 -> 13.23.0, bukan turun ke 12.68.0).
+ */
+function extractFixedVersion(vuln, pkgName, installedVersion = '') {
   const affected = Array.isArray(vuln?.affected) ? vuln.affected : [];
+  const candidates = [];
+
   for (const aff of affected) {
     if (aff?.package?.name && aff.package.name.toLowerCase() !== pkgName.toLowerCase()) continue;
     const ranges = Array.isArray(aff?.ranges) ? aff.ranges : [];
     for (const r of ranges) {
       const events = Array.isArray(r?.events) ? r.events : [];
       for (const ev of events) {
-        if (ev?.fixed) return String(ev.fixed);
+        if (ev?.fixed) {
+          const raw = String(ev.fixed);
+          const tuple = parseSemverTuple(raw);
+          if (tuple) candidates.push({ raw, tuple });
+        }
       }
     }
   }
-  return null;
+
+  if (!candidates.length) return null;
+
+  const instTuple = parseSemverTuple(installedVersion);
+  if (!instTuple) {
+    candidates.sort((a, b) => compareSemverTuples(a.tuple, b.tuple));
+    return candidates[candidates.length - 1].raw;
+  }
+
+  // Filter hanya versi yang benar-benar LEBIH BARU dari versi yang terpasang (anti-downgrade)
+  const upgrades = candidates.filter((c) => compareSemverTuples(c.tuple, instTuple) > 0);
+  if (!upgrades.length) return null;
+
+  const sameMajor = upgrades.filter((c) => c.tuple[0] === instTuple[0]);
+  const pool = sameMajor.length ? sameMajor : upgrades;
+  pool.sort((a, b) => compareSemverTuples(a.tuple, b.tuple));
+  return pool[0].raw;
 }
 
 /**
@@ -217,7 +256,7 @@ export async function checkDependenciesWithOsv(dependencies = []) {
           const v = await detailRes.json();
           const cveAlias = (v.aliases || []).find((a) => /^CVE-/i.test(a)) || vulnId;
           const severity = mapOsvSeverity(v);
-          const fixedVersion = extractFixedVersion(v, dep.name);
+          const fixedVersion = extractFixedVersion(v, dep.name, dep.version);
           const refUrl =
             (v.references || []).find((r) => r.type === 'ADVISORY')?.url ||
             `https://osv.dev/vulnerability/${vulnId}`;

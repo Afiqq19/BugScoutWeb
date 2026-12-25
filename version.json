@@ -1,9 +1,17 @@
 {
-  "version": "7.0.0",
-  "codename": "Sentinel Ultimate Suite",
+  "version": "7.0.1",
+  "codename": "Smart Semver CVE Upgrade (Anti-Downgrade)",
   "engine": "BugScout Engine v7.0 + SAST v7 + Bot v6",
   "releasedAt": "2026-12-25",
   "changelog": [
+    {
+      "version": "7.0.1",
+      "date": "2026-12-25",
+      "codename": "Smart Semver CVE Upgrade (Anti-Downgrade)",
+      "highlights": [
+        "Perbaikan pemilihan versi aman CVE (OSV.dev): kini membandingkan Semver secara cerdas dan memilih patch di branch major yang sama atau lebih tinggi (mis. Laravel v13.22.0 disarankan naik ke v13.x, tidak pernah lagi menyuruh mundur/downgrade ke v12.68.0!)."
+      ]
+    },
     {
       "version": "7.0.0",
       "date": "2026-12-25",
