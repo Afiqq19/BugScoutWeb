@@ -44,6 +44,26 @@ import FindingChatDrawer from '../components/scan/FindingChatDrawer.jsx';
 import ScreenshotGallery from '../components/scan/ScreenshotGallery.jsx';
 import AiFixPromptBox from '../components/scan/AiFixPromptBox.jsx';
 
+function formatFriendlyScanFailure(rawMsg) {
+  const msg = String(rawMsg || '').trim();
+  if (!msg) {
+    return 'Proses pemindaian dihentikan sebelum selesai. Anda dapat menjalankan scan ulang kapan saja.';
+  }
+  if (/is not defined|cannot access|cannot read properties|referenceerror|typeerror|syntaxerror/i.test(msg)) {
+    return 'Terjadi gangguan internal pada modul pemindai versi sebelumnya. Sistem sudah diperbarui — silakan klik "Coba Scan Ulang".';
+  }
+  if (/enotfound|eai_again/i.test(msg)) {
+    return 'Domain website tidak dapat ditemukan (DNS tidak merespons atau alamat domain salah).';
+  }
+  if (/econnrefused|econnreset/i.test(msg)) {
+    return 'Server website tujuan menolak atau memutus koneksi (kemungkinan server mati atau diblokir firewall).';
+  }
+  if (/etimedout|timeout|aborted/i.test(msg)) {
+    return 'Koneksi ke website tujuan terlalu lama (timeout). Silakan coba Scan Ulang beberapa saat lagi.';
+  }
+  return msg;
+}
+
 function LiveScanProgressCard({ scan, target, onCancel }) {
   const [elapsedSec, setElapsedSec] = useState(0);
 
@@ -483,8 +503,9 @@ export default function ScanDetailPage() {
                   : 'Pemindaian Gagal Diselesaikan'}
               </h2>
               <p className="text-xs text-slate-300 mt-1">
-                {scan.error_message ||
-                  'Proses pemindaian dihentikan sebelum selesai. Anda dapat menjalankan scan ulang kapan saja.'}
+                {scan.status === 'cancelled'
+                  ? 'Proses pemindaian dibatalkan oleh pengguna. Anda dapat menjalankan scan ulang kapan saja.'
+                  : formatFriendlyScanFailure(scan.error_message)}
               </p>
             </div>
           </div>

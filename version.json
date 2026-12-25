@@ -1,9 +1,17 @@
 {
-  "version": "7.0.2",
-  "codename": "Hotfix Cookie Domain Scope",
+  "version": "7.0.3",
+  "codename": "Human-Friendly Scan Error Messages",
   "engine": "BugScout Engine v7.0 + SAST v7 + Bot v6",
   "releasedAt": "2026-12-25",
   "changelog": [
+    {
+      "version": "7.0.3",
+      "date": "2026-12-25",
+      "codename": "Human-Friendly Scan Error Messages",
+      "highlights": [
+        "Semua pesan error scan di worker & halaman detail scan kini diterjemahkan otomatis ke Bahasa Indonesia yang jelas dan mudah dipahami (tidak lagi menampilkan istilah error kode JavaScript seperti 'is not defined' atau 'ENOTFOUND')."
+      ]
+    },
     {
       "version": "7.0.2",
       "date": "2026-12-25",

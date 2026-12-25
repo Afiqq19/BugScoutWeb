@@ -364,12 +364,40 @@ export async function executeScanJob({ scanJobId, notifyChannel = 'email' }) {
     return { status: 'completed', score: scoreResult.score, grade: scoreResult.grade };
   } catch (err) {
     console.error(`[Worker] Scan #${scanJobId} gagal:`, err.message);
+    const friendlyMessage = formatFriendlyScanError(err.message);
     await query(
       "UPDATE scan_jobs SET status = 'failed', error_message = ?, finished_at = NOW() WHERE id = ?",
-      [err.message.slice(0, 1000), scanJobId]
+      [friendlyMessage.slice(0, 1000), scanJobId]
     );
     throw err;
   }
+}
+
+function formatFriendlyScanError(rawMessage) {
+  const msg = String(rawMessage || '').trim();
+  const lower = msg.toLowerCase();
+
+  if (/enotfound|eai_again|getaddrinfo/i.test(lower)) {
+    return 'Domain website tidak dapat ditemukan (DNS tidak merespons atau alamat domain salah).';
+  }
+  if (/econnrefused|econnreset|socket hang up/i.test(lower)) {
+    return 'Server website tujuan menolak atau memutus koneksi (kemungkinan server sedang mati atau diblokir firewall).';
+  }
+  if (/etimedout|timeout|aborted/i.test(lower)) {
+    return 'Koneksi ke website tujuan terlalu lama (timeout). Coba ulangi beberapa saat lagi atau pastikan website sedang online.';
+  }
+  if (/certificate|ssl|tls|unable to verify/i.test(lower)) {
+    return 'Terjadi kendala sertifikat SSL/HTTPS pada website tujuan sehingga koneksi aman gagal dibuat.';
+  }
+  if (/ssrf|private ip|localhost|127\.0\.0\.1/i.test(lower)) {
+    return 'Alamat tujuan diblokir oleh proteksi keamanan SSRF karena mengarah ke jaringan lokal/privat.';
+  }
+  if (/is not defined|cannot access|cannot read properties|referenceerror|typeerror|syntaxerror/i.test(lower)) {
+    return 'Terjadi gangguan internal pada modul pemindai. Silakan perbarui aplikasi atau klik "Coba Scan Ulang".';
+  }
+  return msg
+    ? `Pemindaian terhenti karena kendala koneksi atau respons server (${msg.slice(0, 160)}). Silakan coba Scan Ulang.`
+    : 'Pemindaian gagal diselesaikan. Silakan klik Coba Scan Ulang.';
 }
 
 async function handleCancelled(scanJobId) {
