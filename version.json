@@ -1,9 +1,17 @@
 {
-  "version": "8.9.1",
+  "version": "8.9.2",
   "codename": "Public SEO Landing Page & Google Indexing Setup",
   "engine": "BugScout Engine v8.5 + Socket.IO Real-time + Gemini AI Support",
   "releasedAt": "2026-12-26",
   "changelog": [
+    {
+      "version": "8.9.2",
+      "date": "2026-12-26",
+      "codename": "Public SEO Landing Page & Google Indexing Setup",
+      "highlights": [
+        "Perbesar lockup logo BugScout, perjelas menu navbar (+ mobile menu), dan ubah tombol kanan atas menjadi Login"
+      ]
+    },
     {
       "version": "8.9.1",
       "date": "2026-12-26",

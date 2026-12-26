@@ -13,7 +13,8 @@ import {
   FileText,
   Lock,
   Loader2,
-  Zap,
+  LogIn,
+  Menu,
   FileDown,
   X,
 } from 'lucide-react';
@@ -77,12 +78,13 @@ export default function LandingPage() {
 
   const [googleClientId, setGoogleClientId] = useState('');
   const [plans, setPlans] = useState([]);
-  const [versionTag, setVersionTag] = useState('v8.9.0');
+  const [versionTag, setVersionTag] = useState('v8.9.1');
   const [googleScriptError, setGoogleScriptError] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const [openFaq, setOpenFaq] = useState(0);
   const [legalModal, setLegalModal] = useState(null); // 'terms' | 'privacy' | null
+  const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
 
   const googleBtnRef = useRef(null);
   const loginCardRef = useRef(null);
@@ -183,46 +185,125 @@ export default function LandingPage() {
 
       {/* Public Navbar (Khusus Pengguna — tanpa tautan Admin) */}
       <header className="sticky top-0 z-40 bg-slate-950/95 border-b border-slate-800/85">
-        <div className="max-w-7xl mx-auto px-4 sm:px-8 h-16 flex items-center justify-between gap-4">
-          <a href="#top" className="flex items-center gap-3 shrink-0">
+        <div className="max-w-7xl mx-auto px-4 sm:px-8 h-20 flex items-center justify-between gap-4">
+          <a href="#top" className="flex items-center gap-3 sm:gap-3.5 shrink-0">
             <img
-              src="/assets/branding/bugscout-logo.svg"
-              alt="BugScoutWeb — Web Vulnerability Scanner"
-              className="h-9 sm:h-10 w-auto rounded-xl border border-cyan-500/25 shadow"
+              src="/assets/branding/bugscout-icon.svg"
+              alt="Logo BugScoutWeb"
+              className="h-11 w-11 sm:h-12 sm:w-12 shrink-0 drop-shadow-[0_0_12px_rgba(34,211,238,0.28)]"
             />
+            <div className="flex flex-col">
+              <span className="text-xl sm:text-[26px] font-black tracking-tight leading-none">
+                <span className="text-[#ff5a4d]">Bug</span>
+                <span className="text-white">Scout</span>
+              </span>
+              <span className="text-[9px] sm:text-[10px] font-bold tracking-[0.2em] text-cyan-300 uppercase mt-1 leading-none">
+                WEB VULNERABILITY SCANNER
+              </span>
+            </div>
           </a>
 
-          <nav className="hidden md:flex items-center gap-6 text-xs font-semibold text-slate-300">
-            <a href="#fitur" className="hover:text-cyan-300 transition">
-              Fitur Utama
+          <nav className="hidden md:flex items-center gap-1 lg:gap-2 text-sm font-semibold text-slate-300">
+            <a
+              href="#fitur"
+              className="px-3.5 py-2 rounded-xl hover:bg-slate-800/75 hover:text-cyan-300 transition"
+            >
+              Fitur
             </a>
-            <a href="#cara-kerja" className="hover:text-cyan-300 transition">
+            <a
+              href="#cara-kerja"
+              className="px-3.5 py-2 rounded-xl hover:bg-slate-800/75 hover:text-cyan-300 transition"
+            >
               Cara Kerja
             </a>
-            <a href="#paket" className="hover:text-cyan-300 transition">
-              Paket &amp; Harga QRIS
+            <a
+              href="#paket"
+              className="px-3.5 py-2 rounded-xl hover:bg-slate-800/75 hover:text-cyan-300 transition"
+            >
+              Paket &amp; Harga
             </a>
-            <a href="#faq" className="hover:text-cyan-300 transition">
+            <a
+              href="#faq"
+              className="px-3.5 py-2 rounded-xl hover:bg-slate-800/75 hover:text-cyan-300 transition"
+            >
               FAQ
             </a>
             <button
               type="button"
               onClick={() => setLegalModal('terms')}
-              className="hover:text-cyan-300 transition"
+              className="px-3.5 py-2 rounded-xl hover:bg-slate-800/75 hover:text-cyan-300 transition"
             >
               Ketentuan
             </button>
           </nav>
 
-          <button
-            type="button"
-            onClick={scrollToLogin}
-            className="btn-primary text-xs py-2 px-4 shrink-0"
-          >
-            <Zap className="h-3.5 w-3.5" />
-            Mulai / Login Google
-          </button>
+          <div className="flex items-center gap-2.5 shrink-0">
+            <button
+              type="button"
+              onClick={() => setMobileMenuOpen((prev) => !prev)}
+              aria-label="Toggle menu navigasi"
+              className="md:hidden p-2.5 rounded-xl bg-slate-900 border border-slate-800 text-slate-300 hover:text-cyan-300"
+            >
+              {mobileMenuOpen ? <X className="h-5 w-5" /> : <Menu className="h-5 w-5" />}
+            </button>
+
+            <button
+              type="button"
+              onClick={() => {
+                setMobileMenuOpen(false);
+                scrollToLogin();
+              }}
+              className="btn-primary text-sm font-bold py-2.5 px-5 shrink-0"
+            >
+              <LogIn className="h-4 w-4" />
+              Login
+            </button>
+          </div>
         </div>
+
+        {/* Menu Navigasi Mobile */}
+        {mobileMenuOpen && (
+          <div className="md:hidden border-t border-slate-800/80 bg-slate-950 px-4 py-3 flex flex-col gap-1 text-sm font-semibold text-slate-200">
+            <a
+              href="#fitur"
+              onClick={() => setMobileMenuOpen(false)}
+              className="px-3 py-2.5 rounded-xl hover:bg-slate-900 hover:text-cyan-300"
+            >
+              Fitur
+            </a>
+            <a
+              href="#cara-kerja"
+              onClick={() => setMobileMenuOpen(false)}
+              className="px-3 py-2.5 rounded-xl hover:bg-slate-900 hover:text-cyan-300"
+            >
+              Cara Kerja
+            </a>
+            <a
+              href="#paket"
+              onClick={() => setMobileMenuOpen(false)}
+              className="px-3 py-2.5 rounded-xl hover:bg-slate-900 hover:text-cyan-300"
+            >
+              Paket &amp; Harga
+            </a>
+            <a
+              href="#faq"
+              onClick={() => setMobileMenuOpen(false)}
+              className="px-3 py-2.5 rounded-xl hover:bg-slate-900 hover:text-cyan-300"
+            >
+              FAQ
+            </a>
+            <button
+              type="button"
+              onClick={() => {
+                setMobileMenuOpen(false);
+                setLegalModal('terms');
+              }}
+              className="px-3 py-2.5 rounded-xl text-left hover:bg-slate-900 hover:text-cyan-300"
+            >
+              Ketentuan
+            </button>
+          </div>
+        )}
       </header>
 
       <main id="top" className="relative z-10 max-w-7xl mx-auto px-4 sm:px-8 py-10 lg:py-16 space-y-20">
@@ -474,7 +555,7 @@ export default function LandingPage() {
                       onClick={scrollToLogin}
                       className="btn-primary w-full py-2.5 text-xs"
                     >
-                      Pilih &amp; Login Google
+                      Pilih Paket
                     </button>
                   </div>
                 );
