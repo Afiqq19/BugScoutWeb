@@ -68,11 +68,11 @@ export const BILLING_PLANS = [
     auditCredits: 30,
     unlockDefense: true,
     durationDays: 30,
-    description: 'Untuk developer & agensi: hingga 30x Scan Website + 30x Audit Kodingan + Unlimited Penanganan Celah selama 30 hari.',
+    description: 'Untuk developer & agensi: maksimal 30x Scan Website + 30x Audit Kodingan + Unlimited Penanganan Celah. Masa aktif tepat 30 hari (seluruh sisa kuota hangus setelah 1 bulan meski baru 1x scan).',
     features: [
-      '30x Scan Website (URL) & 30x Audit Kodingan SAST/CVE',
-      'Unlimited Akses Penanganan Celah & PDF Eksekutif (30 Hari)',
-      'Riwayat Perbandingan Scan (Baru / Masih Ada / Diperbaiki)',
+      'Status ★ MEMBER PRO selama 30 Hari penuh',
+      'Hingga 30x Scan Website & 30x Audit Kodingan SAST/CVE',
+      'Masa aktif tepat 30 hari (sisa kuota otomatis hangus saat habis bulan)',
     ],
   },
 ];
@@ -158,6 +158,41 @@ export function generateOrderCode() {
 }
 
 /**
+ * Sinkronisasi masa aktif paket (terutama Paket Bulanan 30 hari):
+ * Jika plan_expires_at sudah lewat, SELURUH sisa kuota & status Member langsung hangus (0)
+ * meskipun paket baru dipakai 1x scan.
+ */
+export async function syncUserPlanExpiration(userRecord) {
+  if (!userRecord || userRecord.role === 'admin') return userRecord;
+  if (!userRecord.plan_expires_at) return userRecord;
+
+  const expiresMs = new Date(userRecord.plan_expires_at).getTime();
+  if (Number.isNaN(expiresMs) || expiresMs > Date.now()) {
+    return userRecord;
+  }
+
+  await query(
+    `UPDATE users
+     SET scan_credits = 0,
+         audit_credits = 0,
+         defense_access = 0,
+         active_plan = NULL,
+         plan_expires_at = NULL
+     WHERE id = ?`,
+    [userRecord.id]
+  );
+
+  return {
+    ...userRecord,
+    scan_credits: 0,
+    audit_credits: 0,
+    defense_access: 0,
+    active_plan: null,
+    plan_expires_at: null,
+  };
+}
+
+/**
  * Mengaktifkan paket yang telah dibayar (dipanggil oleh ACC Admin atau Webhook Payment Gateway)
  */
 export async function activatePaidOrder(orderId, approvedByUserId = null, adminNote = '') {
@@ -175,13 +210,14 @@ export async function activatePaidOrder(orderId, approvedByUserId = null, adminN
     throw new Error('Paket pada order tidak valid.');
   }
 
-  const [userRow] = await query(
-    'SELECT id, scan_credits, audit_credits, defense_access, plan_expires_at FROM users WHERE id = ? LIMIT 1',
+  const [rawUserRow] = await query(
+    'SELECT id, role, scan_credits, audit_credits, defense_access, active_plan, plan_expires_at FROM users WHERE id = ? LIMIT 1',
     [order.user_id]
   );
-  if (!userRow) {
+  if (!rawUserRow) {
     throw new Error('Akun pengguna pemilik order tidak ditemukan.');
   }
+  const userRow = await syncUserPlanExpiration(rawUserRow);
 
   const nextScanCredits = Number(userRow.scan_credits || 0) + Number(plan.scanCredits || 0);
   const nextAuditCredits = Number(userRow.audit_credits || 0) + Number(plan.auditCredits || 0);

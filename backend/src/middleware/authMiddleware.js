@@ -1,6 +1,7 @@
 import jwt from 'jsonwebtoken';
 import { env } from '../config/env.js';
 import { query } from '../config/database.js';
+import { syncUserPlanExpiration } from '../services/billingService.js';
 import { AppError } from './errorHandler.js';
 
 export async function requireAuth(req, res, next) {
@@ -33,17 +34,13 @@ export async function requireAuth(req, res, next) {
       throw new AppError('Pengguna tidak ditemukan.', 401, 'USER_NOT_FOUND');
     }
 
-    const row = users[0];
-    const planExpired =
-      row.active_plan === 'complete_monthly' &&
-      row.plan_expires_at &&
-      new Date(row.plan_expires_at).getTime() < Date.now();
+    const row = await syncUserPlanExpiration(users[0]);
 
     req.user = {
       ...row,
       face_enrolled: Boolean(row.face_enrolled),
       defense_access:
-        row.role === 'admin' ? true : planExpired ? false : Boolean(row.defense_access),
+        row.role === 'admin' ? true : Boolean(row.defense_access),
       scan_credits: Number(row.scan_credits || 0),
       audit_credits: Number(row.audit_credits || 0),
     };

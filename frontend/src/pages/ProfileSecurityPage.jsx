@@ -162,9 +162,37 @@ export default function ProfileSecurityPage() {
   async function handleUploadQrisFile(e) {
     const file = e.target.files?.[0];
     if (!file) return;
+    setBillingMsg(null);
     const reader = new FileReader();
     reader.onload = () => {
-      setQrisImageInput(String(reader.result || ''));
+      const img = new Image();
+      img.onload = () => {
+        const maxDim = 1100;
+        let w = img.width;
+        let h = img.height;
+        if (w > maxDim || h > maxDim) {
+          const ratio = Math.min(maxDim / w, maxDim / h);
+          w = Math.round(w * ratio);
+          h = Math.round(h * ratio);
+        }
+        const canvas = document.createElement('canvas');
+        canvas.width = w;
+        canvas.height = h;
+        const ctx = canvas.getContext('2d');
+        ctx.fillStyle = '#ffffff';
+        ctx.fillRect(0, 0, w, h);
+        ctx.drawImage(img, 0, 0, w, h);
+        const compressed = canvas.toDataURL('image/jpeg', 0.88);
+        setQrisImageInput(compressed);
+        setBillingMsg({
+          type: 'success',
+          text: 'Gambar QRIS siap! Klik tombol "Simpan Pengaturan QRIS, AI & Google" di bawah untuk menyimpan ke server.',
+        });
+      };
+      img.onerror = () => {
+        setQrisImageInput(String(reader.result || ''));
+      };
+      img.src = String(reader.result || '');
     };
     reader.readAsDataURL(file);
   }
@@ -1136,6 +1164,23 @@ export default function ProfileSecurityPage() {
                 <Save className="h-4 w-4" />
                 {savingBillingSettings ? 'Menyimpan...' : 'Simpan Pengaturan QRIS, AI & Google'}
               </button>
+
+              {billingMsg && (
+                <div
+                  className={`rounded-xl px-3.5 py-2.5 text-xs border flex items-center gap-2 ${
+                    billingMsg.type === 'success'
+                      ? 'bg-emerald-500/15 border-emerald-500/45 text-emerald-200'
+                      : 'bg-rose-500/15 border-rose-500/45 text-rose-200'
+                  }`}
+                >
+                  {billingMsg.type === 'success' ? (
+                    <CheckCircle2 className="h-4 w-4 text-emerald-400 shrink-0" />
+                  ) : (
+                    <AlertTriangle className="h-4 w-4 text-rose-400 shrink-0" />
+                  )}
+                  <span>{billingMsg.text}</span>
+                </div>
+              )}
             </form>
 
             {/* Daftar Order Masuk & ACC 1-Klik */}

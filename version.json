@@ -1,9 +1,20 @@
 {
-  "version": "8.2.0",
-  "codename": "AI QRIS Vision & Anti-Reuse Fraud Guard",
+  "version": "8.2.1",
+  "codename": "Google Button Fix & Strict 30-Day Member Pro",
   "engine": "BugScout Engine v8.2 + AI QRIS Verifier",
   "releasedAt": "2026-12-26",
   "changelog": [
+    {
+      "version": "8.2.1",
+      "date": "2026-12-26",
+      "codename": "Google Button Fix & Strict 30-Day Member Pro",
+      "highlights": [
+        "Perbaikan tombol Login Akun Google agar langsung muncul setelah intro 3D selesai (perbaikan dependensi render setelah splash intro).",
+        "Status Member Pro kini khusus bagi yang berlangganan Paket Bulanan (30 Hari); akun baru sebelum bayar berstatus Belum Member / Eceran.",
+        "Penegakan masa aktif 1 bulan (syncUserPlanExpiration): tepat saat 30 hari berakhir, sisa kuota scan/audit & status Member Pro langsung hangus menjadi 0 meskipun baru dipakai 1x scan.",
+        "Kompresi otomatis gambar QRIS di panel Admin + banner tanda berhasil langsung tampil di sebelah tombol Simpan."
+      ]
+    },
     {
       "version": "8.2.0",
       "date": "2026-12-26",

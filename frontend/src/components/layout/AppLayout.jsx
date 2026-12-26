@@ -27,7 +27,7 @@ import { api } from '../../services/api.js';
 
 const USER_NAV_GROUPS = [
   {
-    title: 'Member Workspace',
+    title: 'Menu Utama',
     items: [
       { to: '/dashboard', label: 'Dashboard', icon: LayoutDashboard },
       { to: '/targets', label: 'Scan Website (URL)', icon: Crosshair },
@@ -115,7 +115,18 @@ export default function AppLayout({ children }) {
         (location.pathname.startsWith('/scans/') ? 'Laporan Detail Pemindaian' : 'BugScoutWeb Console');
 
   const isAdmin = user?.role === 'admin';
-  const navGroups = isAdmin ? ADMIN_NAV_GROUPS : USER_NAV_GROUPS;
+  const isMonthlyMember =
+    !isAdmin &&
+    user?.active_plan === 'complete_monthly' &&
+    (!user?.plan_expires_at || new Date(user.plan_expires_at).getTime() > Date.now());
+  const navGroups = isAdmin
+    ? ADMIN_NAV_GROUPS
+    : [
+        {
+          ...USER_NAV_GROUPS[0],
+          title: isMonthlyMember ? '★ Member Pro Area' : 'Menu Utama',
+        },
+      ];
 
   function handleLogout() {
     const wasAdmin = user?.role === 'admin';
@@ -272,8 +283,14 @@ export default function AppLayout({ children }) {
                 <CreditCard className="h-3.5 w-3.5 text-cyan-400" />
                 Paket &amp; QRIS
               </span>
-              <span className="text-[10px] px-1.5 py-0.5 rounded bg-cyan-500/20 text-cyan-200">
-                Top-Up
+              <span
+                className={`text-[10px] px-1.5 py-0.5 rounded font-bold ${
+                  isMonthlyMember
+                    ? 'bg-emerald-500/25 text-emerald-300'
+                    : 'bg-cyan-500/20 text-cyan-200'
+                }`}
+              >
+                {isMonthlyMember ? 'MEMBER PRO' : 'BELUM MEMBER'}
               </span>
             </div>
             <div className="text-[11px] text-slate-300 font-mono">
@@ -290,7 +307,7 @@ export default function AppLayout({ children }) {
             </div>
             <div className="min-w-0">
               <div className="text-xs font-bold text-white truncate group-hover:text-cyan-300 transition">
-                {user?.name || 'Member'}
+                {user?.name || 'Akun Google'}
               </div>
               <div className="text-[11px] font-mono text-cyan-400/90 truncate">
                 {isAdmin ? `@${user?.username || 'admin'}` : user?.email}

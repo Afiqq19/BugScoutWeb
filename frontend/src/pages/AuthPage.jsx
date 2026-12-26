@@ -98,10 +98,13 @@ export default function AuthPage({ portal = 'user' }) {
     }
   }, [isAdminPortal]);
 
-  // Muat & render tombol Google Identity Services khusus di Portal Pengguna
+  // Muat & render tombol Google Identity Services khusus di Portal Akun Google (setelah 3D Intro selesai!)
+  const [googleScriptError, setGoogleScriptError] = useState(false);
+
   useEffect(() => {
-    if (isAdminPortal || !googleClientId || !googleBtnRef.current) return;
+    if (isAdminPortal || showIntro || !googleClientId || !googleBtnRef.current) return;
     let cancelled = false;
+    setGoogleScriptError(false);
 
     const initGoogleButton = () => {
       if (cancelled || !window.google?.accounts?.id || !googleBtnRef.current) return;
@@ -125,7 +128,7 @@ export default function AuthPage({ portal = 'user' }) {
       window.google.accounts.id.renderButton(googleBtnRef.current, {
         theme: 'filled_black',
         size: 'large',
-        width: 320,
+        width: 310,
         text: 'signin_with',
         shape: 'pill',
       });
@@ -143,6 +146,9 @@ export default function AuthPage({ portal = 'user' }) {
         s.async = true;
         s.defer = true;
         s.onload = initGoogleButton;
+        s.onerror = () => {
+          if (!cancelled) setGoogleScriptError(true);
+        };
         document.head.appendChild(s);
       }
     }
@@ -150,7 +156,7 @@ export default function AuthPage({ portal = 'user' }) {
     return () => {
       cancelled = true;
     };
-  }, [isAdminPortal, googleClientId]);
+  }, [isAdminPortal, googleClientId, showIntro]);
 
   // Countdown timer untuk lockout 5 menit
   useEffect(() => {
@@ -288,7 +294,7 @@ export default function AuthPage({ portal = 'user' }) {
               />
               <p className="text-xs text-slate-400">
                 {!isAdminPortal
-                  ? 'Member Workspace — Masuk Akun Google untuk Scan Website & Audit Kodingan'
+                  ? 'Portal Scan & Audit Keamanan — Masuk dengan Akun Google'
                   : step === 'face_verify'
                   ? 'Portal Admin — Verifikasi Wajah Biometrik untuk Masuk Beranda'
                   : step === 'face_enroll'
@@ -307,13 +313,18 @@ export default function AuthPage({ portal = 'user' }) {
 
                 <div className="rounded-2xl bg-slate-900/90 border border-cyan-500/25 p-5 text-center space-y-4">
                   <div className="text-xs text-slate-300 leading-relaxed">
-                    Masuk langsung dengan <strong>Akun Google</strong> Anda untuk mendapatkan ruang
-                    kerja &amp; riwayat pribadi (Scan Website, Audit Kodingan Lokal, &amp; Penanganan Celah).
+                    Masuk dengan <strong>Akun Google</strong> Anda untuk masuk ke dashboard &amp;
+                    memilih paket Scan Website / Audit Kodingan / Member Bulanan via QRIS.
                   </div>
 
                   {googleClientId ? (
-                    <div className="flex flex-col items-center justify-center gap-2 min-h-[46px]">
-                      <div ref={googleBtnRef} />
+                    <div className="flex flex-col items-center justify-center gap-2 min-h-[48px]">
+                      <div ref={googleBtnRef} className="flex justify-center" />
+                      {googleScriptError && (
+                        <div className="text-[11px] text-rose-300">
+                          Gagal memuat script Google Sign-In. Pastikan koneksi internet &amp; nonaktifkan pemblokir Google script, lalu muat ulang halaman.
+                        </div>
+                      )}
                       {busy && (
                         <div className="text-xs text-cyan-300 flex items-center gap-1.5">
                           <Loader2 className="h-3.5 w-3.5 animate-spin" /> Memverifikasi akun Google...
@@ -549,7 +560,7 @@ export default function AuthPage({ portal = 'user' }) {
             <div className="pt-3 border-t border-slate-800/70 text-center text-[11px] text-slate-500">
               {isAdminPortal
                 ? 'Private Admin Console • Biometrik AES-256-GCM • Wajib Login Ulang Saat Tutup Tab'
-                : 'Member Workspace Terisolasi • Wajib Login Ulang Saat Tutup Tab • QRIS'}
+                : 'Ruang Kerja Terisolasi • Wajib Login Ulang Saat Tutup Tab • Bayar via QRIS'}
             </div>
           </div>
         </div>

@@ -64,6 +64,15 @@ export default function DashboardPage() {
   const sev = m.severityBreakdown || { critical: 0, high: 0, medium: 0, low: 0 };
   const totalSev = Math.max(1, sev.critical + sev.high + sev.medium + sev.low);
 
+  const isAdmin = user?.role === 'admin';
+  const isMonthlyMember =
+    !isAdmin &&
+    user?.active_plan === 'complete_monthly' &&
+    (!user?.plan_expires_at || new Date(user.plan_expires_at).getTime() > Date.now());
+  const hasAnyCredits =
+    !isAdmin &&
+    ((user?.scan_credits ?? 0) > 0 || (user?.audit_credits ?? 0) > 0 || Boolean(user?.defense_access));
+
   const severityBars = [
     { label: 'Critical', count: sev.critical, color: 'bg-rose-500', text: 'text-rose-300' },
     { label: 'High', count: sev.high, color: 'bg-orange-500', text: 'text-orange-300' },
@@ -84,17 +93,27 @@ export default function DashboardPage() {
             <div>
               <span className="inline-flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-wider text-cyan-300 bg-cyan-500/10 border border-cyan-400/30 px-3 py-1 rounded-full">
                 <Radar className="h-3 w-3 animate-pulse" />{' '}
-                {user?.role === 'admin' ? 'Security Command Center' : 'Member Security Workspace'}
+                {isAdmin
+                  ? 'Security Command Center'
+                  : isMonthlyMember
+                  ? '★ Member Pro Aktif (30 Hari)'
+                  : hasAnyCredits
+                  ? 'Paket Eceran Aktif'
+                  : 'Akun Google • Belum Member'}
               </span>
               <h1 className="text-2xl sm:text-3xl font-black tracking-tight text-white mt-3">
-                {user?.role === 'admin'
+                {isAdmin
                   ? 'Pantau & Lindungi Website Anda Secara Real-Time'
-                  : `Selamat Datang, ${user?.name || 'Member'}`}
+                  : isMonthlyMember
+                  ? `Selamat Datang, Member Pro ${user?.name || ''}`
+                  : `Halo, ${user?.name || 'Pengunjung'} — Pilih Paket atau Daftar Member`}
               </h1>
               <p className="text-sm text-slate-300 mt-1.5 leading-relaxed">
-                {user?.role === 'admin'
+                {isAdmin
                   ? 'Audit otomatis 7 modul keamanan, bot Playwright berscreenshot, export PDF, serta prompt perbaikan siap-salin untuk AI coding Anda.'
-                  : 'Kelola kuota Scan Website, Audit Kodingan Lokal (SAST), dan Panduan Penanganan Celah dalam ruang kerja pribadi Anda yang terisolasi.'}
+                  : isMonthlyMember
+                  ? 'Status Member Pro Anda aktif (berlaku 30 hari penuh, sisa kuota otomatis hangus saat masa aktif berakhir meski baru 1x scan).'
+                  : 'Akun Anda saat ini belum berstatus Member. Beli kuota satuan atau aktifkan Paket Komplit Pro (Bulanan 30 Hari) lewat QRIS untuk menjadi Member Pro.'}
               </p>
             </div>
 
@@ -133,13 +152,32 @@ export default function DashboardPage() {
         </div>
       </div>
 
-      {/* Banner Kuota Khusus Member Google */}
-      {user?.role !== 'admin' && (
-        <div className="glass-panel p-4 sm:p-5 border-cyan-500/30 flex flex-col md:flex-row md:items-center justify-between gap-4">
+      {/* Banner Status Akun & Kuota (Non-Admin) */}
+      {!isAdmin && (
+        <div
+          className={`glass-panel p-4 sm:p-5 flex flex-col md:flex-row md:items-center justify-between gap-4 ${
+            isMonthlyMember ? 'border-emerald-500/45 bg-emerald-950/15' : 'border-cyan-500/30'
+          }`}
+        >
           <div className="space-y-1">
-            <div className="text-xs font-bold uppercase tracking-wider text-cyan-300 flex items-center gap-1.5">
+            <div className="text-xs font-bold uppercase tracking-wider text-cyan-300 flex items-center gap-2 flex-wrap">
               <CreditCard className="h-3.5 w-3.5" />
-              Dompet Kuota &amp; Paket Member ({user?.email})
+              <span>Status Akun ({user?.email}):</span>
+              <span
+                className={`px-2 py-0.5 rounded-full text-[10px] font-extrabold ${
+                  isMonthlyMember
+                    ? 'bg-emerald-500/20 text-emerald-300 border border-emerald-400/40'
+                    : hasAnyCredits
+                    ? 'bg-cyan-500/20 text-cyan-200 border border-cyan-400/40'
+                    : 'bg-amber-500/20 text-amber-200 border border-amber-400/40'
+                }`}
+              >
+                {isMonthlyMember
+                  ? `★ MEMBER PRO s/d ${new Date(user.plan_expires_at).toLocaleDateString('id-ID')}`
+                  : hasAnyCredits
+                  ? 'PAKET ECERAN (BELUM MEMBER)'
+                  : 'BELUM MEMBER (FREE)'}
+              </span>
             </div>
             <div className="text-xs text-slate-300 flex flex-wrap items-center gap-3 pt-0.5">
               <span>
@@ -156,11 +194,19 @@ export default function DashboardPage() {
                   {user?.defense_access ? 'Aktif' : 'Belum Dibuka'}
                 </strong>
               </span>
+              {isMonthlyMember && (
+                <>
+                  <span>•</span>
+                  <span className="text-[11px] text-amber-200">
+                    Hangus otomatis 1 bulan walau baru 1x scan
+                  </span>
+                </>
+              )}
             </div>
           </div>
           <Link to="/billing" className="btn-primary text-xs shrink-0">
             <CreditCard className="h-4 w-4" />
-            Isi Kuota / Beli Paket QRIS
+            {isMonthlyMember ? 'Perpanjang Member Pro' : 'Bayar Paket / Daftar Member'}
           </Link>
         </div>
       )}

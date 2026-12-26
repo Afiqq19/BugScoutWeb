@@ -6,7 +6,7 @@ import { env } from '../config/env.js';
 import { AppError, asyncHandler } from '../middleware/errorHandler.js';
 import { getUserDailyQuotaStatus } from '../middleware/quotaMiddleware.js';
 import { recordAuditLog } from '../services/auditService.js';
-import { getActiveGoogleClientId } from '../services/billingService.js';
+import { getActiveGoogleClientId, syncUserPlanExpiration } from '../services/billingService.js';
 import { decryptSecret, encryptSecret } from '../utils/crypto.js';
 import {
   LOCKOUT_DURATION_MS,
@@ -193,6 +193,8 @@ export const googleLogin = asyncHandler(async (req, res) => {
     const refreshed = await query('SELECT * FROM users WHERE id = ? LIMIT 1', [userRecord.id]);
     userRecord = refreshed[0];
   }
+
+  userRecord = await syncUserPlanExpiration(userRecord);
 
   const user = {
     id: userRecord.id,
@@ -390,6 +392,8 @@ export const verifyFaceLogin = asyncHandler(async (req, res) => {
   // Wajah cocok -> reset counter, buat JWT, langsung masuk ke Beranda!
   await resetAuthLockout(admin.id);
 
+  userRecord = await syncUserPlanExpiration(userRecord);
+
   const user = {
     id: admin.id,
     name: admin.name,
@@ -481,6 +485,8 @@ export const login = asyncHandler(async (req, res) => {
   await resetAuthLockout(userRecord.id);
 
   const faceEnrolled = Boolean(userRecord.face_descriptor_encrypted);
+  userRecord = await syncUserPlanExpiration(userRecord);
+
   const user = {
     id: userRecord.id,
     name: userRecord.name,
