@@ -13,6 +13,9 @@ function lazyWithRetry(importer, chunkKey) {
     const storageKey = `bugscout_chunk_retry_${chunkKey}`;
     try {
       const mod = await importer();
+      if (!mod || !mod.default) {
+        throw new Error('STALE_MODULE_CHUNK');
+      }
       try {
         sessionStorage.removeItem(storageKey);
       } catch {
@@ -71,6 +74,25 @@ const BillingPage = lazyWithRetry(() => import('./pages/BillingPage.jsx'), 'bill
 const SupportCenterPage = lazyWithRetry(() => import('./pages/SupportCenterPage.jsx'), 'help');
 const AdminUsersChatPage = lazyWithRetry(() => import('./pages/AdminUsersChatPage.jsx'), 'users_chat');
 
+function formatFriendlyErrorMessage(rawMessage) {
+  const msg = String(rawMessage || '').trim();
+  const lower = msg.toLowerCase();
+  if (
+    !msg ||
+    lower.includes("reading 'default'") ||
+    lower.includes('dynamically imported module') ||
+    lower.includes('loading chunk') ||
+    lower.includes('chunkloaderror') ||
+    lower.includes('stale_module_chunk')
+  ) {
+    return 'Berkas halaman di browser masih memakai versi lama karena server baru saja diperbarui. Silakan klik tombol di bawah untuk mengambil versi terbaru.';
+  }
+  if (lower.includes('failed to fetch') || lower.includes('networkerror')) {
+    return 'Koneksi ke server terputus sesaat atau server sedang restart update. Tunggu 3 detik lalu klik muat ulang.';
+  }
+  return `Terjadi kendala saat memuat tampilan halaman (${msg}).`;
+}
+
 class AppErrorBoundary extends Component {
   constructor(props) {
     super(props);
@@ -80,7 +102,7 @@ class AppErrorBoundary extends Component {
   static getDerivedStateFromError(error) {
     return {
       hasError: true,
-      message: error?.message || 'Terjadi pembaruan modul aplikasi.',
+      message: formatFriendlyErrorMessage(error?.message),
     };
   }
 
@@ -96,15 +118,17 @@ class AppErrorBoundary extends Component {
             />
             <h2 className="text-lg font-bold text-white">Pembaruan Versi Terdeteksi</h2>
             <p className="text-xs text-slate-300 leading-relaxed">
-              BugScoutWeb baru saja diperbarui di server atau modul halaman gagal dimuat. Klik tombol
-              di bawah untuk memuat ulang versi terbaru dengan bersih.
+              {this.state.message}
             </p>
-            <p className="text-[11px] font-mono text-rose-300/80 break-all">{this.state.message}</p>
             <button
               type="button"
               onClick={() => {
                 try {
-                  sessionStorage.clear();
+                  Object.keys(sessionStorage).forEach((k) => {
+                    if (k.startsWith('bugscout_chunk_retry_') || k === 'bugscout_vite_preload_reload') {
+                      sessionStorage.removeItem(k);
+                    }
+                  });
                 } catch {
                   // ignore
                 }

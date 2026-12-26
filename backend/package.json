@@ -1,6 +1,6 @@
 {
   "name": "bugscoutweb-backend",
-  "version": "8.7.2",
+  "version": "8.7.3",
   "description": "BugScoutWeb REST API Server (Express + MariaDB + Redis/BullMQ + AI + PDF)",
   "type": "module",
   "main": "src/index.js",

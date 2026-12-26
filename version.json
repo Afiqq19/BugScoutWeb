@@ -1,9 +1,18 @@
 {
-  "version": "8.7.2",
-  "codename": "Clickable No. Reg Deep-Link to Last Payers",
+  "version": "8.7.3",
+  "codename": "Indonesian Chunk Reload & Stale Module Guard",
   "engine": "BugScout Engine v8.5 + Socket.IO Real-time + Gemini AI Support",
   "releasedAt": "2026-12-26",
   "changelog": [
+    {
+      "version": "8.7.3",
+      "date": "2026-12-26",
+      "codename": "Indonesian Chunk Reload & Stale Module Guard",
+      "highlights": [
+        "Menerjemahkan pesan error chunk usang (seperti 'Cannot read properties of undefined (reading default)') ke Bahasa Indonesia yang jelas di layar Pembaruan Versi Terdeteksi.",
+        "Menjaga sesi login tetap aman saat tombol 'Muat Ulang Versi Terbaru' diklik (hanya menghapus flag retry chunk, tidak menghapus token sesi)."
+      ]
+    },
     {
       "version": "8.7.2",
       "date": "2026-12-26",
