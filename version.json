@@ -1,9 +1,17 @@
 {
-  "version": "8.3.7",
-  "codename": "Hotfix Admin Face & Password Login",
-  "engine": "BugScout Engine v8.3 + Dynamic QRIS + AI Verifier",
+  "version": "8.3.8",
+  "codename": "Gemini 3.8 Flash Vision & Auto-Fallback",
+  "engine": "BugScout Engine v8.3 + Gemini 3.8 Flash AI",
   "releasedAt": "2026-12-26",
   "changelog": [
+    {
+      "version": "8.3.8",
+      "date": "2026-12-26",
+      "codename": "Gemini 3.8 Flash Vision & Auto-Fallback",
+      "highlights": [
+        "Upgrade model AI Scanner Struk QRIS & AI Security Report dari gemini-2.0-flash (shut down) ke gemini-3.8-flash dengan fallback otomatis ke gemini-3.6-flash / gemini-3.5-flash-lite / gemini-2.5-flash."
+      ]
+    },
     {
       "version": "8.3.7",
       "date": "2026-12-26",

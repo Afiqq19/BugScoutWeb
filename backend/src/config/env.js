@@ -64,7 +64,10 @@ export const env = {
       process.env.GEMINI_API_KEY && !process.env.GEMINI_API_KEY.includes('your_')
         ? process.env.GEMINI_API_KEY
         : '',
-    geminiModel: process.env.GEMINI_MODEL || 'gemini-2.0-flash',
+    geminiModel:
+      process.env.GEMINI_MODEL && !process.env.GEMINI_MODEL.startsWith('gemini-2.0-flash')
+        ? process.env.GEMINI_MODEL
+        : 'gemini-3.8-flash',
     openaiApiKey:
       process.env.OPENAI_API_KEY && !process.env.OPENAI_API_KEY.includes('your_')
         ? process.env.OPENAI_API_KEY

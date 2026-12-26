@@ -105,43 +105,68 @@ function extractJsonObject(text) {
   }
 }
 
+const GEMINI_VISION_MODELS = [
+  'gemini-3.8-flash',
+  'gemini-3.6-flash',
+  'gemini-3.5-flash-lite',
+  'gemini-2.5-flash',
+];
+
+function getGeminiVisionCandidates() {
+  const configured = String(env.ai.geminiModel || '').trim();
+  const list =
+    configured && !configured.startsWith('gemini-2.0-flash')
+      ? [configured, ...GEMINI_VISION_MODELS]
+      : [...GEMINI_VISION_MODELS];
+  return [...new Set(list)];
+}
+
 async function analyzeWithGeminiVision({ apiKey, mimeType, base64Data, prompt }) {
-  const model = env.ai.geminiModel || 'gemini-2.0-flash';
-  const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(
-    model
-  )}:generateContent`;
+  const candidates = getGeminiVisionCandidates();
+  let lastError = null;
 
-  const res = await fetch(endpoint, {
-    method: 'POST',
-    headers: {
-      'Content-Type': 'application/json',
-      'x-goog-api-key': apiKey,
-    },
-    body: JSON.stringify({
-      contents: [
-        {
-          role: 'user',
-          parts: [
-            { text: prompt },
-            { inline_data: { mime_type: mimeType, data: base64Data } },
-          ],
-        },
-      ],
-      generationConfig: {
-        temperature: 0.1,
-        maxOutputTokens: 700,
-        responseMimeType: 'application/json',
+  for (const model of candidates) {
+    const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(
+      model
+    )}:generateContent`;
+
+    const res = await fetch(endpoint, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        'x-goog-api-key': apiKey,
       },
-    }),
-  });
+      body: JSON.stringify({
+        contents: [
+          {
+            role: 'user',
+            parts: [
+              { text: prompt },
+              { inline_data: { mime_type: mimeType, data: base64Data } },
+            ],
+          },
+        ],
+        generationConfig: {
+          temperature: 0.1,
+          maxOutputTokens: 700,
+          responseMimeType: 'application/json',
+        },
+      }),
+    });
 
-  if (!res.ok) {
+    if (res.ok) {
+      const data = await res.json();
+      return { text: data?.candidates?.[0]?.content?.parts?.[0]?.text || '', model };
+    }
+
     const errText = await res.text().catch(() => '');
-    throw new Error(`Gemini Vision HTTP ${res.status}: ${errText.slice(0, 180)}`);
+    lastError = new Error(`Gemini Vision (${model}) HTTP ${res.status}: ${errText.slice(0, 180)}`);
+    if (![404, 429, 503].includes(res.status)) {
+      throw lastError;
+    }
   }
 
-  const data = await res.json();
-  return data?.candidates?.[0]?.content?.parts?.[0]?.text || '';
+  throw lastError || new Error('Semua model Gemini Vision gagal dihubungi.');
 }
 
 async function analyzeWithOpenAiVision({ apiKey, mimeType, base64Data, prompt }) {
@@ -288,13 +313,14 @@ Kembalikan HANYA JSON valid dengan struktur persis seperti ini (jangan teks lain
   let aiProviderUsed = '';
   try {
     if (activeGeminiKey) {
-      aiProviderUsed = env.ai.geminiModel || 'gemini-2.0-flash';
-      aiRawText = await analyzeWithGeminiVision({
+      const gemRes = await analyzeWithGeminiVision({
         apiKey: activeGeminiKey,
         mimeType: parsedImg.mimeType,
         base64Data: parsedImg.base64Data,
         prompt,
       });
+      aiRawText = gemRes.text;
+      aiProviderUsed = gemRes.model;
     } else if (activeOpenAiKey) {
       aiProviderUsed = env.ai.openaiModel || 'gpt-4o-mini';
       aiRawText = await analyzeWithOpenAiVision({
