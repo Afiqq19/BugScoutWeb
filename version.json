@@ -1,9 +1,18 @@
 {
-  "version": "8.3.6",
-  "codename": "Instant Static QRIS Fallback & Clean Network Messages",
+  "version": "8.3.7",
+  "codename": "Hotfix Admin Face & Password Login",
   "engine": "BugScout Engine v8.3 + Dynamic QRIS + AI Verifier",
   "releasedAt": "2026-12-26",
   "changelog": [
+    {
+      "version": "8.3.7",
+      "date": "2026-12-26",
+      "codename": "Hotfix Admin Face & Password Login",
+      "highlights": [
+        "Perbaikan cepat ReferenceError/const reassignment pada authController.js saat Admin login memakai Face ID maupun Password manual.",
+        "Menghapus tombol cadangan QRIS statis dari halaman checkout karena QRIS Dinamis sudah berjalan normal."
+      ]
+    },
     {
       "version": "8.3.6",
       "date": "2026-12-26",

@@ -392,8 +392,6 @@ export const verifyFaceLogin = asyncHandler(async (req, res) => {
   // Wajah cocok -> reset counter, buat JWT, langsung masuk ke Beranda!
   await resetAuthLockout(admin.id);
 
-  userRecord = await syncUserPlanExpiration(userRecord);
-
   const user = {
     id: admin.id,
     name: admin.name,
@@ -444,6 +442,7 @@ export const login = asyncHandler(async (req, res) => {
 
   const rows = await query(
     `SELECT id, name, username, email, password_hash, role, scan_quota_daily, telegram_chat_id,
+            scan_credits, audit_credits, defense_access, active_plan, plan_expires_at,
             face_descriptor_encrypted, face_registered_at, face_failed_attempts, face_locked_until, created_at
      FROM users
      WHERE LOWER(email) = ? OR LOWER(username) = ?
@@ -455,7 +454,7 @@ export const login = asyncHandler(async (req, res) => {
     throw new AppError('Email/username atau password salah.', 401, 'INVALID_CREDENTIALS');
   }
 
-  const userRecord = rows[0];
+  let userRecord = rows[0];
   const lock = getLockoutState(userRecord);
   if (lock.isLocked) {
     throw new AppError(
