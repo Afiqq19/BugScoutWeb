@@ -58,6 +58,7 @@ export default function BillingPage() {
   const [data, setData] = useState(null);
   const [loading, setLoading] = useState(true);
   const [activeOrder, setActiveOrder] = useState(null);
+  const [useFallbackStaticQr, setUseFallbackStaticQr] = useState(false);
   const [countdownSec, setCountdownSec] = useState(0);
   const [creatingPlan, setCreatingPlan] = useState(null);
   const [proofDataUrl, setProofDataUrl] = useState('');
@@ -124,6 +125,7 @@ export default function BillingPage() {
     setMsg(null);
     setProofDataUrl('');
     setPayerNote('');
+    setUseFallbackStaticQr(false);
     setActiveOrder(ord);
     scrollToCheckoutTop();
   }
@@ -134,6 +136,7 @@ export default function BillingPage() {
     setMsg(null);
     try {
       const res = await api.createPaymentOrder(planId);
+      setUseFallbackStaticQr(false);
       setActiveOrder(res.order);
       setProofDataUrl('');
       setPayerNote('');
@@ -337,10 +340,16 @@ export default function BillingPage() {
                     {qris.merchantName || 'BugScoutWeb Official'}
                   </span>
                 </div>
-                {activeOrder.qr_barcode_image || (qris.configured && qris.qrisImage) ? (
+                {(useFallbackStaticQr
+                  ? activeOrder.qr_fallback_static_image || qris.qrisImage
+                  : activeOrder.qr_barcode_image || (qris.configured && qris.qrisImage)) ? (
                   <div className="bg-white p-2 rounded-xl border border-slate-200 inline-block">
                     <img
-                      src={activeOrder.qr_barcode_image || qris.qrisImage}
+                      src={
+                        useFallbackStaticQr
+                          ? activeOrder.qr_fallback_static_image || qris.qrisImage
+                          : activeOrder.qr_barcode_image || qris.qrisImage
+                      }
                       alt="Barcode QRIS BugScoutWeb"
                       className="w-56 h-56 sm:w-64 sm:h-64 object-contain mx-auto"
                     />
@@ -354,15 +363,26 @@ export default function BillingPage() {
                 )}
                 <div
                   className={`inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-[11px] font-bold ${
-                    activeOrder.is_dynamic_qris
+                    activeOrder.is_dynamic_qris && !useFallbackStaticQr
                       ? 'bg-emerald-100 text-emerald-800 border border-emerald-300'
                       : 'bg-slate-100 text-slate-700'
                   }`}
                 >
-                  {activeOrder.is_dynamic_qris
+                  {activeOrder.is_dynamic_qris && !useFallbackStaticQr
                     ? `✓ Nominal Otomatis ${formatRupiah(activeOrder.total_amount)}`
-                    : `Scan dengan Aplikasi QRIS`}
+                    : `Barcode Asli — Ketik Nominal ${formatRupiah(activeOrder.total_amount)}`}
                 </div>
+                {activeOrder.is_dynamic_qris && activeOrder.qr_fallback_static_image && (
+                  <button
+                    type="button"
+                    onClick={() => setUseFallbackStaticQr((v) => !v)}
+                    className="block mx-auto text-[11px] font-bold text-cyan-700 hover:text-cyan-900 underline"
+                  >
+                    {useFallbackStaticQr
+                      ? '← Kembali ke Barcode Nominal Otomatis'
+                      : 'Kendala scan di DANA? Ganti ke Barcode QRIS Asli'}
+                  </button>
+                )}
                 <div className="text-[11px] font-mono text-slate-500">
                   DANA • GoPay • OVO • ShopeePay • BCA/BRI/Mandiri
                 </div>

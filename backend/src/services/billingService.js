@@ -226,15 +226,19 @@ export async function attachDynamicQrToOrder(order) {
   const formatMode = ['dynamic_010212', 'static_with_amount', 'static_clean_barcode'].includes(formatModeRaw)
     ? formatModeRaw
     : 'dynamic_010212';
-  const res = await generateDynamicQrisBarcode({
-    staticPayload,
-    rawQrisImageDataUrl: rawImg,
-    amount: order.total_amount,
-    formatMode,
-  });
+  const [res, fallbackStaticBarcode] = await Promise.all([
+    generateDynamicQrisBarcode({
+      staticPayload,
+      rawQrisImageDataUrl: rawImg,
+      amount: order.total_amount,
+      formatMode,
+    }),
+    staticPayload ? renderQrBarcodeDataUrl(staticPayload).catch(() => rawImg || '') : Promise.resolve(rawImg || ''),
+  ]);
   return {
     ...order,
     qr_barcode_image: res.barcodeImage,
+    qr_fallback_static_image: fallbackStaticBarcode || rawImg || '',
     is_dynamic_qris: res.isDynamic,
   };
 }

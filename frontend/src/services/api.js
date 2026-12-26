@@ -46,8 +46,13 @@ async function request(path, options = {}) {
       headers,
     });
   } catch {
+    const isLocal =
+      typeof window !== 'undefined' &&
+      ['localhost', '127.0.0.1'].includes(window.location.hostname);
     throw new Error(
-      'Tidak dapat terhubung ke Backend API (http://localhost:4000). Pastikan server backend sudah menyala.'
+      isLocal
+        ? 'Tidak dapat terhubung ke Backend API (http://localhost:4000). Pastikan server backend sudah menyala.'
+        : 'Koneksi ke server terputus sementara (kemungkinan server sedang restart update). Tunggu 3 detik lalu coba lagi.'
     );
   }
 
@@ -60,10 +65,15 @@ async function request(path, options = {}) {
       errBody = {};
     }
 
+    const isLocal =
+      typeof window !== 'undefined' &&
+      ['localhost', '127.0.0.1'].includes(window.location.hostname);
     const message =
       errBody.message ||
       (res.status >= 500 && !rawText
-        ? 'Server Backend (port 4000) belum menyala. Buka terminal baru lalu jalankan: cd backend && npm.cmd run dev'
+        ? isLocal
+          ? 'Server Backend (port 4000) belum menyala. Buka terminal baru lalu jalankan: cd backend && npm.cmd run dev'
+          : 'Server sedang memulai ulang setelah update. Tunggu 3–5 detik lalu klik ulang.'
         : `Permintaan gagal (HTTP ${res.status})`);
 
     const err = new Error(message);
