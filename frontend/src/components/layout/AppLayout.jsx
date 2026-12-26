@@ -27,7 +27,7 @@ import { api } from '../../services/api.js';
 
 const USER_NAV_GROUPS = [
   {
-    title: 'Menu Pengguna',
+    title: 'Member Workspace',
     items: [
       { to: '/dashboard', label: 'Dashboard', icon: LayoutDashboard },
       { to: '/targets', label: 'Scan Website (URL)', icon: Crosshair },
@@ -290,7 +290,7 @@ export default function AppLayout({ children }) {
             </div>
             <div className="min-w-0">
               <div className="text-xs font-bold text-white truncate group-hover:text-cyan-300 transition">
-                {user?.name || 'Pengguna'}
+                {user?.name || 'Member'}
               </div>
               <div className="text-[11px] font-mono text-cyan-400/90 truncate">
                 {isAdmin ? `@${user?.username || 'admin'}` : user?.email}

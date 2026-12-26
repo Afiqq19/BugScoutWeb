@@ -1,5 +1,5 @@
 import React, { createContext, useContext, useEffect, useState } from 'react';
-import { api, clearAuthStorage, getAuthToken } from '../services/api.js';
+import { api, clearAuthStorage, getAuthToken, setAuthToken } from '../services/api.js';
 
 const AuthContext = createContext(null);
 
@@ -9,8 +9,9 @@ export function AuthProvider({ children }) {
   const [loading, setLoading] = useState(true);
 
   useEffect(() => {
-    // Bersihkan sisa flag demo lama jika pernah tersimpan di browser
+    // Bersihkan sisa sesi lama di localStorage agar wajib login ulang saat tutup tab / keluar Chrome
     localStorage.removeItem('bugscout_demo');
+    localStorage.removeItem('bugscout_token');
 
     async function bootstrap() {
       const token = getAuthToken();
@@ -36,7 +37,7 @@ export function AuthProvider({ children }) {
   async function login(identifier, password) {
     clearAuthStorage();
     const res = await api.login(identifier, password);
-    localStorage.setItem('bugscout_token', res.token);
+    setAuthToken(res.token);
     setUser(res.user);
     setQuota(res.quota || null);
     return res;
@@ -45,7 +46,7 @@ export function AuthProvider({ children }) {
   async function loginWithFace(descriptor) {
     clearAuthStorage();
     const res = await api.verifyFaceLogin(descriptor);
-    localStorage.setItem('bugscout_token', res.token);
+    setAuthToken(res.token);
     setUser(res.user);
     setQuota(res.quota || null);
     return res;
@@ -54,7 +55,7 @@ export function AuthProvider({ children }) {
   async function loginWithGoogle(credential) {
     clearAuthStorage();
     const res = await api.loginWithGoogle(credential);
-    localStorage.setItem('bugscout_token', res.token);
+    setAuthToken(res.token);
     setUser(res.user);
     setQuota(res.quota || null);
     return res;

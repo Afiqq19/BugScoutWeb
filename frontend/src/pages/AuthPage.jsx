@@ -288,7 +288,7 @@ export default function AuthPage({ portal = 'user' }) {
               />
               <p className="text-xs text-slate-400">
                 {!isAdminPortal
-                  ? 'Portal Pengguna — Masuk Akun Google untuk Scan Website & Audit Kodingan'
+                  ? 'Member Workspace — Masuk Akun Google untuk Scan Website & Audit Kodingan'
                   : step === 'face_verify'
                   ? 'Portal Admin — Verifikasi Wajah Biometrik untuk Masuk Beranda'
                   : step === 'face_enroll'
@@ -548,8 +548,8 @@ export default function AuthPage({ portal = 'user' }) {
 
             <div className="pt-3 border-t border-slate-800/70 text-center text-[11px] text-slate-500">
               {isAdminPortal
-                ? 'Private Admin Console • Biometrik AES-256-GCM • Lockout 3x Gagal / 5 Menit'
-                : 'Workspace Pengguna Terisolasi • Login Google OAuth 2.0 • Pembayaran QRIS'}
+                ? 'Private Admin Console • Biometrik AES-256-GCM • Wajib Login Ulang Saat Tutup Tab'
+                : 'Member Workspace Terisolasi • Wajib Login Ulang Saat Tutup Tab • QRIS'}
             </div>
           </div>
         </div>

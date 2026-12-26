@@ -880,19 +880,19 @@ export default function ProfileSecurityPage() {
           <div className="glass-panel p-5 border-cyan-500/30 bg-cyan-500/5 space-y-3">
             <div className="text-sm font-bold text-white flex items-center gap-2">
               <KeyRound className="h-4 w-4 text-cyan-400" />
-              Tautan Login Terpisah (Pengguna Google vs Admin Face ID)
+              Tautan Login Terpisah (Member Google vs Admin Face ID)
             </div>
             <div className="grid grid-cols-1 md:grid-cols-2 gap-3 text-xs">
               <div className="rounded-xl bg-slate-950/90 border border-slate-800 p-3 flex items-center justify-between gap-2">
                 <div className="min-w-0">
-                  <div className="text-[11px] font-bold text-emerald-300">Link Login Pengguna (Google)</div>
+                  <div className="text-[11px] font-bold text-emerald-300">Link Login Member (Google)</div>
                   <div className="font-mono text-slate-200 truncate">{window.location.origin}/</div>
                 </div>
                 <button
                   type="button"
                   onClick={() => {
                     navigator.clipboard?.writeText(`${window.location.origin}/`);
-                    setBillingMsg({ type: 'success', text: 'Link Login Pengguna (/) disalin.' });
+                    setBillingMsg({ type: 'success', text: 'Link Login Member (/) disalin.' });
                   }}
                   className="btn-secondary py-1.5 px-2.5 text-[11px] shrink-0"
                 >
@@ -1006,7 +1006,7 @@ export default function ProfileSecurityPage() {
 
               {!(billingPanel?.orders || []).length ? (
                 <div className="py-8 text-center text-xs text-slate-400">
-                  Belum ada pesanan paket dari pengguna Google.
+                  Belum ada pesanan paket dari Member.
                 </div>
               ) : (
                 <div className="space-y-3 max-h-[580px] overflow-y-auto pr-1">

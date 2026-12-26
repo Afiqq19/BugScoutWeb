@@ -1,12 +1,34 @@
 const API_BASE = import.meta.env.VITE_API_BASE_URL || '/api';
 
 export function getAuthToken() {
-  return localStorage.getItem('bugscout_token');
+  try {
+    // Wajib login ulang setelah tutup tab / keluar Chrome: gunakan sessionStorage (hapus sisa localStorage lama)
+    localStorage.removeItem('bugscout_token');
+    return sessionStorage.getItem('bugscout_token');
+  } catch {
+    return null;
+  }
+}
+
+export function setAuthToken(token) {
+  try {
+    localStorage.removeItem('bugscout_token');
+    localStorage.removeItem('bugscout_demo');
+    sessionStorage.setItem('bugscout_token', token);
+  } catch {
+    // ignore storage quota errors
+  }
 }
 
 export function clearAuthStorage() {
-  localStorage.removeItem('bugscout_token');
-  localStorage.removeItem('bugscout_demo');
+  try {
+    sessionStorage.removeItem('bugscout_token');
+    sessionStorage.removeItem('bugscout_demo');
+    localStorage.removeItem('bugscout_token');
+    localStorage.removeItem('bugscout_demo');
+  } catch {
+    // ignore
+  }
 }
 
 async function request(path, options = {}) {

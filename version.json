@@ -1,9 +1,18 @@
 {
-  "version": "8.0.1",
-  "codename": "Separate User & Admin Login Portals",
-  "engine": "BugScout Engine v8.0 + Google OAuth + QRIS Billing",
+  "version": "8.1.0",
+  "codename": "Strict Session & Member Dashboard",
+  "engine": "BugScout Engine v8.1 + Google OAuth + QRIS Billing",
   "releasedAt": "2026-12-26",
   "changelog": [
+    {
+      "version": "8.1.0",
+      "date": "2026-12-26",
+      "codename": "Strict Session & Member Dashboard",
+      "highlights": [
+        "Wajib Login Ulang Setelah Tutup Tab / Keluar Chrome (api.js & AuthContext): token sesi Member maupun Admin kini memakai sessionStorage dan otomatis terhapus saat tab/browser ditutup.",
+        "Member Security Workspace & Dashboard Member Baru: mengganti label lama menjadi Member Workspace dengan kartu kuota Scan URL, SAST Lokal, Penanganan Celah, & skor keamanan pribadi."
+      ]
+    },
     {
       "version": "8.0.1",
       "date": "2026-12-26",

@@ -83,14 +83,18 @@ export default function DashboardPage() {
           <div className="relative z-10 max-w-2xl space-y-4">
             <div>
               <span className="inline-flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-wider text-cyan-300 bg-cyan-500/10 border border-cyan-400/30 px-3 py-1 rounded-full">
-                <Radar className="h-3 w-3 animate-pulse" /> Security Command Center
+                <Radar className="h-3 w-3 animate-pulse" />{' '}
+                {user?.role === 'admin' ? 'Security Command Center' : 'Member Security Workspace'}
               </span>
               <h1 className="text-2xl sm:text-3xl font-black tracking-tight text-white mt-3">
-                Pantau & Lindungi Website Anda Secara Real-Time
+                {user?.role === 'admin'
+                  ? 'Pantau & Lindungi Website Anda Secara Real-Time'
+                  : `Selamat Datang, ${user?.name || 'Member'}`}
               </h1>
               <p className="text-sm text-slate-300 mt-1.5 leading-relaxed">
-                Audit otomatis 7 modul keamanan, bot Playwright berscreenshot, export PDF, serta
-                prompt perbaikan siap-salin untuk AI coding Anda.
+                {user?.role === 'admin'
+                  ? 'Audit otomatis 7 modul keamanan, bot Playwright berscreenshot, export PDF, serta prompt perbaikan siap-salin untuk AI coding Anda.'
+                  : 'Kelola kuota Scan Website, Audit Kodingan Lokal (SAST), dan Panduan Penanganan Celah dalam ruang kerja pribadi Anda yang terisolasi.'}
               </p>
             </div>
 
@@ -129,13 +133,13 @@ export default function DashboardPage() {
         </div>
       </div>
 
-      {/* Banner Kuota Khusus Pengguna Google */}
+      {/* Banner Kuota Khusus Member Google */}
       {user?.role !== 'admin' && (
         <div className="glass-panel p-4 sm:p-5 border-cyan-500/30 flex flex-col md:flex-row md:items-center justify-between gap-4">
           <div className="space-y-1">
             <div className="text-xs font-bold uppercase tracking-wider text-cyan-300 flex items-center gap-1.5">
               <CreditCard className="h-3.5 w-3.5" />
-              Status Paket &amp; Kuota Akun Anda ({user?.email})
+              Dompet Kuota &amp; Paket Member ({user?.email})
             </div>
             <div className="text-xs text-slate-300 flex flex-wrap items-center gap-3 pt-0.5">
               <span>
@@ -162,40 +166,77 @@ export default function DashboardPage() {
       )}
 
       {/* Kartu Metrik */}
-      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-        <MetricCard
-          title="Total Website"
-          value={m.totalWebsites ?? 0}
-          subtitle="Website tersimpan di console"
-          icon={Globe}
-          accent="cyan"
-          delay={0}
-        />
-        <MetricCard
-          title="Skor Rata-rata"
-          value={`${m.averageSecurityScore ?? 0}/100`}
-          subtitle={`Grade Keseluruhan: ${m.averageSecurityGrade || '-'}`}
-          icon={Award}
-          accent="emerald"
-          delay={0.05}
-        />
-        <MetricCard
-          title="Temuan Critical"
-          value={m.totalCriticalFindings ?? 0}
-          subtitle={`High: ${sev.high} • Medium: ${sev.medium}`}
-          icon={ShieldAlert}
-          accent="rose"
-          delay={0.1}
-        />
-        <MetricCard
-          title="Sisa Kuota Hari Ini"
-          value={`${m.quota?.remaining ?? 0}`}
-          subtitle={`Terpakai ${m.quota?.usedToday ?? 0} dari ${m.quota?.limit ?? 999} scan`}
-          icon={Radar}
-          accent="indigo"
-          delay={0.15}
-        />
-      </div>
+      {user?.role === 'admin' ? (
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+          <MetricCard
+            title="Total Website"
+            value={m.totalWebsites ?? 0}
+            subtitle="Website tersimpan di console"
+            icon={Globe}
+            accent="cyan"
+            delay={0}
+          />
+          <MetricCard
+            title="Skor Rata-rata"
+            value={`${m.averageSecurityScore ?? 0}/100`}
+            subtitle={`Grade Keseluruhan: ${m.averageSecurityGrade || '-'}`}
+            icon={Award}
+            accent="emerald"
+            delay={0.05}
+          />
+          <MetricCard
+            title="Temuan Critical"
+            value={m.totalCriticalFindings ?? 0}
+            subtitle={`High: ${sev.high} • Medium: ${sev.medium}`}
+            icon={ShieldAlert}
+            accent="rose"
+            delay={0.1}
+          />
+          <MetricCard
+            title="Sisa Kuota Hari Ini"
+            value={`${m.quota?.remaining ?? 0}`}
+            subtitle={`Terpakai ${m.quota?.usedToday ?? 0} dari ${m.quota?.limit ?? 999} scan`}
+            icon={Radar}
+            accent="indigo"
+            delay={0.15}
+          />
+        </div>
+      ) : (
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+          <MetricCard
+            title="Kuota Scan Website"
+            value={`${user?.scan_credits ?? 0}x`}
+            subtitle="Siap pakai untuk Scan URL"
+            icon={Radar}
+            accent="cyan"
+            delay={0}
+          />
+          <MetricCard
+            title="Kuota Audit Kodingan"
+            value={`${user?.audit_credits ?? 0}x`}
+            subtitle="Audit folder lokal laptop (SAST)"
+            icon={FileCode2}
+            accent="indigo"
+            delay={0.05}
+          />
+          <MetricCard
+            title="Penanganan Celah"
+            value={user?.defense_access ? 'Aktif' : 'Terkunci'}
+            subtitle={user?.active_plan ? `Paket: ${user.active_plan}` : 'Buka via Paket Komplit'}
+            icon={ShieldCheck}
+            accent="emerald"
+            delay={0.1}
+          />
+          <MetricCard
+            title="Skor Keamanan Saya"
+            value={`${m.averageSecurityScore ?? 0}/100`}
+            subtitle={`${m.totalWebsites ?? 0} website • Grade ${m.averageSecurityGrade || '-'}`}
+            icon={Award}
+            accent="rose"
+            delay={0.15}
+          />
+        </div>
+      )}
 
       {/* Analytics Row: Trend Chart + Radial Gauge & Severity Breakdown */}
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
@@ -250,8 +291,11 @@ export default function DashboardPage() {
             <h2 className="text-base font-bold text-white">Pemindaian Terbaru</h2>
             <p className="text-xs text-slate-400">Klik Detail untuk membuka laporan AI & PDF</p>
           </div>
-          <Link to="/history" className="text-xs font-semibold text-cyan-400 hover:underline">
-            Lihat Semua Riwayat →
+          <Link
+            to={user?.role === 'admin' ? '/history' : '/targets'}
+            className="text-xs font-semibold text-cyan-400 hover:underline"
+          >
+            {user?.role === 'admin' ? 'Lihat Semua Riwayat →' : 'Kelola & Scan Website →'}
           </Link>
         </div>
 
