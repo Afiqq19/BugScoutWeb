@@ -73,6 +73,7 @@ export default function ProfileSecurityPage() {
   const [processingOrderId, setProcessingOrderId] = useState(null);
   const [adminOrderFilter, setAdminOrderFilter] = useState('all'); // 'actionable' | 'paid' | 'expired' | 'all'
   const [rejectModalOrder, setRejectModalOrder] = useState(null);
+  const [proofModalOrder, setProofModalOrder] = useState(null);
   const [rejectReasonInput, setRejectReasonInput] = useState(
     'Bukti transfer tidak sesuai / belum masuk.'
   );
@@ -1580,14 +1581,33 @@ export default function ProfileSecurityPage() {
 
                         {ord.proof_image_data && (
                           <div>
-                            <div className="text-[10px] font-bold uppercase text-slate-400 mb-1">
-                              Bukti Pembayaran QRIS:
+                            <div className="flex items-center justify-between gap-2 mb-1.5">
+                              <span className="text-[10px] font-bold uppercase text-slate-400">
+                                Bukti Pembayaran QRIS (Klik untuk perbesar):
+                              </span>
+                              <button
+                                type="button"
+                                onClick={() => setProofModalOrder(ord)}
+                                className="inline-flex items-center gap-1 text-[11px] font-bold text-cyan-300 hover:text-cyan-200 underline"
+                              >
+                                <Eye className="h-3.5 w-3.5" /> Perbesar Gambar
+                              </button>
                             </div>
-                            <img
-                              src={ord.proof_image_data}
-                              alt={`Bukti ${ord.order_code}`}
-                              className="max-h-52 rounded-lg border border-slate-700"
-                            />
+                            <button
+                              type="button"
+                              onClick={() => setProofModalOrder(ord)}
+                              className="group relative block rounded-lg overflow-hidden border border-slate-700 hover:border-cyan-400 transition focus:outline-none"
+                              title="Klik untuk memperbesar gambar bukti transfer"
+                            >
+                              <img
+                                src={ord.proof_image_data}
+                                alt={`Bukti ${ord.order_code}`}
+                                className="max-h-52 object-contain bg-white"
+                              />
+                              <span className="absolute inset-0 bg-slate-950/0 group-hover:bg-slate-950/40 flex items-center justify-center opacity-0 group-hover:opacity-100 transition text-xs font-bold text-white">
+                                🔍 Klik Perbesar
+                              </span>
+                            </button>
                           </div>
                         )}
                       </div>
@@ -1994,6 +2014,45 @@ export default function ProfileSecurityPage() {
               </button>
             </div>
           </form>
+        </div>
+      )}
+
+      {/* MODAL LIGHTBOX PERBESAR GAMBAR BUKTI QRIS */}
+      {proofModalOrder && (
+        <div
+          onClick={() => setProofModalOrder(null)}
+          className="fixed inset-0 z-50 bg-slate-950/90 backdrop-blur-md flex items-center justify-center p-4"
+        >
+          <div
+            onClick={(e) => e.stopPropagation()}
+            className="glass-panel w-full max-w-2xl max-h-[92vh] flex flex-col border-cyan-500/40 shadow-2xl overflow-hidden"
+          >
+            <div className="px-5 py-3.5 border-b border-slate-800 flex items-center justify-between gap-3 bg-slate-900/95">
+              <div className="min-w-0">
+                <div className="text-xs font-mono font-bold text-cyan-300">
+                  BUKTI PEMBAYARAN #{proofModalOrder.order_code}
+                </div>
+                <div className="text-xs text-slate-300 truncate mt-0.5">
+                  {proofModalOrder.user_name} ({proofModalOrder.user_email}) • Rp{' '}
+                  {Number(proofModalOrder.total_amount || 0).toLocaleString('id-ID')}
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={() => setProofModalOrder(null)}
+                className="btn-secondary text-xs py-1.5 px-3 shrink-0"
+              >
+                <XCircle className="h-3.5 w-3.5" /> Tutup
+              </button>
+            </div>
+            <div className="p-4 overflow-y-auto flex items-center justify-center bg-slate-950/80">
+              <img
+                src={proofModalOrder.proof_image_data}
+                alt={`Bukti Full ${proofModalOrder.order_code}`}
+                className="max-w-full max-h-[75vh] object-contain rounded-xl border border-slate-700 bg-white shadow-xl"
+              />
+            </div>
+          </div>
         </div>
       )}
     </div>
