@@ -95,6 +95,32 @@ export async function ensureAdminAccount() {
     await query('ALTER TABLE `users` ADD UNIQUE KEY `uq_users_user_code` (`user_code`)').catch(() => {});
   }
   await ensureUserColumn('is_suspended', 'TINYINT(1) NOT NULL DEFAULT 0', 'role');
+  await ensureUserColumn('terms_accepted_at', 'DATETIME NULL DEFAULT NULL', 'plan_expires_at');
+  await ensureUserColumn('terms_version', 'VARCHAR(24) NULL DEFAULT NULL', 'terms_accepted_at');
+
+  // Tabel Laporan Bug / Error Sistem dari Pengguna
+  await query(
+    `CREATE TABLE IF NOT EXISTS \`bug_reports\` (
+      \`id\` BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
+      \`report_code\` VARCHAR(32) NOT NULL,
+      \`user_id\` BIGINT UNSIGNED NOT NULL,
+      \`category\` VARCHAR(64) NOT NULL DEFAULT 'error_sistem',
+      \`title\` VARCHAR(180) NOT NULL,
+      \`page_url\` VARCHAR(255) NULL DEFAULT NULL,
+      \`description\` TEXT NOT NULL,
+      \`screenshot_data\` MEDIUMTEXT NULL,
+      \`status\` ENUM('open', 'in_progress', 'resolved', 'rejected') NOT NULL DEFAULT 'open',
+      \`admin_reply\` VARCHAR(500) NULL DEFAULT NULL,
+      \`resolved_by\` BIGINT UNSIGNED NULL DEFAULT NULL,
+      \`resolved_at\` DATETIME NULL DEFAULT NULL,
+      \`created_at\` TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+      \`updated_at\` TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+      PRIMARY KEY (\`id\`),
+      UNIQUE KEY \`uq_bug_reports_code\` (\`report_code\`),
+      KEY \`idx_bug_reports_user\` (\`user_id\`, \`created_at\`),
+      KEY \`idx_bug_reports_status\` (\`status\`, \`created_at\`)
+    ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci`
+  );
 
   // Tabel Live Chat Member <-> Admin (Socket.IO) & Thread Kontrol Agen AI
   await query(

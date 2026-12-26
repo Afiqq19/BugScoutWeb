@@ -222,6 +222,30 @@ export const api = {
     });
   },
 
+  acceptTerms() {
+    return request('/auth/accept-terms', {
+      method: 'POST',
+    });
+  },
+
+  listMyBugReports() {
+    return request('/chat/bug-reports');
+  },
+
+  createMyBugReport(payload) {
+    return request('/chat/bug-reports', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    });
+  },
+
+  adminUpdateBugReport(reportId, payload) {
+    return request(`/admin/users/bug-reports/${reportId}`, {
+      method: 'PATCH',
+      body: JSON.stringify(payload),
+    });
+  },
+
   // Admin: Manajemen Pengguna (NP), Pembayar Terakhir & Live Chat
   adminGetUsersNotifications() {
     return request('/admin/users/notifications');

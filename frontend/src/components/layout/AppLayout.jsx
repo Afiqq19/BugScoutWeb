@@ -23,11 +23,13 @@ import {
   CreditCard,
   Bell,
   Users,
+  HelpCircle,
 } from 'lucide-react';
 import { useAuth } from '../../context/AuthContext.jsx';
 import { api } from '../../services/api.js';
 import { getSupportSocket } from '../../services/socketClient.js';
 import SupportChatWidget from '../chat/SupportChatWidget.jsx';
+import TermsPrivacyGateModal from '../auth/TermsPrivacyGateModal.jsx';
 
 const USER_NAV_GROUPS = [
   {
@@ -37,6 +39,7 @@ const USER_NAV_GROUPS = [
       { to: '/targets', label: 'Scan Website (URL)', icon: Crosshair },
       { to: '/code-audit', label: 'Audit Kodingan (SAST)', icon: FileCode2 },
       { to: '/defense-guide', label: 'Penanganan Celah', icon: ShieldCheck },
+      { to: '/help', label: 'FAQ & Lapor Bug', icon: HelpCircle },
     ],
   },
 ];
@@ -74,6 +77,7 @@ const PAGE_TITLES = {
   '/code-audit': 'Audit Celah Kodingan (SAST)',
   '/defense-guide': 'Pusat Penanganan Celah & Panduan',
   '/billing': 'Paket Layanan & Pembayaran QRIS',
+  '/help': 'Pusat Bantuan, FAQ & Lapor Bug',
   '/users-chat': 'Manajemen Pengguna (NP), Pembayar & Live Chat',
   '/bot': 'Bot Playwright & Uji Login',
   '/schedules': 'Jadwal & Notifikasi Alert',
@@ -128,7 +132,9 @@ export default function AppLayout({ children }) {
         .adminGetUsersNotifications()
         .then((res) => {
           if (active && res?.success) {
-            setUnreadChatCount(Number(res.unreadChatMessages || 0));
+            setUnreadChatCount(
+              Number(res.unreadChatMessages || 0) + Number(res.openBugReportsCount || 0)
+            );
           }
         })
         .catch(() => {});
@@ -139,7 +145,11 @@ export default function AppLayout({ children }) {
     const token = sessionStorage.getItem('bugscout_token');
     const socket = token ? getSupportSocket(token) : null;
     const onChatUnread = (c) => {
-      if (active && c) setUnreadChatCount(Number(c.unreadChatMessages || 0));
+      if (active && c) {
+        setUnreadChatCount(
+          Number(c.unreadChatMessages || 0) + Number(c.openBugReportsCount || 0)
+        );
+      }
     };
     const onBillingNotif = () => {
       if (active) fetchNotifs();
@@ -695,8 +705,9 @@ export default function AppLayout({ children }) {
         </div>
       )}
 
-      {/* Floating Live Chat Socket.IO untuk Member (Pengguna) */}
+      {/* Floating Live Chat Socket.IO & Gerbang Syarat Ketentuan Akun Baru */}
       {!isAdmin && <SupportChatWidget />}
+      {!isAdmin && <TermsPrivacyGateModal />}
     </div>
   );
 }

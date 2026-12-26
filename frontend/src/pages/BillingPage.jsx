@@ -265,7 +265,7 @@ export default function BillingPage() {
             className="btn-secondary text-xs py-2 px-3.5 border-cyan-500/40 text-cyan-200"
           >
             <MessageSquare className="h-3.5 w-3.5 text-cyan-400" />
-            Chat Admin / Kirim Bukti
+            Chat Admin
           </button>
         </div>
       </div>

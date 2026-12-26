@@ -8,6 +8,7 @@ import {
   adminPostChatMessage,
   adminToggleGlobalChatAi,
   adminToggleThreadAiMode,
+  adminUpdateBugReport,
   adminUpdateUserCredits,
 } from '../controllers/adminUsersController.js';
 
@@ -19,6 +20,7 @@ router.get('/notifications', adminGetCombinedNotifications);
 router.get('/overview', adminGetUsersOverview);
 router.patch('/:id/credits', adminUpdateUserCredits);
 router.post('/:id/manual-payment', adminManualActivatePayment);
+router.patch('/bug-reports/:id', adminUpdateBugReport);
 router.put('/chat/global-ai', adminToggleGlobalChatAi);
 router.get('/chat/:userId', adminGetUserChatThread);
 router.post('/chat/:userId/messages', adminPostChatMessage);

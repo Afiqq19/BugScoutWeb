@@ -23,7 +23,7 @@ export async function requireAuth(req, res, next) {
     const users = await query(
       `SELECT id, name, username, user_code, email, role, is_suspended, scan_quota_daily, telegram_chat_id,
               google_sub, avatar_url, scan_credits, audit_credits, defense_access,
-              active_plan, plan_expires_at,
+              active_plan, plan_expires_at, terms_accepted_at, terms_version,
               (face_descriptor_encrypted IS NOT NULL) AS face_enrolled,
               face_registered_at, created_at
        FROM users WHERE id = ? LIMIT 1`,

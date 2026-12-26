@@ -62,6 +62,7 @@ export default function SupportChatWidget() {
   const [copiedNp, setCopiedNp] = useState(false);
   const [zoomImg, setZoomImg] = useState('');
   const [socketConnected, setSocketConnected] = useState(false);
+  const [chatErr, setChatErr] = useState('');
 
   const listEndRef = useRef(null);
   const fileRef = useRef(null);
@@ -208,11 +209,12 @@ export default function SupportChatWidget() {
   async function handleAttachFile(e) {
     const file = e.target.files?.[0];
     if (!file) return;
+    setChatErr('');
     try {
       const img = await compressChatImage(file);
       setAttachment(img);
     } catch (err) {
-      alert(err.message);
+      setChatErr(err.message);
     } finally {
       e.target.value = '';
     }
@@ -229,6 +231,7 @@ export default function SupportChatWidget() {
     };
 
     setSending(true);
+    setChatErr('');
     emitTyping(false);
 
     const token = sessionStorage.getItem('bugscout_token');
@@ -256,7 +259,7 @@ export default function SupportChatWidget() {
               );
             }
           } catch (err) {
-            alert(err.message);
+            setChatErr(err.message || 'Gagal mengirim pesan. Coba kirim ulang sebentar lagi.');
           }
         }
       });
@@ -273,7 +276,7 @@ export default function SupportChatWidget() {
         );
       }
     } catch (err) {
-      alert(err.message);
+      setChatErr(err.message || 'Koneksi sedang memuat ulang. Silakan klik Kirim sekali lagi.');
     } finally {
       setSending(false);
     }
@@ -311,7 +314,7 @@ export default function SupportChatWidget() {
             <div className="min-w-0">
               <div className="flex items-center gap-2">
                 <span className="text-sm font-extrabold text-white truncate">
-                  Live Chat Admin &amp; Bukti Bayar
+                  Live Chat Admin
                 </span>
                 <span
                   className={`h-2 w-2 rounded-full ${
@@ -398,13 +401,13 @@ export default function SupportChatWidget() {
               <div className="rounded-xl bg-slate-900/80 border border-slate-800 p-4 text-center space-y-2 my-4">
                 <Sparkles className="h-6 w-6 text-cyan-400 mx-auto" />
                 <div className="text-xs font-bold text-white">
-                  Butuh konfirmasi pembayaran atau bantuan?
+                  Butuh bantuan, kendala sistem, atau konfirmasi pembayaran?
                 </div>
                 <p className="text-[11px] text-slate-400 leading-relaxed">
-                  Kirim pesan &amp; lampirkan screenshot bukti bayar Anda. Sebutkan{' '}
+                  Tulis pesan atau lampirkan screenshot kendala Anda langsung ke Admin. Sebutkan{' '}
                   <strong className="text-cyan-300 font-mono">NP {userCode || '-'}</strong> agar
-                  Admin cepat mengecek dana masuk. Jika Admin belum online, Agen AI akan membantu
-                  terlebih dahulu.
+                  Admin mudah mengecek akun Anda. Jika Admin sedang offline, Agen AI akan membantu
+                  menjawab terlebih dahulu.
                 </p>
               </div>
             ) : (
@@ -508,6 +511,15 @@ export default function SupportChatWidget() {
                 className="text-xs text-rose-300 hover:text-rose-200 px-2 py-1"
               >
                 Hapus
+              </button>
+            </div>
+          )}
+
+          {chatErr && (
+            <div className="px-3 py-2 bg-rose-500/15 border-t border-rose-500/35 text-[11px] text-rose-200 flex items-center justify-between gap-2">
+              <span>{chatErr}</span>
+              <button type="button" onClick={() => setChatErr('')} className="font-bold">
+                ✕
               </button>
             </div>
           )}

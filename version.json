@@ -1,9 +1,20 @@
 {
-  "version": "8.5.1",
-  "codename": "Order & Submit Timestamp Audit (WIB)",
+  "version": "8.6.0",
+  "codename": "FAQ, Bug Report Desk & First-Login Terms/Privacy",
   "engine": "BugScout Engine v8.5 + Socket.IO Real-time + Gemini AI Support",
   "releasedAt": "2026-12-26",
   "changelog": [
+    {
+      "version": "8.6.0",
+      "date": "2026-12-26",
+      "codename": "FAQ, Bug Report Desk & First-Login Terms/Privacy",
+      "highlights": [
+        "Gerbang Persetujuan Syarat & Ketentuan Layanan + Kebijakan Privasi otomatis muncul 1x saat pengguna baru pertama kali masuk ke dashboard setelah login Google.",
+        "Menu baru 'FAQ & Lapor Bug' (/help) untuk member: daftar FAQ lengkap, halaman Ketentuan & Privasi, serta formulir Lapor Bug/Error Sistem (dengan upload screenshot) yang langsung masuk ke kotak Admin.",
+        "Tab baru 'Laporan Bug User' di menu Admin 'Pengguna & Live Chat' agar Admin bisa memeriksa screenshot, mengubah status penanganan, dan membalas pelapor secara real-time.",
+        "Merapikan label tombol menjadi 'Chat Admin' serta mengganti alert error HTTP menjadi notifikasi inline yang ramah di dalam jendela chat."
+      ]
+    },
     {
       "version": "8.5.1",
       "date": "2026-12-26",

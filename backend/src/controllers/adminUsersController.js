@@ -1,4 +1,6 @@
+import crypto from 'node:crypto';
 import { query } from '../config/database.js';
+import { env } from '../config/env.js';
 import { AppError, asyncHandler } from '../middleware/errorHandler.js';
 import { recordAuditLog } from '../services/auditService.js';
 import {
@@ -114,49 +116,65 @@ export const adminGetCombinedNotifications = asyncHandler(async (_req, res) => {
 
 export const adminGetUsersOverview = asyncHandler(async (req, res) => {
   const search = String(req.query.search || '').trim().toLowerCase();
-  const [rawUsers, recentPayments, threadRows, unreadRows, lastMsgRows, plans, chatAiGlobalEnabled, unreadSummary] =
-    await Promise.all([
-      query(
-        `SELECT id, name, username, user_code, email, role, is_suspended, avatar_url,
-                scan_credits, audit_credits, defense_access, active_plan, plan_expires_at,
-                scan_quota_daily, created_at
-         FROM users
-         WHERE role != 'admin'
-         ORDER BY id DESC
-         LIMIT 200`
-      ),
-      query(
-        `SELECT po.id, po.order_code, po.user_id, po.plan_id, po.plan_name,
-                po.base_amount, po.unique_code, po.total_amount, po.payment_method,
-                po.status, po.payer_note, po.admin_note, po.proof_submitted_at, po.paid_at, po.created_at,
-                po.proof_image_data, po.ai_verdict, po.ai_score, po.ai_summary,
-                u.user_code, u.name AS user_name, u.email AS user_email
-         FROM payment_orders po
-         INNER JOIN users u ON u.id = po.user_id
-         ORDER BY FIELD(po.status, 'waiting_verification', 'paid', 'pending', 'rejected', 'expired'),
-                  COALESCE(po.paid_at, po.proof_submitted_at, po.created_at) DESC, po.id DESC
-         LIMIT 50`
-      ),
-      query(`SELECT user_id, ai_paused, last_admin_reply_at, last_message_at FROM support_threads`),
-      query(
-        `SELECT room_user_id, COUNT(*) AS cnt
+  const [
+    rawUsers,
+    recentPayments,
+    bugReports,
+    threadRows,
+    unreadRows,
+    lastMsgRows,
+    plans,
+    chatAiGlobalEnabled,
+    unreadSummary,
+  ] = await Promise.all([
+    query(
+      `SELECT id, name, username, user_code, email, role, is_suspended, avatar_url,
+              scan_credits, audit_credits, defense_access, active_plan, plan_expires_at,
+              scan_quota_daily, created_at
+       FROM users
+       WHERE role != 'admin'
+       ORDER BY id DESC
+       LIMIT 200`
+    ),
+    query(
+      `SELECT po.id, po.order_code, po.user_id, po.plan_id, po.plan_name,
+              po.base_amount, po.unique_code, po.total_amount, po.payment_method,
+              po.status, po.payer_note, po.admin_note, po.proof_submitted_at, po.paid_at, po.created_at,
+              po.proof_image_data, po.ai_verdict, po.ai_score, po.ai_summary,
+              u.user_code, u.name AS user_name, u.email AS user_email
+       FROM payment_orders po
+       INNER JOIN users u ON u.id = po.user_id
+       ORDER BY FIELD(po.status, 'waiting_verification', 'paid', 'pending', 'rejected', 'expired'),
+                COALESCE(po.paid_at, po.proof_submitted_at, po.created_at) DESC, po.id DESC
+       LIMIT 50`
+    ),
+    query(
+      `SELECT br.*, u.user_code, u.name AS user_name, u.email AS user_email
+       FROM bug_reports br
+       INNER JOIN users u ON u.id = br.user_id
+       ORDER BY FIELD(br.status, 'open', 'in_progress', 'resolved', 'rejected'), br.id DESC
+       LIMIT 60`
+    ).catch(() => []),
+    query(`SELECT user_id, ai_paused, last_admin_reply_at, last_message_at FROM support_threads`),
+    query(
+      `SELECT room_user_id, COUNT(*) AS cnt
+       FROM support_messages
+       WHERE sender_role = 'user' AND is_read_by_admin = 0
+       GROUP BY room_user_id`
+    ),
+    query(
+      `SELECT sm.room_user_id, sm.sender_role, sm.message, sm.attachment_image, sm.related_order_code, sm.created_at
+       FROM support_messages sm
+       INNER JOIN (
+         SELECT room_user_id, MAX(id) AS max_id
          FROM support_messages
-         WHERE sender_role = 'user' AND is_read_by_admin = 0
-         GROUP BY room_user_id`
-      ),
-      query(
-        `SELECT sm.room_user_id, sm.sender_role, sm.message, sm.attachment_image, sm.related_order_code, sm.created_at
-         FROM support_messages sm
-         INNER JOIN (
-           SELECT room_user_id, MAX(id) AS max_id
-           FROM support_messages
-           GROUP BY room_user_id
-         ) latest ON latest.max_id = sm.id`
-      ),
-      getEffectivePlans(),
-      isChatAiGloballyEnabled(),
-      getSupportUnreadCountsForAdmin(),
-    ]);
+         GROUP BY room_user_id
+       ) latest ON latest.max_id = sm.id`
+    ),
+    getEffectivePlans(),
+    isChatAiGloballyEnabled(),
+    getSupportUnreadCountsForAdmin(),
+  ]);
 
   // Order terakhir tiap user untuk pencocokan cepat
   const latestOrdersRows = await query(
@@ -231,6 +249,7 @@ export const adminGetUsersOverview = asyncHandler(async (req, res) => {
     success: true,
     users,
     recentPayments,
+    bugReports,
     plans,
     chatAiGlobalEnabled,
     adminOnline: isAdminOnline(),
@@ -628,5 +647,159 @@ export const adminToggleGlobalChatAi = asyncHandler(async (req, res) => {
     message: nextEnabled
       ? 'Agen AI Chat diaktifkan (hanya membantu menjawab saat Admin offline / belum mengambil alih).'
       : 'Agen AI Chat dinonaktifkan secara global (semua chat dijawab Admin).',
+  });
+});
+
+// ================= LAPORAN BUG / ERROR SISTEM (MEMBER -> ADMIN) =================
+
+export const listMyBugReports = asyncHandler(async (req, res) => {
+  const rows = await query(
+    `SELECT id, report_code, category, title, page_url, description, screenshot_data,
+            status, admin_reply, resolved_at, created_at, updated_at
+     FROM bug_reports
+     WHERE user_id = ?
+     ORDER BY id DESC
+     LIMIT 30`,
+    [req.user.id]
+  );
+  res.json({
+    success: true,
+    reports: rows,
+  });
+});
+
+export const createMyBugReport = asyncHandler(async (req, res) => {
+  const { category = 'error_sistem', title, pageUrl = '', description, screenshotData = null } =
+    req.body || {};
+
+  const cleanTitle = String(title || '').trim().slice(0, 175);
+  const cleanDesc = String(description || '').trim().slice(0, 4000);
+  if (cleanTitle.length < 4 || cleanDesc.length < 10) {
+    throw new AppError(
+      'Judul laporan (min 4 karakter) dan deskripsi kendala/error (min 10 karakter) wajib diisi.',
+      400,
+      'VALIDATION_ERROR'
+    );
+  }
+
+  let cleanImg = null;
+  if (screenshotData) {
+    const str = String(screenshotData).trim();
+    if (!/^data:image\/(?:png|jpeg|jpg|webp);base64,/i.test(str) || str.length > 1600000) {
+      throw new AppError('Format screenshot harus PNG/JPG/WEBP maksimal 1MB.', 400, 'INVALID_IMAGE');
+    }
+    cleanImg = str;
+  }
+
+  const now = new Date();
+  const y = now.getFullYear();
+  const m = String(now.getMonth() + 1).padStart(2, '0');
+  const d = String(now.getDate()).padStart(2, '0');
+  const reportCode = `BUG-${y}${m}${d}-${crypto.randomBytes(2).toString('hex').toUpperCase()}`;
+
+  const ins = await query(
+    `INSERT INTO bug_reports
+      (report_code, user_id, category, title, page_url, description, screenshot_data, status)
+     VALUES (?, ?, ?, ?, ?, ?, ?, 'open')`,
+    [
+      reportCode,
+      req.user.id,
+      String(category || 'error_sistem').slice(0, 60),
+      cleanTitle,
+      String(pageUrl || '').trim().slice(0, 250) || null,
+      cleanDesc,
+      cleanImg,
+    ]
+  );
+
+  const [created] = await query('SELECT * FROM bug_reports WHERE id = ? LIMIT 1', [ins.insertId]);
+
+  const io = getIo();
+  const counts = await getSupportUnreadCountsForAdmin().catch(() => null);
+  if (io && counts) {
+    io.to('admins').emit('chat:unread_update', counts);
+  }
+  emitAdminBillingNotification({
+    type: 'bug_report',
+    reportCode,
+    userId: req.user.id,
+    userCode: req.user.user_code || null,
+  });
+
+  if (env.telegram.botToken && env.telegram.defaultChatId) {
+    fetch(`https://api.telegram.org/bot${env.telegram.botToken}/sendMessage`, {
+      method: 'POST',
+      signal: AbortSignal.timeout(4000),
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        chat_id: env.telegram.defaultChatId,
+        text: `🐞 *Laporan Bug Baru Masuk!*\nKode: \`${reportCode}\`\nPelapor: ${req.user.name} (NP: ${
+          req.user.user_code || '-'
+        })\nKategori: ${category}\nJudul: *${cleanTitle}*\nHalaman: ${
+          pageUrl || '-'
+        }\n\nBuka BugScoutWeb → Pengguna & Live Chat → Tab Laporan Bug.`,
+        parse_mode: 'Markdown',
+      }),
+    }).catch(() => {});
+  }
+
+  await recordAuditLog({
+    userId: req.user.id,
+    action: 'BUG_REPORT_SUBMITTED',
+    details: { reportCode, category, title: cleanTitle },
+    ipAddress: req.ip,
+  });
+
+  res.status(201).json({
+    success: true,
+    message: `Laporan bug #${reportCode} berhasil dikirim dan masuk ke panel Admin!`,
+    report: created,
+  });
+});
+
+export const adminUpdateBugReport = asyncHandler(async (req, res) => {
+  const reportId = Number(req.params.id);
+  const { status, adminReply = '' } = req.body || {};
+
+  const allowedStatus = ['open', 'in_progress', 'resolved', 'rejected'];
+  if (!allowedStatus.includes(status)) {
+    throw new AppError('Status laporan tidak valid.', 400, 'INVALID_STATUS');
+  }
+
+  const rows = await query('SELECT * FROM bug_reports WHERE id = ? LIMIT 1', [reportId]);
+  if (!rows.length) {
+    throw new AppError('Laporan bug tidak ditemukan.', 404, 'REPORT_NOT_FOUND');
+  }
+  const existing = rows[0];
+
+  await query(
+    `UPDATE bug_reports
+     SET status = ?,
+         admin_reply = ?,
+         resolved_by = CASE WHEN ? IN ('resolved', 'rejected') THEN ? ELSE resolved_by END,
+         resolved_at = CASE WHEN ? IN ('resolved', 'rejected') THEN NOW() ELSE NULL END
+     WHERE id = ?`,
+    [
+      status,
+      String(adminReply || '').trim().slice(0, 490) || null,
+      status,
+      req.user.id,
+      status,
+      reportId,
+    ]
+  );
+
+  const [updated] = await query('SELECT * FROM bug_reports WHERE id = ? LIMIT 1', [reportId]);
+  const io = getIo();
+  const counts = await getSupportUnreadCountsForAdmin().catch(() => null);
+  if (io) {
+    io.to(`user:${existing.user_id}`).emit('bug_report:updated', updated);
+    if (counts) io.to('admins').emit('chat:unread_update', counts);
+  }
+
+  res.json({
+    success: true,
+    message: `Laporan #${existing.report_code} diperbarui menjadi "${status.toUpperCase()}".`,
+    report: updated,
   });
 });

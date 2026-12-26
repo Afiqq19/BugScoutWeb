@@ -20,6 +20,8 @@ import {
   Copy,
   Sparkles,
   Wallet,
+  Bug,
+  AlertTriangle,
 } from 'lucide-react';
 import { api } from '../services/api.js';
 import { getSupportSocket } from '../services/socketClient.js';
@@ -70,12 +72,16 @@ async function compressChatImage(file) {
 }
 
 export default function AdminUsersChatPage() {
-  const [tab, setTab] = useState('users'); // 'users' | 'payments' | 'chat'
+  const [tab, setTab] = useState('users'); // 'users' | 'payments' | 'chat' | 'bugs'
   const [loading, setLoading] = useState(true);
   const [search, setSearch] = useState('');
   const [users, setUsers] = useState([]);
   const [recentPayments, setRecentPayments] = useState([]);
+  const [bugReports, setBugReports] = useState([]);
   const [plans, setPlans] = useState([]);
+  const [bugModalReport, setBugModalReport] = useState(null);
+  const [bugReplyForm, setBugReplyForm] = useState({ status: 'in_progress', adminReply: '' });
+  const [savingBugReply, setSavingBugReply] = useState(false);
   const [chatAiGlobalEnabled, setChatAiGlobalEnabled] = useState(true);
   const [msg, setMsg] = useState(null);
   const [err, setErr] = useState(null);
@@ -134,6 +140,7 @@ export default function AdminUsersChatPage() {
       const res = await api.adminGetUsersOverview();
       setUsers(res.users || []);
       setRecentPayments(res.recentPayments || []);
+      setBugReports(res.bugReports || []);
       setPlans(res.plans || []);
       setChatAiGlobalEnabled(Boolean(res.chatAiGlobalEnabled));
       if (!selectedUserIdRef.current && res.users?.length) {
@@ -322,6 +329,49 @@ export default function AdminUsersChatPage() {
     () => users.reduce((acc, u) => acc + Number(u.unread_count || 0), 0),
     [users]
   );
+
+  const openBugsCount = useMemo(
+    () => bugReports.filter((b) => b.status === 'open' || b.status === 'in_progress').length,
+    [bugReports]
+  );
+
+  const filteredBugReports = useMemo(() => {
+    const q = search.trim().toLowerCase();
+    if (!q) return bugReports;
+    return bugReports.filter(
+      (b) =>
+        String(b.report_code || '').toLowerCase().includes(q) ||
+        String(b.user_code || '').toLowerCase().includes(q) ||
+        String(b.user_name || '').toLowerCase().includes(q) ||
+        String(b.title || '').toLowerCase().includes(q) ||
+        String(b.description || '').toLowerCase().includes(q)
+    );
+  }, [bugReports, search]);
+
+  function openBugModal(rep) {
+    setBugModalReport(rep);
+    setBugReplyForm({
+      status: rep.status === 'open' ? 'in_progress' : rep.status,
+      adminReply: rep.admin_reply || '',
+    });
+  }
+
+  async function handleSaveBugReply(e) {
+    e.preventDefault();
+    if (!bugModalReport) return;
+    setSavingBugReply(true);
+    setErr(null);
+    try {
+      const res = await api.adminUpdateBugReport(bugModalReport.id, bugReplyForm);
+      setMsg(res.message);
+      setBugModalReport(null);
+      await loadOverview(true);
+    } catch (ex) {
+      setErr(ex.message);
+    } finally {
+      setSavingBugReply(false);
+    }
+  }
 
   function openEditModal(u) {
     setEditUserModal(u);
@@ -653,6 +703,24 @@ export default function AdminUsersChatPage() {
             {totalUnreadChats > 0 && (
               <span className="px-1.5 py-0.5 rounded-full bg-rose-500 text-white text-[10px] font-black">
                 {totalUnreadChats}
+              </span>
+            )}
+          </button>
+
+          <button
+            type="button"
+            onClick={() => setTab('bugs')}
+            className={`px-4 py-2.5 rounded-xl text-xs font-bold border flex items-center gap-2 transition ${
+              tab === 'bugs'
+                ? 'bg-rose-500/20 border-rose-400/60 text-rose-200'
+                : 'bg-slate-900/70 border-slate-800 text-slate-400 hover:text-white'
+            }`}
+          >
+            <Bug className="h-4 w-4" />
+            Laporan Bug User ({bugReports.length})
+            {openBugsCount > 0 && (
+              <span className="px-1.5 py-0.5 rounded-full bg-rose-500 text-white text-[10px] font-black">
+                {openBugsCount}
               </span>
             )}
           </button>
@@ -1514,6 +1582,171 @@ export default function AdminUsersChatPage() {
                 className="btn-primary text-xs py-2 px-4"
               >
                 {savingManual ? 'Mengaktifkan...' : '✓ Aktifkan & Catat No. Reg'}
+              </button>
+            </div>
+          </form>
+        </div>
+      )}
+
+      {/* TAB 4: LAPORAN BUG / ERROR SISTEM DARI USER */}
+      {tab === 'bugs' && (
+        <div className="glass-panel p-5 space-y-4">
+          <div>
+            <h2 className="text-base font-extrabold text-white flex items-center gap-2">
+              <Bug className="h-5 w-5 text-rose-400" />
+              Kotak Laporan Bug &amp; Error Sistem dari Pengguna
+            </h2>
+            <p className="text-xs text-slate-400">
+              Setiap laporan kendala yang dikirim pengguna lewat menu <strong>FAQ &amp; Lapor Bug</strong> langsung masuk ke sini beserta NP 5 digit, screenshot, dan deskripsi masalahnya.
+            </p>
+          </div>
+
+          {filteredBugReports.length === 0 ? (
+            <div className="text-xs text-slate-400 py-6 text-center">
+              Belum ada laporan bug yang dikirim pengguna.
+            </div>
+          ) : (
+            <div className="space-y-3">
+              {filteredBugReports.map((rep) => {
+                const stMap = {
+                  open: { label: 'BARU', cls: 'bg-amber-500/20 text-amber-200 border-amber-500/40', Icon: Clock },
+                  in_progress: { label: 'DIPROSES', cls: 'bg-cyan-500/20 text-cyan-200 border-cyan-500/40', Icon: AlertTriangle },
+                  resolved: { label: 'SELESAI', cls: 'bg-emerald-500/20 text-emerald-200 border-emerald-500/40', Icon: CheckCircle2 },
+                  rejected: { label: 'DITUTUP', cls: 'bg-rose-500/20 text-rose-200 border-rose-500/40', Icon: XCircle },
+                };
+                const st = stMap[rep.status] || stMap.open;
+                const StIcon = st.Icon;
+
+                return (
+                  <div
+                    key={rep.id}
+                    className={`rounded-xl p-4 border flex flex-col lg:flex-row lg:items-center justify-between gap-4 ${
+                      rep.status === 'open'
+                        ? 'bg-rose-500/5 border-rose-500/40'
+                        : 'bg-slate-950/75 border-slate-800'
+                    }`}
+                  >
+                    <div className="space-y-1.5 min-w-0 flex-1">
+                      <div className="flex items-center gap-2 flex-wrap">
+                        <span className="px-2 py-0.5 rounded bg-rose-500/20 border border-rose-400/40 font-mono text-xs font-black text-rose-200">
+                          #{rep.report_code}
+                        </span>
+                        <span className="px-2 py-0.5 rounded bg-indigo-500/20 border border-indigo-400/40 font-mono text-xs font-bold text-indigo-200">
+                          NP: {rep.user_code || '-----'}
+                        </span>
+                        <span className="text-xs font-bold text-white">{rep.user_name}</span>
+                        <span className="text-[11px] font-mono text-slate-400">({rep.user_email})</span>
+                      </div>
+
+                      <div className="text-sm font-extrabold text-white">{rep.title}</div>
+                      <div className="text-xs text-slate-300 whitespace-pre-line">{rep.description}</div>
+                      <div className="text-[10px] font-mono text-slate-400">
+                        Kategori: {rep.category} {rep.page_url ? `• Halaman: ${rep.page_url}` : ''} •{' '}
+                        {formatWib(rep.created_at)}
+                      </div>
+                      {rep.admin_reply && (
+                        <div className="rounded-lg bg-emerald-500/10 border border-emerald-500/30 p-2 text-xs text-emerald-200">
+                          <strong>Balasan Admin:</strong> {rep.admin_reply}
+                        </div>
+                      )}
+                    </div>
+
+                    <div className="flex items-center gap-3 shrink-0">
+                      {rep.screenshot_data && (
+                        <img
+                          src={rep.screenshot_data}
+                          alt="Screenshot Bug"
+                          onClick={() => setZoomImg(rep.screenshot_data)}
+                          className="h-16 w-16 rounded-lg object-cover border border-rose-400/40 cursor-zoom-in bg-white"
+                          title="Klik perbesar screenshot bug"
+                        />
+                      )}
+
+                      <div className="flex flex-col items-end gap-2">
+                        <span
+                          className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[10px] font-bold border ${st.cls}`}
+                        >
+                          <StIcon className="h-3 w-3" /> {st.label}
+                        </span>
+                        <button
+                          type="button"
+                          onClick={() => openBugModal(rep)}
+                          className="btn-primary text-xs py-1.5 px-3"
+                        >
+                          Tanggapi / Ubah Status
+                        </button>
+                      </div>
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          )}
+        </div>
+      )}
+
+      {/* MODAL TANGGAPI LAPORAN BUG USER */}
+      {bugModalReport && (
+        <div className="fixed inset-0 z-50 bg-slate-950/80 backdrop-blur-sm flex items-center justify-center p-4">
+          <form
+            onSubmit={handleSaveBugReply}
+            className="w-full max-w-md rounded-2xl bg-slate-900 border border-rose-500/40 p-6 space-y-4 shadow-2xl"
+          >
+            <div className="flex items-center justify-between">
+              <h3 className="text-base font-extrabold text-white">
+                Tanggapi #{bugModalReport.report_code}
+              </h3>
+              <button
+                type="button"
+                onClick={() => setBugModalReport(null)}
+                className="text-slate-400 hover:text-white"
+              >
+                ✕
+              </button>
+            </div>
+            <div className="text-xs text-slate-300 font-semibold">{bugModalReport.title}</div>
+
+            <div>
+              <label className="block text-xs font-bold text-slate-300 mb-1">Status Penanganan</label>
+              <select
+                value={bugReplyForm.status}
+                onChange={(e) => setBugReplyForm((p) => ({ ...p, status: e.target.value }))}
+                className="w-full rounded-xl bg-slate-950 border border-slate-700 px-3 py-2 text-xs text-white"
+              >
+                <option value="open">Baru (Open)</option>
+                <option value="in_progress">Sedang Dicek / Diperbaiki</option>
+                <option value="resolved">Selesai Diperbaiki (Resolved)</option>
+                <option value="rejected">Ditutup / Bukan Bug</option>
+              </select>
+            </div>
+
+            <div>
+              <label className="block text-xs font-bold text-slate-300 mb-1">
+                Balasan / Catatan untuk Pelapor
+              </label>
+              <textarea
+                rows={3}
+                value={bugReplyForm.adminReply}
+                onChange={(e) => setBugReplyForm((p) => ({ ...p, adminReply: e.target.value }))}
+                placeholder="Mis. Sudah diperbaiki di v8.6.0, silakan refresh Ctrl+F5..."
+                className="w-full rounded-xl bg-slate-950 border border-slate-700 px-3 py-2 text-xs text-white"
+              />
+            </div>
+
+            <div className="flex justify-end gap-2 pt-2">
+              <button
+                type="button"
+                onClick={() => setBugModalReport(null)}
+                className="btn-secondary text-xs py-2 px-4"
+              >
+                Batal
+              </button>
+              <button
+                type="submit"
+                disabled={savingBugReply}
+                className="btn-primary text-xs py-2 px-4"
+              >
+                {savingBugReply ? 'Menyimpan...' : 'Simpan Tanggapan'}
               </button>
             </div>
           </form>

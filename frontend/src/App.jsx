@@ -68,6 +68,7 @@ const HistoryAuditPage = lazyWithRetry(() => import('./pages/HistoryAuditPage.js
 const ProfileSecurityPage = lazyWithRetry(() => import('./pages/ProfileSecurityPage.jsx'), 'profile');
 const DefenseCenterPage = lazyWithRetry(() => import('./pages/DefenseCenterPage.jsx'), 'defense');
 const BillingPage = lazyWithRetry(() => import('./pages/BillingPage.jsx'), 'billing');
+const SupportCenterPage = lazyWithRetry(() => import('./pages/SupportCenterPage.jsx'), 'help');
 const AdminUsersChatPage = lazyWithRetry(() => import('./pages/AdminUsersChatPage.jsx'), 'users_chat');
 
 class AppErrorBoundary extends Component {
@@ -246,6 +247,14 @@ export default function App() {
                 element={
                   <ProtectedRoute>
                     <BillingPage />
+                  </ProtectedRoute>
+                }
+              />
+              <Route
+                path="/help"
+                element={
+                  <ProtectedRoute>
+                    <SupportCenterPage />
                   </ProtectedRoute>
                 }
               />

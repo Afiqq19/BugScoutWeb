@@ -220,6 +220,8 @@ export const googleLogin = asyncHandler(async (req, res) => {
     defense_access: Boolean(userRecord.defense_access),
     active_plan: userRecord.active_plan || null,
     plan_expires_at: userRecord.plan_expires_at || null,
+    terms_accepted_at: userRecord.terms_accepted_at || null,
+    terms_version: userRecord.terms_version || null,
     face_enrolled: false,
     created_at: userRecord.created_at,
   };
@@ -514,6 +516,8 @@ export const login = asyncHandler(async (req, res) => {
     defense_access: userRecord.role === 'admin' ? true : Boolean(userRecord.defense_access),
     active_plan: userRecord.active_plan || null,
     plan_expires_at: userRecord.plan_expires_at || null,
+    terms_accepted_at: userRecord.terms_accepted_at || null,
+    terms_version: userRecord.terms_version || null,
     created_at: userRecord.created_at,
   };
 
@@ -614,6 +618,33 @@ export const getMe = asyncHandler(async (req, res) => {
     success: true,
     user: req.user,
     quota,
+  });
+});
+
+export const acceptTerms = asyncHandler(async (req, res) => {
+  const version = '2026-12-v1';
+  await query(
+    `UPDATE users SET terms_accepted_at = COALESCE(terms_accepted_at, NOW()), terms_version = ? WHERE id = ?`,
+    [version, req.user.id]
+  );
+
+  await recordAuditLog({
+    userId: req.user.id,
+    action: 'TERMS_PRIVACY_ACCEPTED',
+    details: { termsVersion: version },
+    ipAddress: req.ip,
+  });
+
+  const [row] = await query(
+    'SELECT terms_accepted_at, terms_version FROM users WHERE id = ? LIMIT 1',
+    [req.user.id]
+  );
+
+  res.json({
+    success: true,
+    message: 'Syarat & Ketentuan serta Kebijakan Privasi berhasil disetujui.',
+    terms_accepted_at: row?.terms_accepted_at || new Date().toISOString(),
+    terms_version: row?.terms_version || version,
   });
 });
 

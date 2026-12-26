@@ -83,7 +83,7 @@ async function broadcastPresence() {
 }
 
 export async function getSupportUnreadCountsForAdmin() {
-  const [rows, pendingRows] = await Promise.all([
+  const [rows, pendingRows, bugRows] = await Promise.all([
     query(
       `SELECT COUNT(*) AS msgCount, COUNT(DISTINCT room_user_id) AS roomCount
        FROM support_messages
@@ -94,11 +94,17 @@ export async function getSupportUnreadCountsForAdmin() {
        FROM payment_orders
        WHERE status = 'waiting_verification'`
     ),
+    query(
+      `SELECT COUNT(*) AS bugCount
+       FROM bug_reports
+       WHERE status IN ('open', 'in_progress')`
+    ).catch(() => [{ bugCount: 0 }]),
   ]);
   return {
     unreadChatMessages: Number(rows?.[0]?.msgCount || 0),
     unreadChatRooms: Number(rows?.[0]?.roomCount || 0),
     pendingPaymentsCount: Number(pendingRows?.[0]?.pendingCount || 0),
+    openBugReportsCount: Number(bugRows?.[0]?.bugCount || 0),
   };
 }
 

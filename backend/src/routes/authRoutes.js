@@ -1,6 +1,7 @@
 import { Router } from 'express';
 import rateLimit from 'express-rate-limit';
 import {
+  acceptTerms,
   changePassword,
   enrollFace,
   getFaceAuthStatus,
@@ -41,6 +42,7 @@ router.post('/face-enroll', requireAuth, enrollFace);
 router.delete('/face-enroll', requireAuth, removeFace);
 
 router.get('/me', requireAuth, getMe);
+router.post('/accept-terms', requireAuth, acceptTerms);
 router.patch('/profile', requireAuth, updateProfile);
 router.post('/change-password', requireAuth, strictAuthLimiter, changePassword);
 router.get('/security-status', requireAuth, getSystemSecurityStatus);
