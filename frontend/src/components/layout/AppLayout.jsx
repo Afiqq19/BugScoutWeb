@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { Link, NavLink, useLocation, useNavigate } from 'react-router-dom';
 import { motion } from 'framer-motion';
 import {
@@ -21,6 +21,7 @@ import {
   CheckCircle2,
   ShieldCheck,
   CreditCard,
+  Bell,
 } from 'lucide-react';
 import { useAuth } from '../../context/AuthContext.jsx';
 import { api } from '../../services/api.js';
@@ -92,6 +93,9 @@ export default function AppLayout({ children }) {
     changelog: [],
   });
   const [showChangelog, setShowChangelog] = useState(false);
+  const [notifData, setNotifData] = useState({ count: 0, items: [] });
+  const [showNotifDropdown, setShowNotifDropdown] = useState(false);
+  const notifBoxRef = useRef(null);
 
   useEffect(() => {
     api
@@ -101,6 +105,38 @@ export default function AppLayout({ children }) {
       })
       .catch(() => {});
   }, []);
+
+  useEffect(() => {
+    if (user?.role !== 'admin') return undefined;
+    let active = true;
+    const fetchNotifs = () => {
+      api
+        .adminGetPaymentNotifications()
+        .then((res) => {
+          if (active && res?.success) {
+            setNotifData({ count: Number(res.count || 0), items: res.items || [] });
+          }
+        })
+        .catch(() => {});
+    };
+    fetchNotifs();
+    const timer = setInterval(fetchNotifs, 20000);
+    return () => {
+      active = false;
+      clearInterval(timer);
+    };
+  }, [user?.role, location.pathname]);
+
+  useEffect(() => {
+    if (!showNotifDropdown) return undefined;
+    const onDocClick = (e) => {
+      if (notifBoxRef.current && !notifBoxRef.current.contains(e.target)) {
+        setShowNotifDropdown(false);
+      }
+    };
+    document.addEventListener('mousedown', onDocClick);
+    return () => document.removeEventListener('mousedown', onDocClick);
+  }, [showNotifDropdown]);
 
   const pageTitle =
     location.pathname === '/profile'
@@ -214,7 +250,12 @@ export default function AppLayout({ children }) {
                       />
                     )}
                     <Icon className={`h-4 w-4 relative z-10 ${isItemActive ? 'text-cyan-300' : ''}`} />
-                    <span className="relative z-10">{label}</span>
+                    <span className="relative z-10 flex-1">{label}</span>
+                    {isAdmin && to === '/profile' && notifData.count > 0 && (
+                      <span className="relative z-10 px-1.5 py-0.5 rounded-full text-[10px] font-extrabold bg-rose-500 text-white animate-pulse">
+                        {notifData.count}
+                      </span>
+                    )}
                   </NavLink>
                 );
               })}
@@ -404,13 +445,101 @@ export default function AppLayout({ children }) {
           </form>
 
           {isAdmin ? (
-            <Link
-              to="/profile"
-              className="hidden sm:inline-flex items-center gap-2 px-3 py-1.5 rounded-xl bg-slate-900/80 border border-slate-800 hover:border-cyan-500/40 text-xs text-slate-300 transition shrink-0"
-            >
-              <span className="h-2 w-2 rounded-full bg-cyan-400" />
-              Admin: <strong className="text-white">@{user?.username || 'admin'}</strong>
-            </Link>
+            <div className="flex items-center gap-2 shrink-0">
+              {/* Lonceng Notifikasi Verifikasi Pembayaran Admin */}
+              <div ref={notifBoxRef} className="relative">
+                <button
+                  type="button"
+                  onClick={() => setShowNotifDropdown((v) => !v)}
+                  className={`relative p-2 rounded-xl border transition ${
+                    notifData.count > 0
+                      ? 'bg-amber-500/15 border-amber-400/50 text-amber-200 hover:bg-amber-500/25'
+                      : 'bg-slate-900/80 border-slate-800 text-slate-300 hover:border-cyan-500/40'
+                  }`}
+                  title="Notifikasi Permintaan Verifikasi Pembayaran QRIS"
+                >
+                  <Bell className={`h-4 w-4 ${notifData.count > 0 ? 'animate-bounce' : ''}`} />
+                  {notifData.count > 0 && (
+                    <span className="absolute -top-1.5 -right-1.5 min-w-[18px] h-[18px] px-1 rounded-full bg-rose-500 text-white text-[10px] font-black flex items-center justify-center shadow">
+                      {notifData.count}
+                    </span>
+                  )}
+                </button>
+
+                {showNotifDropdown && (
+                  <div className="absolute right-0 mt-2 w-80 sm:w-96 rounded-2xl bg-slate-900/98 backdrop-blur-xl border border-cyan-500/35 shadow-2xl z-50 overflow-hidden">
+                    <div className="px-4 py-3 border-b border-slate-800 flex items-center justify-between gap-2 bg-slate-950/70">
+                      <span className="text-xs font-extrabold text-white flex items-center gap-1.5">
+                        <Bell className="h-3.5 w-3.5 text-amber-400" />
+                        Minta Verifikasi ACC ({notifData.count})
+                      </span>
+                      <Link
+                        to="/profile?tab=billing"
+                        onClick={() => setShowNotifDropdown(false)}
+                        className="text-[11px] font-bold text-cyan-300 hover:underline"
+                      >
+                        Buka Panel QRIS →
+                      </Link>
+                    </div>
+
+                    {notifData.items.length === 0 ? (
+                      <div className="p-5 text-center text-xs text-slate-400">
+                        Tidak ada pembayaran yang menunggu ACC saat ini.
+                      </div>
+                    ) : (
+                      <div className="max-h-80 overflow-y-auto divide-y divide-slate-800/80">
+                        {notifData.items.map((item) => (
+                          <button
+                            key={item.id}
+                            type="button"
+                            onClick={() => {
+                              setShowNotifDropdown(false);
+                              navigate('/profile?tab=billing');
+                            }}
+                            className="w-full text-left px-4 py-3 hover:bg-cyan-500/10 transition space-y-1"
+                          >
+                            <div className="flex items-center justify-between gap-2">
+                              <span className="font-mono text-[11px] font-bold text-cyan-300">
+                                #{item.order_code}
+                              </span>
+                              <span
+                                className={`px-2 py-0.5 rounded-full text-[10px] font-bold ${
+                                  item.ai_verdict === 'pass'
+                                    ? 'bg-emerald-500/20 text-emerald-300'
+                                    : item.ai_verdict === 'reject'
+                                    ? 'bg-rose-500/20 text-rose-300'
+                                    : 'bg-amber-500/20 text-amber-200'
+                                }`}
+                              >
+                                {item.ai_verdict === 'pass'
+                                  ? `✓ AI Lolos`
+                                  : item.ai_verdict === 'reject'
+                                  ? `✕ Cek Ulang`
+                                  : `Perlu Cek`}
+                              </span>
+                            </div>
+                            <div className="text-xs font-bold text-white truncate">
+                              {item.user_name} • Rp {Number(item.total_amount || 0).toLocaleString('id-ID')}
+                            </div>
+                            <div className="text-[11px] text-slate-400 truncate">
+                              {item.plan_name} • Klik untuk cek bukti &amp; ACC
+                            </div>
+                          </button>
+                        ))}
+                      </div>
+                    )}
+                  </div>
+                )}
+              </div>
+
+              <Link
+                to="/profile"
+                className="hidden sm:inline-flex items-center gap-2 px-3 py-1.5 rounded-xl bg-slate-900/80 border border-slate-800 hover:border-cyan-500/40 text-xs text-slate-300 transition shrink-0"
+              >
+                <span className="h-2 w-2 rounded-full bg-cyan-400" />
+                Admin: <strong className="text-white">@{user?.username || 'admin'}</strong>
+              </Link>
+            </div>
           ) : (
             <Link
               to="/billing"

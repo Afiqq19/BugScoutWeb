@@ -401,6 +401,25 @@ export const clearExpiredOrders = asyncHandler(async (req, res) => {
 
 // ================= ADMIN ENDPOINTS =================
 
+export const adminGetPendingNotifications = asyncHandler(async (_req, res) => {
+  await expireStalePendingOrders(null);
+  const rows = await query(
+    `SELECT po.id, po.order_code, po.plan_name, po.total_amount, po.status,
+            po.ai_verdict, po.ai_score, po.ai_summary, po.created_at,
+            u.name AS user_name, u.email AS user_email
+     FROM payment_orders po
+     INNER JOIN users u ON u.id = po.user_id
+     WHERE po.status = 'waiting_verification'
+     ORDER BY po.id DESC
+     LIMIT 15`
+  );
+  res.json({
+    success: true,
+    count: rows.length,
+    items: rows,
+  });
+});
+
 export const adminGetBillingPanel = asyncHandler(async (_req, res) => {
   await expireStalePendingOrders(null);
   const [orders, qris, googleClientId, aiCfg, plans] = await Promise.all([

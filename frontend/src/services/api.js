@@ -156,6 +156,10 @@ export const api = {
     });
   },
 
+  adminGetPaymentNotifications() {
+    return request('/billing/admin/notifications');
+  },
+
   adminGetBillingPanel() {
     return request('/billing/admin/panel');
   },

@@ -13,6 +13,8 @@ import {
   FileCode2,
   ShieldCheck,
   CreditCard,
+  Bell,
+  CheckCircle2,
 } from 'lucide-react';
 import { api } from '../services/api.js';
 import { useAuth } from '../context/AuthContext.jsx';
@@ -28,6 +30,7 @@ export default function DashboardPage() {
   const [data, setData] = useState(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
+  const [adminPaymentAlerts, setAdminPaymentAlerts] = useState({ count: 0, items: [] });
 
   useEffect(() => {
     refreshProfile().catch(() => {});
@@ -36,7 +39,17 @@ export default function DashboardPage() {
       .then(setData)
       .catch((err) => setError(err.message))
       .finally(() => setLoading(false));
-  }, []);
+    if (user?.role === 'admin') {
+      api
+        .adminGetPaymentNotifications()
+        .then((res) => {
+          if (res?.success) {
+            setAdminPaymentAlerts({ count: Number(res.count || 0), items: res.items || [] });
+          }
+        })
+        .catch(() => {});
+    }
+  }, [user?.role]);
 
   if (loading) {
     return (
@@ -151,6 +164,38 @@ export default function DashboardPage() {
           </div>
         </div>
       </div>
+
+      {/* Notifikasi Antrean ACC Pembayaran Khusus Admin */}
+      {isAdmin && adminPaymentAlerts.count > 0 && (
+        <div className="rounded-2xl bg-amber-500/12 border border-amber-400/50 p-4 sm:p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4 shadow-lg shadow-amber-950/20">
+          <div className="flex items-start gap-3">
+            <div className="p-2.5 rounded-xl bg-amber-500/20 text-amber-300 shrink-0">
+              <Bell className="h-5 w-5 animate-bounce" />
+            </div>
+            <div className="space-y-0.5">
+              <div className="text-sm font-extrabold text-amber-200">
+                Ada {adminPaymentAlerts.count} Pembayaran QRIS Menunggu Verifikasi ACC!
+              </div>
+              <div className="text-xs text-slate-300">
+                {adminPaymentAlerts.items
+                  .slice(0, 2)
+                  .map(
+                    (it) =>
+                      `#${it.order_code} (${it.user_name} • Rp ${Number(
+                        it.total_amount || 0
+                      ).toLocaleString('id-ID')})`
+                  )
+                  .join(' • ')}
+                {adminPaymentAlerts.count > 2 ? ` • dan ${adminPaymentAlerts.count - 2} lainnya` : ''}
+              </div>
+            </div>
+          </div>
+          <Link to="/profile?tab=billing" className="btn-primary text-xs py-2.5 px-4 shrink-0">
+            <CheckCircle2 className="h-4 w-4" />
+            Lihat &amp; ACC Sekarang
+          </Link>
+        </div>
+      )}
 
       {/* Banner Status Akun & Kuota (Non-Admin) */}
       {!isAdmin && (

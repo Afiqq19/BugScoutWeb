@@ -4,6 +4,7 @@ import {
   adminApproveOrder,
   adminClearExpiredOrders,
   adminGetBillingPanel,
+  adminGetPendingNotifications,
   adminRejectOrder,
   adminReverifyOrderWithAi,
   adminUpdateBillingSettings,
@@ -33,6 +34,7 @@ router.post('/orders/:id/cancel', cancelPendingOrder);
 router.delete('/orders/expired', clearExpiredOrders);
 
 // Endpoint khusus Admin (ACC QRIS & pengaturan QRIS/Google)
+router.get('/admin/notifications', requireRole('admin'), adminGetPendingNotifications);
 router.get('/admin/panel', requireRole('admin'), adminGetBillingPanel);
 router.put('/admin/settings', requireRole('admin'), adminUpdateBillingSettings);
 router.delete('/admin/orders/expired', requireRole('admin'), adminClearExpiredOrders);
