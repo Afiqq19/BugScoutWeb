@@ -11,7 +11,6 @@ import {
   Clock,
   CheckCircle2,
   Loader2,
-  UserCheck,
   QrCode,
 } from 'lucide-react';
 import { useAuth } from '../context/AuthContext.jsx';
@@ -20,9 +19,10 @@ import FaceScanner from '../components/auth/FaceScanner.jsx';
 
 const BugScoutThreeIntro = lazy(() => import('../components/visuals/BugScoutThreeIntro.jsx'));
 
-export default function AuthPage() {
+export default function AuthPage({ portal = 'user' }) {
   const { user, login, loginWithFace, loginWithGoogle, refreshProfile } = useAuth();
   const navigate = useNavigate();
+  const isAdminPortal = portal === 'admin';
 
   // Tampilkan animasi 3D Three.js bugscout-icon.svg 1x per sesi saat pertama masuk (~2.6 detik)
   const [showIntro, setShowIntro] = useState(() => {
@@ -33,7 +33,6 @@ export default function AuthPage() {
     }
   });
 
-  const [portalMode, setPortalMode] = useState('admin'); // 'admin' | 'google_user'
   const [googleClientId, setGoogleClientId] = useState('');
   const [publicPlans, setPublicPlans] = useState([]);
   const googleBtnRef = useRef(null);
@@ -85,19 +84,23 @@ export default function AuthPage() {
   }
 
   useEffect(() => {
-    fetchFaceStatus();
-    api
-      .getPublicBillingConfig()
-      .then((res) => {
-        setGoogleClientId(res.googleClientId || '');
-        setPublicPlans(res.plans || []);
-      })
-      .catch(() => {});
-  }, []);
+    if (isAdminPortal) {
+      fetchFaceStatus();
+    } else {
+      setStatusLoading(false);
+      api
+        .getPublicBillingConfig()
+        .then((res) => {
+          setGoogleClientId(res.googleClientId || '');
+          setPublicPlans(res.plans || []);
+        })
+        .catch(() => {});
+    }
+  }, [isAdminPortal]);
 
-  // Muat & render tombol Google Identity Services saat tab Pengguna dipilih
+  // Muat & render tombol Google Identity Services khusus di Portal Pengguna
   useEffect(() => {
-    if (portalMode !== 'google_user' || !googleClientId || !googleBtnRef.current) return;
+    if (isAdminPortal || !googleClientId || !googleBtnRef.current) return;
     let cancelled = false;
 
     const initGoogleButton = () => {
@@ -147,7 +150,7 @@ export default function AuthPage() {
     return () => {
       cancelled = true;
     };
-  }, [portalMode, googleClientId]);
+  }, [isAdminPortal, googleClientId]);
 
   // Countdown timer untuk lockout 5 menit
   useEffect(() => {
@@ -284,53 +287,17 @@ export default function AuthPage() {
                 className="w-full max-w-[240px] h-auto rounded-2xl border border-cyan-500/25 shadow-xl shadow-cyan-950/60"
               />
               <p className="text-xs text-slate-400">
-                {portalMode === 'google_user'
-                  ? 'Masuk Akun Pengguna (Google) — Scan & Audit Berbayar QRIS'
+                {!isAdminPortal
+                  ? 'Portal Pengguna — Masuk Akun Google untuk Scan Website & Audit Kodingan'
                   : step === 'face_verify'
-                  ? 'Verifikasi Wajah Biometrik untuk Masuk Beranda'
+                  ? 'Portal Admin — Verifikasi Wajah Biometrik untuk Masuk Beranda'
                   : step === 'face_enroll'
-                  ? 'Langkah Wajib: Daftarkan Wajah Admin Anda'
-                  : 'Masuk dengan Username / Email & Password Admin'}
+                  ? 'Portal Admin — Langkah Wajib: Daftarkan Wajah Admin Anda'
+                  : 'Portal Admin — Masuk dengan Username / Email & Password'}
               </p>
             </div>
 
-            {/* Pemilih Portal Login: Pengguna (Google) | Admin (Face ID) */}
-            {step !== 'face_enroll' && (
-              <div className="grid grid-cols-2 gap-2 p-1 rounded-xl bg-slate-900 border border-slate-800">
-                <button
-                  type="button"
-                  onClick={() => {
-                    setError('');
-                    setPortalMode('google_user');
-                  }}
-                  className={`py-2 px-3 rounded-lg text-xs font-bold flex items-center justify-center gap-1.5 transition ${
-                    portalMode === 'google_user'
-                      ? 'bg-gradient-to-r from-cyan-500 to-emerald-500 text-slate-950 shadow'
-                      : 'text-slate-400 hover:text-white'
-                  }`}
-                >
-                  <UserCheck className="h-3.5 w-3.5" />
-                  Pengguna (Google)
-                </button>
-                <button
-                  type="button"
-                  onClick={() => {
-                    setError('');
-                    setPortalMode('admin');
-                  }}
-                  className={`py-2 px-3 rounded-lg text-xs font-bold flex items-center justify-center gap-1.5 transition ${
-                    portalMode === 'admin'
-                      ? 'bg-slate-800 text-cyan-200 border border-cyan-500/40 shadow'
-                      : 'text-slate-400 hover:text-white'
-                  }`}
-                >
-                  <ScanFace className="h-3.5 w-3.5" />
-                  Admin (Face ID)
-                </button>
-              </div>
-            )}
-
-            {portalMode === 'google_user' ? (
+            {!isAdminPortal ? (
               <div className="space-y-4">
                 {error && (
                   <div className="rounded-xl bg-rose-500/15 border border-rose-500/40 px-3.5 py-2.5 text-xs text-rose-200">
@@ -580,7 +547,9 @@ export default function AuthPage() {
             )}
 
             <div className="pt-3 border-t border-slate-800/70 text-center text-[11px] text-slate-500">
-              Private Admin Console • Biometrik AES-256-GCM • Lockout 3x Gagal / 5 Menit
+              {isAdminPortal
+                ? 'Private Admin Console • Biometrik AES-256-GCM • Lockout 3x Gagal / 5 Menit'
+                : 'Workspace Pengguna Terisolasi • Login Google OAuth 2.0 • Pembayaran QRIS'}
             </div>
           </div>
         </div>

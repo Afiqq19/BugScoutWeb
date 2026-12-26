@@ -153,7 +153,7 @@ function ProtectedRoute({ children }) {
 function AdminRoute({ children }) {
   const { user, loading } = useAuth();
   if (loading) return <PageLoader fullScreen />;
-  if (!user) return <Navigate to="/" replace />;
+  if (!user) return <Navigate to="/admin-login" replace />;
   if (user.role !== 'admin') return <Navigate to="/dashboard" replace />;
   return (
     <AppLayout>
@@ -169,9 +169,13 @@ export default function App() {
         <BrowserRouter>
           <Suspense fallback={<PageLoader fullScreen />}>
             <Routes>
-              {/* Langsung Login / Verifikasi Wajah di root (tanpa Landing Page) */}
-              <Route path="/" element={<AuthPage />} />
-              <Route path="/auth" element={<AuthPage />} />
+              {/* Login Pengguna (Publik - Akun Google) di root, /login, /auth */}
+              <Route path="/" element={<AuthPage portal="user" />} />
+              <Route path="/login" element={<AuthPage portal="user" />} />
+              <Route path="/auth" element={<AuthPage portal="user" />} />
+              {/* Login Khusus Admin (Face ID / Password) di link terpisah */}
+              <Route path="/admin-login" element={<AuthPage portal="admin" />} />
+              <Route path="/admin" element={<AuthPage portal="admin" />} />
               <Route
                 path="/dashboard"
                 element={

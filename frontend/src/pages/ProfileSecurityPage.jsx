@@ -876,6 +876,48 @@ export default function ProfileSecurityPage() {
             </div>
           )}
 
+          {/* Kartu Info Tautan Portal Login Terpisah */}
+          <div className="glass-panel p-5 border-cyan-500/30 bg-cyan-500/5 space-y-3">
+            <div className="text-sm font-bold text-white flex items-center gap-2">
+              <KeyRound className="h-4 w-4 text-cyan-400" />
+              Tautan Login Terpisah (Pengguna Google vs Admin Face ID)
+            </div>
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-3 text-xs">
+              <div className="rounded-xl bg-slate-950/90 border border-slate-800 p-3 flex items-center justify-between gap-2">
+                <div className="min-w-0">
+                  <div className="text-[11px] font-bold text-emerald-300">Link Login Pengguna (Google)</div>
+                  <div className="font-mono text-slate-200 truncate">{window.location.origin}/</div>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => {
+                    navigator.clipboard?.writeText(`${window.location.origin}/`);
+                    setBillingMsg({ type: 'success', text: 'Link Login Pengguna (/) disalin.' });
+                  }}
+                  className="btn-secondary py-1.5 px-2.5 text-[11px] shrink-0"
+                >
+                  <Copy className="h-3.5 w-3.5" /> Salin
+                </button>
+              </div>
+              <div className="rounded-xl bg-slate-950/90 border border-cyan-500/30 p-3 flex items-center justify-between gap-2">
+                <div className="min-w-0">
+                  <div className="text-[11px] font-bold text-cyan-300">Link Khusus Login Admin (Face ID)</div>
+                  <div className="font-mono text-slate-200 truncate">{window.location.origin}/admin-login</div>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => {
+                    navigator.clipboard?.writeText(`${window.location.origin}/admin-login`);
+                    setBillingMsg({ type: 'success', text: 'Link Login Admin (/admin-login) disalin.' });
+                  }}
+                  className="btn-secondary py-1.5 px-2.5 text-[11px] shrink-0"
+                >
+                  <Copy className="h-3.5 w-3.5" /> Salin
+                </button>
+              </div>
+            </div>
+          </div>
+
           <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
             {/* Pengaturan QRIS & Google Client ID */}
             <form onSubmit={handleSaveBillingSettings} className="lg:col-span-5 glass-panel p-6 space-y-4">

@@ -118,8 +118,9 @@ export default function AppLayout({ children }) {
   const navGroups = isAdmin ? ADMIN_NAV_GROUPS : USER_NAV_GROUPS;
 
   function handleLogout() {
+    const wasAdmin = user?.role === 'admin';
     logout();
-    navigate('/auth');
+    navigate(wasAdmin ? '/admin-login' : '/', { replace: true });
   }
 
   async function handleQuickHeaderScan(e) {
@@ -133,6 +134,10 @@ export default function AppLayout({ children }) {
       setQuickUrl('');
       navigate(`/scans/${res.scan.id}`);
     } catch (err) {
+      if (err.code === 'PAYMENT_REQUIRED') {
+        navigate('/billing');
+        return;
+      }
       setQuickErr(err.message);
       setTimeout(() => setQuickErr(''), 4000);
     } finally {
@@ -381,13 +386,26 @@ export default function AppLayout({ children }) {
             </button>
           </form>
 
-          <Link
-            to="/profile"
-            className="hidden sm:inline-flex items-center gap-2 px-3 py-1.5 rounded-xl bg-slate-900/80 border border-slate-800 hover:border-cyan-500/40 text-xs text-slate-300 transition shrink-0"
-          >
-            <span className="h-2 w-2 rounded-full bg-cyan-400" />
-            Admin: <strong className="text-white">@{user?.username || 'admin'}</strong>
-          </Link>
+          {isAdmin ? (
+            <Link
+              to="/profile"
+              className="hidden sm:inline-flex items-center gap-2 px-3 py-1.5 rounded-xl bg-slate-900/80 border border-slate-800 hover:border-cyan-500/40 text-xs text-slate-300 transition shrink-0"
+            >
+              <span className="h-2 w-2 rounded-full bg-cyan-400" />
+              Admin: <strong className="text-white">@{user?.username || 'admin'}</strong>
+            </Link>
+          ) : (
+            <Link
+              to="/billing"
+              className="hidden sm:inline-flex items-center gap-2 px-3 py-1.5 rounded-xl bg-slate-900/80 border border-cyan-500/30 hover:border-cyan-400 text-xs text-cyan-200 transition shrink-0"
+            >
+              <CreditCard className="h-3.5 w-3.5 text-cyan-400" />
+              <span>
+                Scan: <strong>{user?.scan_credits ?? 0}x</strong> • SAST:{' '}
+                <strong>{user?.audit_credits ?? 0}x</strong>
+              </span>
+            </Link>
+          )}
         </header>
 
         {quickErr && (

@@ -1,9 +1,19 @@
 {
-  "version": "8.0.0",
-  "codename": "Multi-User Google & QRIS SaaS Suite",
+  "version": "8.0.1",
+  "codename": "Separate User & Admin Login Portals",
   "engine": "BugScout Engine v8.0 + Google OAuth + QRIS Billing",
   "releasedAt": "2026-12-26",
   "changelog": [
+    {
+      "version": "8.0.1",
+      "date": "2026-12-26",
+      "codename": "Separate User & Admin Login Portals",
+      "highlights": [
+        "Memisahkan tautan portal login secara total: halaman utama (/, /login, /auth) kini KHUSUS untuk Pengguna Akun Google + Paket QRIS tanpa tombol/tampilan Admin.",
+        "Portal login Admin (Face ID & Username/Password) dipindahkan ke tautan khusus /admin-login (atau /admin), termasuk arah logout otomatis sesuai peran.",
+        "Menambahkan kartu info salin link login Pengguna & Admin di Pengaturan -> QRIS & Pembayaran serta memperbaiki badge header top-bar agar menampilkan kuota Scan/SAST untuk pengguna non-admin."
+      ]
+    },
     {
       "version": "8.0.0",
       "date": "2026-12-26",
