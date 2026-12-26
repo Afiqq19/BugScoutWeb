@@ -1,9 +1,17 @@
 {
-  "version": "8.3.2",
-  "codename": "Formatted Dynamic Pricing (Min Rp 1)",
+  "version": "8.3.3",
+  "codename": "Modern Reject Modal & Clean Admin UI",
   "engine": "BugScout Engine v8.3 + Dynamic QRIS + AI Verifier",
   "releasedAt": "2026-12-26",
   "changelog": [
+    {
+      "version": "8.3.3",
+      "date": "2026-12-26",
+      "codename": "Modern Reject Modal & Clean Admin UI",
+      "highlights": [
+        "Mengganti pop-up native browser pada tombol Tolak Pembayaran menjadi Modal Glass modern dengan pilihan alasan cepat & catatan bebas."
+      ]
+    },
     {
       "version": "8.3.2",
       "date": "2026-12-26",

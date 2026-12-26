@@ -70,6 +70,10 @@ export default function ProfileSecurityPage() {
   const [savingBillingSettings, setSavingBillingSettings] = useState(false);
   const [billingMsg, setBillingMsg] = useState(null);
   const [processingOrderId, setProcessingOrderId] = useState(null);
+  const [rejectModalOrder, setRejectModalOrder] = useState(null);
+  const [rejectReasonInput, setRejectReasonInput] = useState(
+    'Bukti transfer tidak sesuai / belum masuk.'
+  );
 
   // Face ID management
   const [showFaceEnroll, setShowFaceEnroll] = useState(false);
@@ -265,13 +269,21 @@ export default function ProfileSecurityPage() {
     }
   }
 
-  async function handleRejectOrder(orderId) {
-    const note = window.prompt('Alasan penolakan (opsional):', 'Bukti transfer tidak sesuai / belum masuk.');
-    if (note === null) return;
-    setProcessingOrderId(orderId);
+  function openRejectModal(ord) {
+    setRejectReasonInput('Bukti transfer tidak sesuai / belum masuk.');
+    setRejectModalOrder(ord);
+  }
+
+  async function confirmRejectOrder(e) {
+    if (e) e.preventDefault();
+    if (!rejectModalOrder) return;
+    const targetId = rejectModalOrder.id;
+    const note = rejectReasonInput.trim() || 'Bukti transfer tidak sesuai / belum masuk.';
+    setProcessingOrderId(targetId);
     setBillingMsg(null);
     try {
-      const res = await api.adminRejectOrder(orderId, note);
+      const res = await api.adminRejectOrder(targetId, note);
+      setRejectModalOrder(null);
       setBillingMsg({ type: 'success', text: res.message });
       await loadBillingPanel();
     } catch (err) {
@@ -1418,7 +1430,7 @@ export default function ProfileSecurityPage() {
                               <button
                                 type="button"
                                 disabled={processingOrderId === ord.id}
-                                onClick={() => handleRejectOrder(ord.id)}
+                                onClick={() => openRejectModal(ord)}
                                 className="btn-danger text-xs py-1.5 px-3"
                               >
                                 <XCircle className="h-3.5 w-3.5" />
@@ -1781,6 +1793,101 @@ export default function ProfileSecurityPage() {
               </div>
             </div>
           </div>
+        </div>
+      )}
+
+      {/* MODAL MODERN TOLAK PEMBAYARAN (PENGGANTI BROWSER PROMPT) */}
+      {rejectModalOrder && (
+        <div
+          onClick={() => processingOrderId !== rejectModalOrder.id && setRejectModalOrder(null)}
+          className="fixed inset-0 z-50 bg-slate-950/85 backdrop-blur-md flex items-center justify-center p-4"
+        >
+          <form
+            onClick={(e) => e.stopPropagation()}
+            onSubmit={confirmRejectOrder}
+            className="glass-panel w-full max-w-md border-rose-500/40 shadow-2xl p-6 space-y-4"
+          >
+            <div className="flex items-start justify-between gap-3">
+              <div>
+                <div className="text-[11px] font-mono font-bold text-rose-300">
+                  TOLAK TAGIHAN #{rejectModalOrder.order_code}
+                </div>
+                <h3 className="text-base font-extrabold text-white mt-0.5">
+                  Konfirmasi Penolakan Pembayaran
+                </h3>
+                <p className="text-xs text-slate-400 mt-0.5">
+                  {rejectModalOrder.user_name} • Rp{' '}
+                  {Number(rejectModalOrder.total_amount || 0).toLocaleString('id-ID')}
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setRejectModalOrder(null)}
+                className="p-1.5 rounded-lg text-slate-400 hover:text-white hover:bg-slate-800"
+              >
+                <XCircle className="h-4 w-4" />
+              </button>
+            </div>
+
+            <div className="space-y-2">
+              <div className="text-[11px] font-semibold text-slate-300">
+                Pilih Alasan Cepat:
+              </div>
+              <div className="flex flex-wrap gap-1.5">
+                {[
+                  'Dana belum masuk ke mutasi QRIS.',
+                  'Nominal transfer tidak sesuai tagihan.',
+                  'Bukti transfer tidak jelas / buram.',
+                  'Struk transaksi lama / tidak valid.',
+                ].map((preset) => (
+                  <button
+                    key={preset}
+                    type="button"
+                    onClick={() => setRejectReasonInput(preset)}
+                    className={`px-2.5 py-1 rounded-lg text-[11px] border transition ${
+                      rejectReasonInput === preset
+                        ? 'bg-rose-500/25 border-rose-400/60 text-rose-100 font-semibold'
+                        : 'bg-slate-900 border-slate-700 text-slate-300 hover:border-rose-400/40'
+                    }`}
+                  >
+                    {preset}
+                  </button>
+                ))}
+              </div>
+            </div>
+
+            <div>
+              <label className="block text-xs font-semibold text-slate-300 mb-1.5">
+                Alasan Penolakan (ditampilkan ke pembeli)
+              </label>
+              <textarea
+                rows={3}
+                value={rejectReasonInput}
+                onChange={(e) => setRejectReasonInput(e.target.value)}
+                placeholder="Tulis alasan penolakan..."
+                className="input-field py-2 px-3 text-xs"
+              />
+            </div>
+
+            <div className="flex items-center justify-end gap-2 pt-1">
+              <button
+                type="button"
+                disabled={processingOrderId === rejectModalOrder.id}
+                onClick={() => setRejectModalOrder(null)}
+                className="btn-secondary text-xs py-2 px-4"
+              >
+                Batal
+              </button>
+              <button
+                type="submit"
+                disabled={processingOrderId === rejectModalOrder.id}
+                className="btn-danger text-xs py-2 px-4"
+              >
+                <XCircle className="h-3.5 w-3.5" />
+                {processingOrderId === rejectModalOrder.id ? 'Menolak...' : 'Konfirmasi Tolak'}
+              </button>
+            </div>
+          </form>
         </div>
       )}
     </div>
