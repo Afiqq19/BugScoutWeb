@@ -87,6 +87,8 @@ export default function AdminUsersChatPage() {
   const [err, setErr] = useState(null);
   const [copiedNp, setCopiedNp] = useState('');
   const [zoomImg, setZoomImg] = useState('');
+  const [focusedOrderCode, setFocusedOrderCode] = useState('');
+  const [returnToChatFromOrder, setReturnToChatFromOrder] = useState(false);
 
   // State Live Chat
   const [selectedUserId, setSelectedUserId] = useState(null);
@@ -604,6 +606,15 @@ export default function AdminUsersChatPage() {
     setTimeout(() => setCopiedNp(''), 1800);
   }
 
+  function jumpToPaymentOrder(orderCode, fromChat = false) {
+    if (!orderCode) return;
+    const clean = String(orderCode).replace(/^#/, '').trim();
+    setFocusedOrderCode(clean);
+    setReturnToChatFromOrder(Boolean(fromChat));
+    setSearch(clean);
+    setTab('payments');
+  }
+
   return (
     <div className={tab === 'chat' ? 'flex-1 min-h-0 flex flex-col gap-3' : 'space-y-5'}>
       {/* Header */}
@@ -849,9 +860,14 @@ export default function AdminUsersChatPage() {
                     {u.last_order ? (
                       <div className="text-[11px] text-slate-400 flex items-center gap-2 flex-wrap">
                         <span>Pembayaran Terakhir:</span>
-                        <span className="font-mono font-bold text-cyan-300">
-                          #{u.last_order.order_code}
-                        </span>
+                        <button
+                          type="button"
+                          onClick={() => jumpToPaymentOrder(u.last_order.order_code, false)}
+                          className="font-mono font-bold text-cyan-300 hover:text-cyan-200 underline decoration-cyan-500/50 underline-offset-2"
+                          title="Klik langsung ke Pembayar Terakhir untuk transaksi ini"
+                        >
+                          #{u.last_order.order_code} ↗
+                        </button>
                         <span>({u.last_order.plan_name} — {formatRupiah(u.last_order.total_amount)})</span>
                         <span
                           className={`px-1.5 py-0.5 rounded text-[10px] font-bold uppercase ${
@@ -931,6 +947,37 @@ export default function AdminUsersChatPage() {
                 <strong>Kode Pengguna (NP 5 Digit)</strong>, nominal, dan waktu bayar WIB.
               </p>
             </div>
+
+            {(focusedOrderCode || search || returnToChatFromOrder) && (
+              <div className="flex items-center gap-2 flex-wrap">
+                {returnToChatFromOrder && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setReturnToChatFromOrder(false);
+                      setFocusedOrderCode('');
+                      setSearch('');
+                      setTab('chat');
+                    }}
+                    className="px-3 py-1.5 rounded-xl bg-indigo-500/20 border border-indigo-400/50 text-indigo-200 hover:bg-indigo-500/30 text-xs font-bold transition"
+                  >
+                    ← Kembali ke Live Chat
+                  </button>
+                )}
+                {(focusedOrderCode || search) && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setFocusedOrderCode('');
+                      setSearch('');
+                    }}
+                    className="btn-secondary text-xs py-1.5 px-3"
+                  >
+                    Tampilkan Semua ({recentPayments.length})
+                  </button>
+                )}
+              </div>
+            )}
           </div>
 
           {filteredPayments.length === 0 ? (
@@ -942,12 +989,17 @@ export default function AdminUsersChatPage() {
               {filteredPayments.map((ord) => {
                 const isPaid = ord.status === 'paid';
                 const isWaiting = ord.status === 'waiting_verification';
+                const isFocused =
+                  focusedOrderCode &&
+                  String(ord.order_code || '').toLowerCase() === focusedOrderCode.toLowerCase();
 
                 return (
                   <div
                     key={ord.id}
-                    className={`rounded-xl p-4 border flex flex-col lg:flex-row lg:items-center justify-between gap-4 ${
-                      isWaiting
+                    className={`rounded-xl p-4 border flex flex-col lg:flex-row lg:items-center justify-between gap-4 transition ${
+                      isFocused
+                        ? 'bg-cyan-500/15 border-cyan-400 ring-2 ring-cyan-400/50 shadow-lg shadow-cyan-500/20'
+                        : isWaiting
                         ? 'bg-amber-500/10 border-amber-500/40'
                         : isPaid
                         ? 'bg-emerald-500/5 border-emerald-500/30'
@@ -1156,9 +1208,14 @@ export default function AdminUsersChatPage() {
                         {chatData.orders?.[0] && (
                           <span>
                             • Reg Terakhir:{' '}
-                            <strong className="font-mono text-amber-300">
-                              #{chatData.orders[0].order_code} ({chatData.orders[0].status})
-                            </strong>
+                            <button
+                              type="button"
+                              onClick={() => jumpToPaymentOrder(chatData.orders[0].order_code, true)}
+                              className="font-mono font-bold text-amber-300 hover:text-cyan-200 underline decoration-amber-400/50 underline-offset-2 transition"
+                              title="Klik untuk langsung membuka pembayaran ini di Tab Pembayar Terakhir"
+                            >
+                              #{chatData.orders[0].order_code} ({chatData.orders[0].status}) ↗
+                            </button>
                           </span>
                         )}
                       </div>
@@ -1262,8 +1319,15 @@ export default function AdminUsersChatPage() {
                             }`}
                           >
                             {m.related_order_code && (
-                              <div className="text-[10px] font-mono text-amber-300 border-b border-white/10 pb-1">
-                                No. Reg: #{m.related_order_code}
+                              <div className="border-b border-white/10 pb-1">
+                                <button
+                                  type="button"
+                                  onClick={() => jumpToPaymentOrder(m.related_order_code, true)}
+                                  className="text-[10px] font-mono text-amber-300 hover:text-cyan-200 underline decoration-amber-400/50 underline-offset-2 transition"
+                                  title="Klik untuk langsung cek detail & bukti bayar di Pembayar Terakhir"
+                                >
+                                  No. Reg: #{m.related_order_code} ↗
+                                </button>
                               </div>
                             )}
                             {m.attachment_image && (

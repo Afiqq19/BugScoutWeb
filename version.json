@@ -1,9 +1,17 @@
 {
-  "version": "8.7.1",
-  "codename": "Fixed-Lock Sidebar & Flex Full-Height Chat Layout",
+  "version": "8.7.2",
+  "codename": "Clickable No. Reg Deep-Link to Last Payers",
   "engine": "BugScout Engine v8.5 + Socket.IO Real-time + Gemini AI Support",
   "releasedAt": "2026-12-26",
   "changelog": [
+    {
+      "version": "8.7.2",
+      "date": "2026-12-26",
+      "codename": "Clickable No. Reg Deep-Link to Last Payers",
+      "highlights": [
+        "Setiap Nomor Registrasi Pembayaran (#BSW-...) di Live Chat (baik pada gelembung pesan, header chat, maupun kartu Pengguna) kini bisa langsung diklik untuk melompat ke tab Pembayar Terakhir dengan transaksi tersorot otomatis + tombol Kembali ke Live Chat."
+      ]
+    },
     {
       "version": "8.7.1",
       "date": "2026-12-26",
