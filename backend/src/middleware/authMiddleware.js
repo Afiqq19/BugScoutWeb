@@ -21,7 +21,7 @@ export async function requireAuth(req, res, next) {
     }
 
     const users = await query(
-      `SELECT id, name, username, email, role, scan_quota_daily, telegram_chat_id,
+      `SELECT id, name, username, user_code, email, role, is_suspended, scan_quota_daily, telegram_chat_id,
               google_sub, avatar_url, scan_credits, audit_credits, defense_access,
               active_plan, plan_expires_at,
               (face_descriptor_encrypted IS NOT NULL) AS face_enrolled,
@@ -34,10 +34,20 @@ export async function requireAuth(req, res, next) {
       throw new AppError('Pengguna tidak ditemukan.', 401, 'USER_NOT_FOUND');
     }
 
+    if (users[0].role !== 'admin' && Boolean(users[0].is_suspended)) {
+      throw new AppError(
+        'Akun Anda sedang dinonaktifkan sementara oleh Admin. Silakan hubungi Admin.',
+        403,
+        'ACCOUNT_SUSPENDED'
+      );
+    }
+
     const row = await syncUserPlanExpiration(users[0]);
 
     req.user = {
       ...row,
+      user_code: row.user_code || null,
+      is_suspended: Boolean(row.is_suspended),
       face_enrolled: Boolean(row.face_enrolled),
       defense_access:
         row.role === 'admin' ? true : Boolean(row.defense_access),

@@ -92,19 +92,22 @@ export async function executeMssDeployPipeline() {
     };
   }
 
-  // Langkah 1B: Sinkronkan dependensi backend jika ada paket baru (seperti qrcode/jsqr)
+  // Langkah 1B: Sinkronkan dependensi backend jika ada paket baru (qrcode / socket.io)
   const backendDir = path.join(REPO_ROOT, 'backend');
   const qrcodeModPath = path.join(backendDir, 'node_modules', 'qrcode', 'package.json');
-  if (!fs.existsSync(qrcodeModPath)) {
+  const socketIoModPath = path.join(backendDir, 'node_modules', 'socket.io', 'package.json');
+  if (!fs.existsSync(qrcodeModPath) || !fs.existsSync(socketIoModPath)) {
     await runShellStep('npm ci --omit=dev', backendDir, 180000);
   }
 
-  // Langkah 2: Rebuild React Frontend (auto-install devDependencies jika vite belum ada)
+  // Langkah 2: Rebuild React Frontend (auto-install devDependencies jika vite / socket.io-client belum ada)
   const frontendDir = path.join(REPO_ROOT, 'frontend');
   const viteBinPath = path.join(frontendDir, 'node_modules', '.bin', 'vite');
-  const buildCmd = fs.existsSync(viteBinPath)
-    ? 'VITE_API_BASE_URL=/api npm run build'
-    : 'npm ci --include=dev && VITE_API_BASE_URL=/api npm run build';
+  const socketClientPath = path.join(frontendDir, 'node_modules', 'socket.io-client', 'package.json');
+  const buildCmd =
+    fs.existsSync(viteBinPath) && fs.existsSync(socketClientPath)
+      ? 'VITE_API_BASE_URL=/api npm run build'
+      : 'npm ci --include=dev && VITE_API_BASE_URL=/api npm run build';
   const buildStep = await runShellStep(buildCmd, frontendDir, 240000);
 
   if (!buildStep.ok) {

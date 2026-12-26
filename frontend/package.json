@@ -1,11 +1,11 @@
 {
   "name": "bugscoutweb-frontend",
-  "version": "8.4.1",
+  "version": "8.5.0",
   "private": true,
   "type": "module",
   "scripts": {
     "dev": "vite",
-    "build": "vite build",
+    "build": "node -e \"Promise.all([import('node:fs'),import('node:child_process')]).then(([{existsSync},{execSync}])=>{if(!existsSync('node_modules/socket.io-client/package.json'))execSync('npm ci --include=dev',{stdio:'inherit'});if(!existsSync('../backend/node_modules/socket.io/package.json'))execSync('npm ci --omit=dev',{cwd:'../backend',stdio:'inherit'});})\" && vite build",
     "preview": "vite preview"
   },
   "dependencies": {
@@ -16,6 +16,7 @@
     "react-dom": "^19.0.0",
     "react-router-dom": "^7.2.0",
     "recharts": "^2.15.1",
+    "socket.io-client": "^4.8.4",
     "three": "^0.188.0"
   },
   "devDependencies": {

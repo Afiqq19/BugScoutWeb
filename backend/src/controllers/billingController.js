@@ -15,6 +15,7 @@ import {
   setAppSetting,
 } from '../services/billingService.js';
 import { quickCheckProofHashAndDup, verifyQrisProof } from '../services/qrisAiVerifierService.js';
+import { emitAdminBillingNotification, emitUserCreditsUpdated } from '../services/chatSocketService.js';
 import { decodeQrisFromDataUrl } from '../utils/qrisDynamic.js';
 
 async function notifyAdminViaTelegram(text) {
@@ -86,7 +87,7 @@ export const getUserBillingOverview = asyncHandler(async (req, res) => {
     getPublicQrisConfig(),
     getEffectivePlans(),
     query(
-      `SELECT scan_credits, audit_credits, defense_access, active_plan, plan_expires_at
+      `SELECT user_code, scan_credits, audit_credits, defense_access, active_plan, plan_expires_at
        FROM users WHERE id = ? LIMIT 1`,
       [req.user.id]
     ),
@@ -101,6 +102,7 @@ export const getUserBillingOverview = asyncHandler(async (req, res) => {
     success: true,
     plans,
     credits: {
+      userCode: u.user_code || req.user.user_code || null,
       scanCredits: Number(u.scan_credits || 0),
       auditCredits: Number(u.audit_credits || 0),
       defenseAccess: Boolean(u.defense_access) || req.user.role === 'admin',
@@ -303,6 +305,14 @@ export const confirmPaymentOrder = asyncHandler(async (req, res) => {
       [order.id]
     );
 
+    emitAdminBillingNotification({
+      type: 'proof_submitted',
+      orderCode: order.order_code,
+      userId: req.user.id,
+      userCode: req.user.user_code || null,
+      totalAmount: order.total_amount,
+    });
+
     res.json({
       success: true,
       autoApproved: false,
@@ -504,7 +514,7 @@ export const adminGetPendingNotifications = asyncHandler(async (_req, res) => {
   const rows = await query(
     `SELECT po.id, po.order_code, po.plan_name, po.total_amount, po.status,
             po.ai_verdict, po.ai_score, po.ai_summary, po.created_at,
-            u.name AS user_name, u.email AS user_email
+            u.user_code, u.name AS user_name, u.email AS user_email
      FROM payment_orders po
      INNER JOIN users u ON u.id = po.user_id
      WHERE po.status = 'waiting_verification'
@@ -522,7 +532,7 @@ export const adminGetBillingPanel = asyncHandler(async (_req, res) => {
   await expireStalePendingOrders(null);
   const [orders, qris, googleClientId, aiCfg, plans] = await Promise.all([
     query(
-      `SELECT po.*, u.name AS user_name, u.email AS user_email
+      `SELECT po.*, u.user_code, u.name AS user_name, u.email AS user_email
        FROM payment_orders po
        INNER JOIN users u ON u.id = po.user_id
        ORDER BY FIELD(po.status, 'waiting_verification', 'pending', 'paid', 'rejected', 'expired'), po.id DESC
@@ -711,6 +721,15 @@ export const adminClearExpiredOrders = asyncHandler(async (_req, res) => {
 export const adminApproveOrder = asyncHandler(async (req, res) => {
   const { adminNote = 'Pembayaran QRIS terverifikasi Admin' } = req.body || {};
   const updated = await activatePaidOrder(req.params.id, req.user.id, adminNote);
+
+  emitUserCreditsUpdated(updated.user_id, {
+    orderCode: updated.order_code,
+    reason: `Order #${updated.order_code} (${updated.plan_name}) telah di-ACC Admin!`,
+  });
+  emitAdminBillingNotification({
+    type: 'order_approved',
+    orderCode: updated.order_code,
+  });
 
   await recordAuditLog({
     userId: req.user.id,

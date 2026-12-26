@@ -15,6 +15,7 @@ import {
   Loader2,
   AlertTriangle,
   Trash2,
+  MessageSquare,
 } from 'lucide-react';
 import { api } from '../services/api.js';
 import { useAuth } from '../context/AuthContext.jsx';
@@ -223,15 +224,49 @@ export default function BillingPage() {
   return (
     <div className="space-y-6">
       {/* Header */}
-      <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-3">
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
         <div>
           <h1 className="text-2xl sm:text-3xl font-extrabold text-white flex items-center gap-2.5">
             <CreditCard className="h-7 w-7 text-cyan-400" />
             Paket Layanan &amp; Pembayaran QRIS
           </h1>
           <p className="text-sm text-slate-400 mt-1">
-            Pilih paket sekali pakai atau bulanan, scan QRIS sesuai nominal kode unik, dan pantau riwayat aktivasi akun Anda.
+            Pilih paket sekali pakai atau bulanan, scan QRIS sesuai nominal, dan pantau riwayat aktivasi akun Anda.
           </p>
+        </div>
+
+        <div className="flex flex-wrap items-center gap-2.5 shrink-0">
+          {credits.userCode && (
+            <button
+              type="button"
+              onClick={() => {
+                navigator.clipboard?.writeText(credits.userCode);
+                setMsg(`Kode Pengguna (NP) ${credits.userCode} disalin! Sebutkan saat chat Admin.`);
+              }}
+              className="px-3.5 py-2 rounded-xl bg-indigo-500/15 border border-indigo-400/50 text-xs font-mono font-bold text-indigo-200 hover:bg-indigo-500/25 flex items-center gap-2 transition"
+              title="Kode Pengguna (NP 5 Digit) Anda untuk konfirmasi pembayaran"
+            >
+              <span>NP Saya:</span>
+              <span className="text-cyan-300 font-black tracking-wider">{credits.userCode}</span>
+              <Copy className="h-3.5 w-3.5" />
+            </button>
+          )}
+          <button
+            type="button"
+            onClick={() =>
+              window.dispatchEvent(
+                new CustomEvent('bugscout:open-chat', {
+                  detail: {
+                    orderCode: activePendingOrder?.order_code || waitingVerificationOrder?.order_code || orders[0]?.order_code || '',
+                  },
+                })
+              )
+            }
+            className="btn-secondary text-xs py-2 px-3.5 border-cyan-500/40 text-cyan-200"
+          >
+            <MessageSquare className="h-3.5 w-3.5 text-cyan-400" />
+            Chat Admin / Kirim Bukti
+          </button>
         </div>
       </div>
 
@@ -300,7 +335,14 @@ export default function BillingPage() {
             <div className="flex flex-wrap items-center justify-between gap-3">
               <div>
                 <div className="flex items-center gap-2 flex-wrap">
-                  <span className="text-xs font-mono text-cyan-300">ORDER #{activeOrder.order_code}</span>
+                  <span className="px-2 py-0.5 rounded bg-cyan-500/15 border border-cyan-500/40 text-xs font-mono font-bold text-cyan-200">
+                    No. Reg: #{activeOrder.order_code}
+                  </span>
+                  {credits.userCode && (
+                    <span className="px-2 py-0.5 rounded bg-indigo-500/15 border border-indigo-400/40 text-xs font-mono font-bold text-indigo-200">
+                      NP: {credits.userCode}
+                    </span>
+                  )}
                   <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[11px] font-mono font-bold bg-amber-500/20 text-amber-200 border border-amber-400/45">
                     <Clock className="h-3 w-3 animate-pulse" />
                     Batas Bayar: {String(Math.floor(countdownSec / 60)).padStart(2, '0')}:
@@ -634,11 +676,25 @@ export default function BillingPage() {
                     )}
                   </div>
 
-                  <div className="flex items-center gap-2 shrink-0">
+                  <div className="flex items-center gap-2 shrink-0 flex-wrap">
                     <span className={`inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-[11px] font-bold border ${st.cls}`}>
                       <StIcon className="h-3.5 w-3.5" />
                       {st.label}
                     </span>
+                    <button
+                      type="button"
+                      onClick={() =>
+                        window.dispatchEvent(
+                          new CustomEvent('bugscout:open-chat', {
+                            detail: { orderCode: ord.order_code },
+                          })
+                        )
+                      }
+                      className="btn-secondary text-xs py-1.5 px-2.5 text-cyan-200"
+                      title="Konfirmasi atau laporkan order ini ke Admin via Live Chat"
+                    >
+                      <MessageSquare className="h-3.5 w-3.5" /> Chat Admin
+                    </button>
                     {ord.status === 'pending' && (
                       <>
                         <button

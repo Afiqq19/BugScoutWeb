@@ -206,6 +206,71 @@ export const api = {
     });
   },
 
+  // Live Chat Member (Socket.IO + REST Fallback)
+  getMyChat() {
+    return request('/chat/my');
+  },
+
+  getMyUnreadChat() {
+    return request('/chat/unread-count');
+  },
+
+  sendMyChatMessage(payload) {
+    return request('/chat/my/messages', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    });
+  },
+
+  // Admin: Manajemen Pengguna (NP), Pembayar Terakhir & Live Chat
+  adminGetUsersNotifications() {
+    return request('/admin/users/notifications');
+  },
+
+  adminGetUsersOverview(search = '') {
+    const qs = search ? `?search=${encodeURIComponent(search)}` : '';
+    return request(`/admin/users/overview${qs}`);
+  },
+
+  adminUpdateUserCredits(userId, payload) {
+    return request(`/admin/users/${userId}/credits`, {
+      method: 'PATCH',
+      body: JSON.stringify(payload),
+    });
+  },
+
+  adminManualActivatePayment(userId, payload) {
+    return request(`/admin/users/${userId}/manual-payment`, {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    });
+  },
+
+  adminGetUserChatThread(userId) {
+    return request(`/admin/users/chat/${userId}`);
+  },
+
+  adminPostChatMessage(userId, payload) {
+    return request(`/admin/users/chat/${userId}/messages`, {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    });
+  },
+
+  adminToggleThreadAiMode(userId, aiPaused) {
+    return request(`/admin/users/chat/${userId}/ai-mode`, {
+      method: 'POST',
+      body: JSON.stringify({ aiPaused }),
+    });
+  },
+
+  adminToggleGlobalChatAi(enabled) {
+    return request('/admin/users/chat/global-ai', {
+      method: 'PUT',
+      body: JSON.stringify({ enabled }),
+    });
+  },
+
   getFaceStatus() {
     return request('/auth/face-status');
   },

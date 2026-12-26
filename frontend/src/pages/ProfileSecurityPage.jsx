@@ -1491,8 +1491,15 @@ export default function ProfileSecurityPage() {
                                 </span>
                               )}
                             </div>
-                            <div className="text-xs text-slate-300 mt-1">
-                              Member: <strong>{ord.user_name}</strong> ({ord.user_email})
+                            <div className="text-xs text-slate-300 mt-1 flex flex-wrap items-center gap-2">
+                              {ord.user_code && (
+                                <span className="px-1.5 py-0.5 rounded bg-indigo-500/20 border border-indigo-400/40 font-mono text-[10px] font-bold text-indigo-200">
+                                  NP: {ord.user_code}
+                                </span>
+                              )}
+                              <span>
+                                Member: <strong>{ord.user_name}</strong> ({ord.user_email})
+                              </span>
                             </div>
                             <div className="text-xs text-cyan-300 font-mono font-bold mt-0.5">
                               Nominal: Rp {Number(ord.total_amount).toLocaleString('id-ID')}

@@ -13,6 +13,8 @@ import scheduleRoutes from './scheduleRoutes.js';
 import auditRoutes from './auditRoutes.js';
 import codeAuditRoutes from './codeAuditRoutes.js';
 import billingRoutes from './billingRoutes.js';
+import chatRoutes from './chatRoutes.js';
+import adminUsersRoutes from './adminUsersRoutes.js';
 
 const router = Router();
 
@@ -69,5 +71,7 @@ router.use('/schedules', scheduleRoutes);
 router.use('/audit', auditRoutes);
 router.use('/code-audit', codeAuditRoutes);
 router.use('/billing', billingRoutes);
+router.use('/chat', chatRoutes);
+router.use('/admin/users', adminUsersRoutes);
 
 export default router;

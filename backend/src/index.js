@@ -1,9 +1,11 @@
+import http from 'node:http';
 import { createApp } from './app.js';
 import { env } from './config/env.js';
 import { pool, query } from './config/database.js';
 import { closeRedisResources } from './config/redis.js';
 import { startScanScheduler } from './services/schedulerService.js';
 import { ensureAdminAccount } from './services/adminBootstrapService.js';
+import { initSocketServer } from './services/chatSocketService.js';
 
 // Cegah server crash akibat error socket/jaringan dari website target yang dipindai
 process.on('unhandledRejection', (reason) => {
@@ -23,7 +25,10 @@ async function startServer() {
   }
 
   const app = createApp();
-  const server = app.listen(env.port, '0.0.0.0', async () => {
+  const httpServer = http.createServer(app);
+  initSocketServer(httpServer);
+
+  const server = httpServer.listen(env.port, '0.0.0.0', async () => {
     console.log(`[BugScoutWeb API] Server REAL stabil aktif di http://127.0.0.1:${env.port}`);
     console.log(
       `[BugScoutWeb API] Mode eksekusi scan: ${

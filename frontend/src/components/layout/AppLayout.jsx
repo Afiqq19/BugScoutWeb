@@ -22,9 +22,12 @@ import {
   ShieldCheck,
   CreditCard,
   Bell,
+  Users,
 } from 'lucide-react';
 import { useAuth } from '../../context/AuthContext.jsx';
 import { api } from '../../services/api.js';
+import { getSupportSocket } from '../../services/socketClient.js';
+import SupportChatWidget from '../chat/SupportChatWidget.jsx';
 
 const USER_NAV_GROUPS = [
   {
@@ -58,6 +61,7 @@ const ADMIN_NAV_GROUPS = [
   {
     title: 'Laporan & Pengaturan',
     items: [
+      { to: '/users-chat', label: 'Pengguna & Live Chat', icon: Users },
       { to: '/history', label: 'Riwayat & Audit', icon: History },
       { to: '/profile', label: 'Pengaturan & QRIS', icon: Settings },
     ],
@@ -70,6 +74,7 @@ const PAGE_TITLES = {
   '/code-audit': 'Audit Celah Kodingan (SAST)',
   '/defense-guide': 'Pusat Penanganan Celah & Panduan',
   '/billing': 'Paket Layanan & Pembayaran QRIS',
+  '/users-chat': 'Manajemen Pengguna (NP), Pembayar & Live Chat',
   '/bot': 'Bot Playwright & Uji Login',
   '/schedules': 'Jadwal & Notifikasi Alert',
   '/history': 'Riwayat Scan & Audit Log',
@@ -94,6 +99,7 @@ export default function AppLayout({ children }) {
   });
   const [showChangelog, setShowChangelog] = useState(false);
   const [notifData, setNotifData] = useState({ count: 0, items: [] });
+  const [unreadChatCount, setUnreadChatCount] = useState(0);
   const [showNotifDropdown, setShowNotifDropdown] = useState(false);
   const notifBoxRef = useRef(null);
 
@@ -118,12 +124,38 @@ export default function AppLayout({ children }) {
           }
         })
         .catch(() => {});
+      api
+        .adminGetUsersNotifications()
+        .then((res) => {
+          if (active && res?.success) {
+            setUnreadChatCount(Number(res.unreadChatMessages || 0));
+          }
+        })
+        .catch(() => {});
     };
     fetchNotifs();
     const timer = setInterval(fetchNotifs, 20000);
+
+    const token = sessionStorage.getItem('bugscout_token');
+    const socket = token ? getSupportSocket(token) : null;
+    const onChatUnread = (c) => {
+      if (active && c) setUnreadChatCount(Number(c.unreadChatMessages || 0));
+    };
+    const onBillingNotif = () => {
+      if (active) fetchNotifs();
+    };
+    if (socket) {
+      socket.on('chat:unread_update', onChatUnread);
+      socket.on('billing:notification', onBillingNotif);
+    }
+
     return () => {
       active = false;
       clearInterval(timer);
+      if (socket) {
+        socket.off('chat:unread_update', onChatUnread);
+        socket.off('billing:notification', onBillingNotif);
+      }
     };
   }, [user?.role, location.pathname]);
 
@@ -256,6 +288,11 @@ export default function AppLayout({ children }) {
                         {notifData.count}
                       </span>
                     )}
+                    {isAdmin && to === '/users-chat' && unreadChatCount > 0 && (
+                      <span className="relative z-10 px-1.5 py-0.5 rounded-full text-[10px] font-extrabold bg-indigo-500 text-white animate-pulse">
+                        {unreadChatCount}
+                      </span>
+                    )}
                   </NavLink>
                 );
               })}
@@ -351,7 +388,9 @@ export default function AppLayout({ children }) {
                 {user?.name || 'Akun Google'}
               </div>
               <div className="text-[11px] font-mono text-cyan-400/90 truncate">
-                {isAdmin ? `@${user?.username || 'admin'}` : user?.email}
+                {isAdmin
+                  ? `@${user?.username || 'admin'}`
+                  : `NP: ${user?.user_code || '-----'} • ${user?.email || ''}`}
               </div>
             </div>
           </Link>
@@ -541,16 +580,23 @@ export default function AppLayout({ children }) {
               </Link>
             </div>
           ) : (
-            <Link
-              to="/billing"
-              className="hidden sm:inline-flex items-center gap-2 px-3 py-1.5 rounded-xl bg-slate-900/80 border border-cyan-500/30 hover:border-cyan-400 text-xs text-cyan-200 transition shrink-0"
-            >
-              <CreditCard className="h-3.5 w-3.5 text-cyan-400" />
-              <span>
-                Scan: <strong>{user?.scan_credits ?? 0}x</strong> • SAST:{' '}
-                <strong>{user?.audit_credits ?? 0}x</strong>
-              </span>
-            </Link>
+            <div className="flex items-center gap-2 shrink-0">
+              {user?.user_code && (
+                <span className="hidden md:inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl bg-indigo-500/15 border border-indigo-400/40 font-mono text-[11px] font-bold text-indigo-200">
+                  NP: {user.user_code}
+                </span>
+              )}
+              <Link
+                to="/billing"
+                className="hidden sm:inline-flex items-center gap-2 px-3 py-1.5 rounded-xl bg-slate-900/80 border border-cyan-500/30 hover:border-cyan-400 text-xs text-cyan-200 transition shrink-0"
+              >
+                <CreditCard className="h-3.5 w-3.5 text-cyan-400" />
+                <span>
+                  Scan: <strong>{user?.scan_credits ?? 0}x</strong> • SAST:{' '}
+                  <strong>{user?.audit_credits ?? 0}x</strong>
+                </span>
+              </Link>
+            </div>
           )}
         </header>
 
@@ -648,6 +694,9 @@ export default function AppLayout({ children }) {
           </div>
         </div>
       )}
+
+      {/* Floating Live Chat Socket.IO untuk Member (Pengguna) */}
+      {!isAdmin && <SupportChatWidget />}
     </div>
   );
 }

@@ -5,6 +5,7 @@ import bcrypt from 'bcryptjs';
 import mysql from 'mysql2/promise';
 import { query } from '../config/database.js';
 import { env } from '../config/env.js';
+import { ensureAllUsersHaveCode, generateUniqueUserCode } from './userCodeService.js';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -88,6 +89,43 @@ export async function ensureAdminAccount() {
   await ensureUserColumn('defense_access', 'TINYINT(1) NOT NULL DEFAULT 0', 'audit_credits');
   await ensureUserColumn('active_plan', 'VARCHAR(64) NULL DEFAULT NULL', 'defense_access');
   await ensureUserColumn('plan_expires_at', 'DATETIME NULL DEFAULT NULL', 'active_plan');
+
+  const addedUserCode = await ensureUserColumn('user_code', 'VARCHAR(10) NULL DEFAULT NULL', 'username');
+  if (addedUserCode) {
+    await query('ALTER TABLE `users` ADD UNIQUE KEY `uq_users_user_code` (`user_code`)').catch(() => {});
+  }
+  await ensureUserColumn('is_suspended', 'TINYINT(1) NOT NULL DEFAULT 0', 'role');
+
+  // Tabel Live Chat Member <-> Admin (Socket.IO) & Thread Kontrol Agen AI
+  await query(
+    `CREATE TABLE IF NOT EXISTS \`support_messages\` (
+      \`id\` BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
+      \`room_user_id\` BIGINT UNSIGNED NOT NULL,
+      \`sender_id\` BIGINT UNSIGNED NULL DEFAULT NULL,
+      \`sender_role\` ENUM('user', 'admin', 'ai', 'system') NOT NULL,
+      \`sender_name\` VARCHAR(120) NOT NULL,
+      \`message\` TEXT NULL,
+      \`attachment_image\` MEDIUMTEXT NULL,
+      \`related_order_code\` VARCHAR(48) NULL DEFAULT NULL,
+      \`is_read_by_admin\` TINYINT(1) NOT NULL DEFAULT 0,
+      \`is_read_by_user\` TINYINT(1) NOT NULL DEFAULT 0,
+      \`created_at\` TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+      PRIMARY KEY (\`id\`),
+      KEY \`idx_support_room_created\` (\`room_user_id\`, \`created_at\`),
+      KEY \`idx_support_unread_admin\` (\`is_read_by_admin\`, \`room_user_id\`)
+    ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci`
+  );
+
+  await query(
+    `CREATE TABLE IF NOT EXISTS \`support_threads\` (
+      \`user_id\` BIGINT UNSIGNED NOT NULL,
+      \`ai_paused\` TINYINT(1) NOT NULL DEFAULT 0,
+      \`last_admin_reply_at\` DATETIME NULL DEFAULT NULL,
+      \`last_message_at\` DATETIME NULL DEFAULT NULL,
+      \`updated_at\` TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+      PRIMARY KEY (\`user_id\`)
+    ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci`
+  );
 
   // Tabel konfigurasi aplikasi dinamis (QRIS Image, Merchant Info, Google Client ID)
   await query(
@@ -226,6 +264,7 @@ export async function ensureAdminAccount() {
   );
 
   if (existingAdmin.length) {
+    await ensureAllUsersHaveCode();
     console.log(
       `[Auth] Akun Admin aktif: ${existingAdmin[0].username || '-'} / ${existingAdmin[0].email}`
     );
@@ -233,12 +272,14 @@ export async function ensureAdminAccount() {
   }
 
   const passwordHash = await bcrypt.hash(env.admin.password, 10);
+  const adminCode = await generateUniqueUserCode();
   const inserted = await query(
-    `INSERT INTO users (name, username, email, password_hash, role, scan_quota_daily)
-     VALUES (?, ?, ?, ?, 'admin', ?)`,
-    [env.admin.name, env.admin.username, env.admin.email, passwordHash, env.admin.dailyQuota]
+    `INSERT INTO users (name, username, user_code, email, password_hash, role, scan_quota_daily)
+     VALUES (?, ?, ?, ?, ?, 'admin', ?)`,
+    [env.admin.name, env.admin.username, adminCode, env.admin.email, passwordHash, env.admin.dailyQuota]
   );
 
+  await ensureAllUsersHaveCode();
   console.log(`[Auth] Akun Admin awal dibuat: ${env.admin.username} / ${env.admin.email}`);
   return inserted.insertId;
 }

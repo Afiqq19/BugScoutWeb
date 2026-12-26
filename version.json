@@ -1,9 +1,19 @@
 {
-  "version": "8.4.1",
-  "codename": "Instant Async Proof Upload & Timeout Guard",
-  "engine": "BugScout Engine v8.3 + Gemini 3.5/3.8 Flash AI",
+  "version": "8.5.0",
+  "codename": "User NP 5-Digit, Payment Ledger & Socket.IO AI Chat",
+  "engine": "BugScout Engine v8.5 + Socket.IO Real-time + Gemini AI Support",
   "releasedAt": "2026-12-26",
   "changelog": [
+    {
+      "version": "8.5.0",
+      "date": "2026-12-26",
+      "codename": "User NP 5-Digit, Payment Ledger & Socket.IO AI Chat",
+      "highlights": [
+        "Kode Pengguna (NP) unik tepat 5 angka untuk setiap member & admin agar Admin mudah mengenali pemilik akun dan transaksi pembayaran.",
+        "Menu baru Admin 'Pengguna & Live Chat' (/users-chat): atur kuota scan/SAST, status aktif/nonaktif member, pantau urutan pembayar terakhir beserta Nomor Registrasi Pembayaran (#BSW-...) & NP 5 digit, serta Aktivasi Manual jika dana sudah masuk tetapi belum tercatat otomatis.",
+        "Live Chat real-time Member <-> Admin memakai Socket.IO lengkap dengan unggah gambar bukti pembayaran, status online Admin, dan Agen AI Cerdas yang hanya menjawab ketika Admin offline atau belum mengambil alih percakapan (otomatis mundur saat Admin membalas)."
+      ]
+    },
     {
       "version": "8.4.1",
       "date": "2026-12-26",

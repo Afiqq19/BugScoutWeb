@@ -7,6 +7,7 @@ import { AppError, asyncHandler } from '../middleware/errorHandler.js';
 import { getUserDailyQuotaStatus } from '../middleware/quotaMiddleware.js';
 import { recordAuditLog } from '../services/auditService.js';
 import { getActiveGoogleClientId, syncUserPlanExpiration } from '../services/billingService.js';
+import { generateUniqueUserCode } from '../services/userCodeService.js';
 import { decryptSecret, encryptSecret } from '../utils/crypto.js';
 import {
   LOCKOUT_DURATION_MS,
@@ -177,18 +178,27 @@ export const googleLogin = asyncHandler(async (req, res) => {
 
   if (!userRecord) {
     const randomPwdHash = await bcrypt.hash(googleSub + Date.now(), 10);
+    const newUserCode = await generateUniqueUserCode();
     const ins = await query(
       `INSERT INTO users
-        (name, username, email, password_hash, role, scan_quota_daily, google_sub, avatar_url, scan_credits, audit_credits, defense_access)
-       VALUES (?, NULL, ?, ?, 'user', 30, ?, ?, 0, 0, 0)`,
-      [displayName, email, randomPwdHash, googleSub, avatarUrl]
+        (name, username, user_code, email, password_hash, role, scan_quota_daily, google_sub, avatar_url, scan_credits, audit_credits, defense_access)
+       VALUES (?, NULL, ?, ?, ?, 'user', 30, ?, ?, 0, 0, 0)`,
+      [displayName, newUserCode, email, randomPwdHash, googleSub, avatarUrl]
     );
     const created = await query('SELECT * FROM users WHERE id = ? LIMIT 1', [ins.insertId]);
     userRecord = created[0];
   } else {
+    if (Boolean(userRecord.is_suspended)) {
+      throw new AppError(
+        'Akun Anda sedang dinonaktifkan sementara oleh Admin.',
+        403,
+        'ACCOUNT_SUSPENDED'
+      );
+    }
+    const assignedCode = userRecord.user_code || (await generateUniqueUserCode());
     await query(
-      `UPDATE users SET google_sub = COALESCE(google_sub, ?), avatar_url = ?, name = ? WHERE id = ?`,
-      [googleSub, avatarUrl, displayName, userRecord.id]
+      `UPDATE users SET google_sub = COALESCE(google_sub, ?), user_code = COALESCE(user_code, ?), avatar_url = ?, name = ? WHERE id = ?`,
+      [googleSub, assignedCode, avatarUrl, displayName, userRecord.id]
     );
     const refreshed = await query('SELECT * FROM users WHERE id = ? LIMIT 1', [userRecord.id]);
     userRecord = refreshed[0];
@@ -200,6 +210,7 @@ export const googleLogin = asyncHandler(async (req, res) => {
     id: userRecord.id,
     name: userRecord.name,
     username: userRecord.username,
+    user_code: userRecord.user_code || null,
     email: userRecord.email,
     role: userRecord.role,
     scan_quota_daily: userRecord.scan_quota_daily,
@@ -311,7 +322,7 @@ export const verifyFaceLogin = asyncHandler(async (req, res) => {
   const { descriptor } = req.body || {};
 
   const rows = await query(
-    `SELECT id, name, username, email, role, scan_quota_daily, telegram_chat_id,
+    `SELECT id, name, username, user_code, email, role, scan_quota_daily, telegram_chat_id,
             face_descriptor_encrypted, face_registered_at, face_failed_attempts, face_locked_until, created_at
      FROM users
      WHERE role = 'admin'
@@ -396,6 +407,7 @@ export const verifyFaceLogin = asyncHandler(async (req, res) => {
     id: admin.id,
     name: admin.name,
     username: admin.username,
+    user_code: admin.user_code || null,
     email: admin.email,
     role: admin.role,
     scan_quota_daily: admin.scan_quota_daily,
@@ -490,6 +502,7 @@ export const login = asyncHandler(async (req, res) => {
     id: userRecord.id,
     name: userRecord.name,
     username: userRecord.username,
+    user_code: userRecord.user_code || null,
     email: userRecord.email,
     role: userRecord.role,
     scan_quota_daily: userRecord.scan_quota_daily,
