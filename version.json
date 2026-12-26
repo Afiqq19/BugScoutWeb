@@ -1,9 +1,20 @@
 {
-  "version": "8.1.0",
-  "codename": "Strict Session & Member Dashboard",
-  "engine": "BugScout Engine v8.1 + Google OAuth + QRIS Billing",
+  "version": "8.2.0",
+  "codename": "AI QRIS Vision & Anti-Reuse Fraud Guard",
+  "engine": "BugScout Engine v8.2 + AI QRIS Verifier",
   "releasedAt": "2026-12-26",
   "changelog": [
+    {
+      "version": "8.2.0",
+      "date": "2026-12-26",
+      "codename": "AI QRIS Vision & Anti-Reuse Fraud Guard",
+      "highlights": [
+        "AI Vision Verifier Bukti QRIS di Belakang Layar: otomatis membaca status Berhasil, Nominal persis + kode unik, Tanggal hari ini, Jam bayar harus setelah/sesuai jam pembuatan order QRIS, dan Nomor Referensi transaksi.",
+        "Proteksi Anti-Struk Bekas (SHA-256 + Nomor Referensi RRN): bukti transfer atau nomor referensi QRIS yang pernah dipakai otomatis DITOLAK seketika.",
+        "2 Mode Verifikasi di Pengaturan Admin: Mode 'AI Cek + Tombol Hijau ACC' (memberi tombol hijau valid AI agar Admin tinggal ceklis 1x) atau 'Mode AI Otomatis' (paket langsung aktif otomatis saat AI memastikan 100% valid).",
+        "Panduan langkah demi langkah pengisian Google Client ID & Gemini API Key langsung di panel Pengaturan -> QRIS & Pembayaran."
+      ]
+    },
     {
       "version": "8.1.0",
       "date": "2026-12-26",

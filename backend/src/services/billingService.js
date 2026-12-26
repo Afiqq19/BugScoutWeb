@@ -108,19 +108,43 @@ export async function getActiveGoogleClientId() {
 }
 
 export async function getPublicQrisConfig() {
-  const [qrisImage, merchantName, instructions] = await Promise.all([
+  const [qrisImage, merchantName, instructions, verificationMode] = await Promise.all([
     getAppSetting('qris_image_data', ''),
     getAppSetting('qris_merchant_name', 'BugScoutWeb Official'),
     getAppSetting(
       'qris_instructions',
       'Scan kode QRIS di atas dengan DANA / GoPay / OVO / ShopeePay / Mobile Banking sesuai TOTAL NOMINAL PERSIS (termasuk 3 digit kode unik), lalu unggah bukti bayar.'
     ),
+    getAppSetting('qris_verification_mode', 'ai_assist'),
   ]);
   return {
     configured: Boolean(qrisImage),
     qrisImage,
     merchantName: merchantName || 'BugScoutWeb Official',
     instructions,
+    verificationMode: verificationMode === 'ai_auto' ? 'ai_auto' : 'ai_assist',
+  };
+}
+
+export async function getAiVerificationSettings() {
+  const [modeRaw, dbGeminiKey] = await Promise.all([
+    getAppSetting('qris_verification_mode', 'ai_assist'),
+    getAppSetting('ai_gemini_api_key', ''),
+  ]);
+  const cleanDbKey = String(dbGeminiKey || '').trim();
+  const hasGemini = Boolean(cleanDbKey || env.ai.geminiApiKey);
+  const hasOpenAi = Boolean(env.ai.openaiApiKey);
+  return {
+    verificationMode: modeRaw === 'ai_auto' ? 'ai_auto' : 'ai_assist',
+    geminiApiKey: cleanDbKey,
+    hasAiVisionKey: hasGemini || hasOpenAi,
+    aiKeySource: cleanDbKey
+      ? 'admin_panel'
+      : env.ai.geminiApiKey
+      ? 'server_env_gemini'
+      : hasOpenAi
+      ? 'server_env_openai'
+      : 'none',
   };
 }
 

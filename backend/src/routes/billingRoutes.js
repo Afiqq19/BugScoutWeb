@@ -4,6 +4,7 @@ import {
   adminApproveOrder,
   adminGetBillingPanel,
   adminRejectOrder,
+  adminReverifyOrderWithAi,
   adminUpdateBillingSettings,
   confirmPaymentOrder,
   createPaymentOrder,
@@ -31,5 +32,6 @@ router.get('/admin/panel', requireRole('admin'), adminGetBillingPanel);
 router.put('/admin/settings', requireRole('admin'), adminUpdateBillingSettings);
 router.post('/admin/orders/:id/approve', requireRole('admin'), adminApproveOrder);
 router.post('/admin/orders/:id/reject', requireRole('admin'), adminRejectOrder);
+router.post('/admin/orders/:id/ai-verify', requireRole('admin'), adminReverifyOrderWithAi);
 
 export default router;

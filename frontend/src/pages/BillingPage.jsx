@@ -113,6 +113,10 @@ export default function BillingPage() {
   async function handleSubmitProof(e) {
     e.preventDefault();
     if (!activeOrder) return;
+    if (!proofDataUrl) {
+      setErr('Silakan pilih & upload screenshot bukti bayar QRIS terlebih dahulu.');
+      return;
+    }
     setSubmittingProof(true);
     setErr(null);
     setMsg(null);
@@ -301,10 +305,19 @@ export default function BillingPage() {
 
                 <p className="text-xs text-slate-300 leading-relaxed">{qris.instructions}</p>
 
+                <div className="rounded-xl bg-emerald-500/10 border border-emerald-500/30 px-3.5 py-2 text-[11px] text-emerald-200 flex items-center gap-2">
+                  <Sparkles className="h-3.5 w-3.5 text-emerald-300 shrink-0" />
+                  <span>
+                    {qris.verificationMode === 'ai_auto'
+                      ? 'Mode AI Otomatis Aktif: jika tanggal hari ini, jam setelah buat QRIS & nominal cocok, paket langsung aktif otomatis.'
+                      : 'Dilindungi Verifikasi AI Anti-Struk Bekas: sistem otomatis mengecek tanggal, jam bayar & keaslian nominal sebelum ACC Admin.'}
+                  </span>
+                </div>
+
                 <form onSubmit={handleSubmitProof} className="space-y-3">
                   <div>
                     <label className="block text-xs font-semibold text-slate-300 mb-1.5">
-                      Upload Screenshot Bukti Bayar QRIS
+                      Upload Screenshot Bukti Bayar QRIS <span className="text-rose-400">*</span>
                     </label>
                     <label className="flex items-center justify-center gap-2 rounded-xl border border-dashed border-slate-700 hover:border-cyan-400 bg-slate-950/70 px-4 py-3 text-xs text-slate-300 cursor-pointer transition">
                       <Upload className="h-4 w-4 text-cyan-400" />
@@ -335,16 +348,16 @@ export default function BillingPage() {
 
                   <button
                     type="submit"
-                    disabled={submittingProof}
-                    className="btn-primary w-full py-3"
+                    disabled={submittingProof || !proofDataUrl}
+                    className="btn-primary w-full py-3 disabled:opacity-50"
                   >
                     {submittingProof ? (
                       <>
-                        <Loader2 className="h-4 w-4 animate-spin" /> Mengirim Konfirmasi...
+                        <Loader2 className="h-4 w-4 animate-spin" /> Memindai Bukti QRIS dengan AI...
                       </>
                     ) : (
                       <>
-                        <CheckCircle2 className="h-4 w-4" /> Saya Sudah Bayar — Kirim Konfirmasi
+                        <CheckCircle2 className="h-4 w-4" /> Kirim Bukti &amp; Verifikasi Pembayaran
                       </>
                     )}
                   </button>
@@ -469,8 +482,21 @@ export default function BillingPage() {
                       Total: <strong className="text-slate-200">{formatRupiah(ord.total_amount)}</strong> •{' '}
                       {new Date(ord.created_at).toLocaleString('id-ID')}
                     </div>
+                    {ord.ai_summary && (
+                      <div
+                        className={`text-[11px] ${
+                          ord.ai_verdict === 'pass'
+                            ? 'text-emerald-300'
+                            : ord.ai_verdict === 'reject'
+                            ? 'text-rose-300'
+                            : 'text-amber-200'
+                        }`}
+                      >
+                        Verifikasi AI: {ord.ai_summary}
+                      </div>
+                    )}
                     {ord.admin_note && (
-                      <div className="text-[11px] text-slate-300">Catatan Admin: {ord.admin_note}</div>
+                      <div className="text-[11px] text-slate-300">Catatan: {ord.admin_note}</div>
                     )}
                   </div>
 

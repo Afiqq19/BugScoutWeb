@@ -8,10 +8,12 @@ import {
   activatePaidOrder,
   generateOrderCode,
   getActiveGoogleClientId,
+  getAiVerificationSettings,
   getPlanById,
   getPublicQrisConfig,
   setAppSetting,
 } from '../services/billingService.js';
+import { verifyQrisProof } from '../services/qrisAiVerifierService.js';
 
 async function notifyAdminViaTelegram(text) {
   if (!env.telegram.botToken || !env.telegram.defaultChatId) return;
@@ -48,7 +50,8 @@ export const getUserBillingOverview = asyncHandler(async (req, res) => {
   const [orders, qris, userRows] = await Promise.all([
     query(
       `SELECT id, order_code, plan_id, plan_name, base_amount, unique_code, total_amount,
-              payment_method, status, payer_note, admin_note, paid_at, expires_at, created_at
+              payment_method, status, payer_note, admin_note, ai_verdict, ai_score, ai_summary,
+              paid_at, expires_at, created_at
        FROM payment_orders
        WHERE user_id = ?
        ORDER BY id DESC
@@ -130,43 +133,142 @@ export const confirmPaymentOrder = asyncHandler(async (req, res) => {
   }
 
   const cleanProof = String(proofImageData || '').trim();
-  if (cleanProof && !/^data:image\/(?:png|jpeg|jpg|webp);base64,/i.test(cleanProof)) {
+  if (!cleanProof) {
+    throw new AppError(
+      'Wajib mengunggah screenshot bukti transfer QRIS agar sistem AI dapat memverifikasi pembayaran Anda.',
+      400,
+      'PROOF_REQUIRED'
+    );
+  }
+  if (!/^data:image\/(?:png|jpeg|jpg|webp);base64,/i.test(cleanProof)) {
     throw new AppError('Bukti transfer harus berupa file gambar PNG/JPG/WEBP.', 400, 'INVALID_PROOF');
   }
   if (cleanProof.length > 900000) {
     throw new AppError('Ukuran gambar bukti transfer terlalu besar (maks ~650KB).', 400, 'PROOF_TOO_LARGE');
   }
 
+  const [qris, aiCfg] = await Promise.all([getPublicQrisConfig(), getAiVerificationSettings()]);
+
+  // Jalankan AI Vision Scanner & Anti-Duplikat Bukti di belakang layar
+  const aiResult = await verifyQrisProof({
+    order,
+    proofDataUrl: cleanProof,
+    merchantName: qris.merchantName,
+    geminiApiKey: aiCfg.geminiApiKey,
+  });
+
+  // Jika gambar/nomor referensi QRIS sudah pernah dipakai sebelumnya -> TOLAK OTOMATIS!
+  if (aiResult.hardReject) {
+    await recordAuditLog({
+      userId: req.user.id,
+      action: 'PAYMENT_PROOF_REJECTED_DUPLICATE',
+      details: { orderCode: order.order_code, code: aiResult.code, reason: aiResult.message },
+      ipAddress: req.ip,
+    });
+    throw new AppError(aiResult.message, 400, aiResult.code || 'DUPLICATE_PROOF');
+  }
+
   await query(
     `UPDATE payment_orders
      SET status = 'waiting_verification',
-         proof_image_data = COALESCE(NULLIF(?, ''), proof_image_data),
+         proof_image_data = ?,
+         proof_sha256 = ?,
+         ai_verdict = ?,
+         ai_score = ?,
+         ai_summary = ?,
+         ai_details_json = ?,
+         ai_reference_no = ?,
          payer_note = ?
      WHERE id = ?`,
-    [cleanProof, String(payerNote || '').slice(0, 240) || null, order.id]
+    [
+      cleanProof,
+      aiResult.proofSha256,
+      aiResult.verdict,
+      aiResult.score,
+      aiResult.summary,
+      JSON.stringify(aiResult.details || {}),
+      aiResult.referenceNo,
+      String(payerNote || '').slice(0, 240) || null,
+      order.id,
+    ]
   );
+
+  // Mode AI Otomatis (ai_auto): jika AI menyatakan PASS 100%, aktifkan paket langsung!
+  if (aiCfg.verificationMode === 'ai_auto' && aiResult.verdict === 'pass') {
+    await activatePaidOrder(order.id, null, `ACC Otomatis AI: ${aiResult.summary}`);
+
+    await recordAuditLog({
+      userId: req.user.id,
+      action: 'PAYMENT_ORDER_AUTO_APPROVED_AI',
+      details: {
+        orderCode: order.order_code,
+        totalAmount: order.total_amount,
+        aiScore: aiResult.score,
+        referenceNo: aiResult.referenceNo,
+      },
+      ipAddress: req.ip,
+    });
+
+    await notifyAdminViaTelegram(
+      `🤖✅ *AI Auto-ACC QRIS Berhasil!*\nOrder: \`${order.order_code}\`\nMember: ${req.user.name} (${req.user.email})\nPaket: ${order.plan_name}\nNominal: *Rp ${Number(order.total_amount).toLocaleString('id-ID')}*\nHasil AI: ${aiResult.summary}`
+    );
+
+    const [updatedPaid] = await query(
+      `SELECT id, order_code, plan_id, plan_name, base_amount, unique_code, total_amount,
+              payment_method, status, payer_note, admin_note, ai_verdict, ai_score, ai_summary,
+              paid_at, expires_at, created_at
+       FROM payment_orders WHERE id = ? LIMIT 1`,
+      [order.id]
+    );
+
+    return res.json({
+      success: true,
+      autoApproved: true,
+      aiVerification: aiResult,
+      message: `Pembayaran terverifikasi otomatis oleh AI (${aiResult.score}%)! Paket & kuota Anda langsung aktif sekarang.`,
+      order: updatedPaid,
+    });
+  }
 
   await recordAuditLog({
     userId: req.user.id,
     action: 'PAYMENT_PROOF_SUBMITTED',
-    details: { orderCode: order.order_code, totalAmount: order.total_amount },
+    details: {
+      orderCode: order.order_code,
+      totalAmount: order.total_amount,
+      aiVerdict: aiResult.verdict,
+      aiScore: aiResult.score,
+    },
     ipAddress: req.ip,
   });
 
+  const aiEmoji =
+    aiResult.verdict === 'pass' ? '🟢 LOLOS AI (Siap ACC)' : aiResult.verdict === 'reject' ? '🔴 DITOLAK AI' : '🟡 PERLU CEK MANUAL';
+
   await notifyAdminViaTelegram(
-    `💳 *Konfirmasi Pembayaran QRIS Baru*\nOrder: \`${order.order_code}\`\nUser: ${req.user.name} (${req.user.email})\nPaket: ${order.plan_name}\nNominal: *Rp ${Number(order.total_amount).toLocaleString('id-ID')}*\n\nBuka BugScoutWeb → Pengaturan → QRIS & Pembayaran untuk ACC 1-klik.`
+    `💳 *Konfirmasi QRIS Baru*\nOrder: \`${order.order_code}\`\nMember: ${req.user.name} (${req.user.email})\nPaket: ${order.plan_name}\nNominal: *Rp ${Number(order.total_amount).toLocaleString('id-ID')}*\nStatus AI: *${aiEmoji}*\nCatatan AI: ${aiResult.summary}\n\nBuka BugScoutWeb → Pengaturan → QRIS & Pembayaran.`
   );
 
   const [updated] = await query(
     `SELECT id, order_code, plan_id, plan_name, base_amount, unique_code, total_amount,
-            payment_method, status, payer_note, admin_note, paid_at, expires_at, created_at
+            payment_method, status, payer_note, admin_note, ai_verdict, ai_score, ai_summary,
+            paid_at, expires_at, created_at
      FROM payment_orders WHERE id = ? LIMIT 1`,
     [order.id]
   );
 
+  const userMsg =
+    aiResult.verdict === 'pass'
+      ? `Bukti QRIS lolos pemeriksaan AI (${aiResult.score}% — Tanggal, Jam & Nominal cocok)! Menunggu 1x ceklis Admin.`
+      : aiResult.verdict === 'reject'
+      ? `Bukti dikirim, namun AI mendeteksi ketidaksesuaian: ${aiResult.summary}`
+      : 'Konfirmasi pembayaran dikirim! Admin akan memverifikasi dan mengaktifkan paket Anda.';
+
   res.json({
     success: true,
-    message: 'Konfirmasi pembayaran dikirim! Admin akan memverifikasi dan mengaktifkan paket Anda.',
+    autoApproved: false,
+    aiVerification: aiResult,
+    message: userMsg,
     order: updated,
   });
 });
@@ -174,7 +276,7 @@ export const confirmPaymentOrder = asyncHandler(async (req, res) => {
 // ================= ADMIN ENDPOINTS =================
 
 export const adminGetBillingPanel = asyncHandler(async (_req, res) => {
-  const [orders, qris, googleClientId] = await Promise.all([
+  const [orders, qris, googleClientId, aiCfg] = await Promise.all([
     query(
       `SELECT po.*, u.name AS user_name, u.email AS user_email
        FROM payment_orders po
@@ -184,6 +286,7 @@ export const adminGetBillingPanel = asyncHandler(async (_req, res) => {
     ),
     getPublicQrisConfig(),
     getActiveGoogleClientId(),
+    getAiVerificationSettings(),
   ]);
 
   res.json({
@@ -194,13 +297,24 @@ export const adminGetBillingPanel = asyncHandler(async (_req, res) => {
       merchantName: qris.merchantName,
       instructions: qris.instructions,
       googleClientId,
+      verificationMode: aiCfg.verificationMode,
+      hasAiVisionKey: aiCfg.hasAiVisionKey,
+      aiKeySource: aiCfg.aiKeySource,
       gatewayConfigured: Boolean(env.paymentGatewayWebhookSecret),
     },
   });
 });
 
 export const adminUpdateBillingSettings = asyncHandler(async (req, res) => {
-  const { qrisImage, merchantName, instructions, googleClientId } = req.body || {};
+  const {
+    qrisImage,
+    merchantName,
+    instructions,
+    googleClientId,
+    verificationMode,
+    geminiApiKey,
+    clearGeminiApiKey,
+  } = req.body || {};
 
   if (qrisImage !== undefined) {
     const cleanImg = String(qrisImage || '').trim();
@@ -221,17 +335,79 @@ export const adminUpdateBillingSettings = asyncHandler(async (req, res) => {
   if (googleClientId !== undefined) {
     await setAppSetting('google_client_id', String(googleClientId).trim().slice(0, 240));
   }
+  if (verificationMode !== undefined) {
+    await setAppSetting(
+      'qris_verification_mode',
+      verificationMode === 'ai_auto' ? 'ai_auto' : 'ai_assist'
+    );
+  }
+  if (clearGeminiApiKey) {
+    await setAppSetting('ai_gemini_api_key', '');
+  } else if (typeof geminiApiKey === 'string' && geminiApiKey.trim()) {
+    await setAppSetting('ai_gemini_api_key', geminiApiKey.trim().slice(0, 240));
+  }
 
   await recordAuditLog({
     userId: req.user.id,
     action: 'BILLING_SETTINGS_UPDATED',
-    details: { hasQrisImage: Boolean(qrisImage), hasGoogleClientId: Boolean(googleClientId) },
+    details: {
+      hasQrisImage: Boolean(qrisImage),
+      hasGoogleClientId: Boolean(googleClientId),
+      verificationMode,
+    },
     ipAddress: req.ip,
   });
 
   res.json({
     success: true,
-    message: 'Pengaturan QRIS & Google Login berhasil disimpan!',
+    message: 'Pengaturan QRIS, Mode Verifikasi AI & Google Login berhasil disimpan!',
+  });
+});
+
+export const adminReverifyOrderWithAi = asyncHandler(async (req, res) => {
+  const rows = await query('SELECT * FROM payment_orders WHERE id = ? LIMIT 1', [
+    Number(req.params.id),
+  ]);
+  if (!rows.length) {
+    throw new AppError('Order tidak ditemukan.', 404, 'ORDER_NOT_FOUND');
+  }
+  const order = rows[0];
+  if (!order.proof_image_data) {
+    throw new AppError('Order ini belum memiliki gambar bukti pembayaran.', 400, 'NO_PROOF_IMAGE');
+  }
+
+  const [qris, aiCfg] = await Promise.all([getPublicQrisConfig(), getAiVerificationSettings()]);
+  const aiResult = await verifyQrisProof({
+    order,
+    proofDataUrl: order.proof_image_data,
+    merchantName: qris.merchantName,
+    geminiApiKey: aiCfg.geminiApiKey,
+  });
+
+  await query(
+    `UPDATE payment_orders
+     SET proof_sha256 = COALESCE(?, proof_sha256),
+         ai_verdict = ?,
+         ai_score = ?,
+         ai_summary = ?,
+         ai_details_json = ?,
+         ai_reference_no = COALESCE(?, ai_reference_no)
+     WHERE id = ?`,
+    [
+      aiResult.proofSha256,
+      aiResult.verdict,
+      aiResult.score,
+      aiResult.summary,
+      JSON.stringify(aiResult.details || {}),
+      aiResult.referenceNo,
+      order.id,
+    ]
+  );
+
+  res.json({
+    success: true,
+    message: aiResult.summary,
+    aiVerification: aiResult,
   });
 });
 

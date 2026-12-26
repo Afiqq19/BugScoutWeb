@@ -63,6 +63,9 @@ export default function ProfileSecurityPage() {
   const [merchantNameInput, setMerchantNameInput] = useState('BugScoutWeb Official');
   const [qrisInstructionsInput, setQrisInstructionsInput] = useState('');
   const [googleClientIdInput, setGoogleClientIdInput] = useState('');
+  const [verificationModeInput, setVerificationModeInput] = useState('ai_assist');
+  const [geminiApiKeyInput, setGeminiApiKeyInput] = useState('');
+  const [showGoogleGuide, setShowGoogleGuide] = useState(false);
   const [savingBillingSettings, setSavingBillingSettings] = useState(false);
   const [billingMsg, setBillingMsg] = useState(null);
   const [processingOrderId, setProcessingOrderId] = useState(null);
@@ -144,6 +147,7 @@ export default function ProfileSecurityPage() {
       setMerchantNameInput(res.settings?.merchantName || 'BugScoutWeb Official');
       setQrisInstructionsInput(res.settings?.instructions || '');
       setGoogleClientIdInput(res.settings?.googleClientId || '');
+      setVerificationModeInput(res.settings?.verificationMode || 'ai_assist');
     } catch {
       // ignore
     }
@@ -175,13 +179,33 @@ export default function ProfileSecurityPage() {
         merchantName: merchantNameInput,
         instructions: qrisInstructionsInput,
         googleClientId: googleClientIdInput,
+        verificationMode: verificationModeInput,
+        ...(geminiApiKeyInput.trim() ? { geminiApiKey: geminiApiKeyInput.trim() } : {}),
       });
+      setGeminiApiKeyInput('');
       setBillingMsg({ type: 'success', text: res.message });
       await loadBillingPanel();
     } catch (err) {
       setBillingMsg({ type: 'error', text: err.message });
     } finally {
       setSavingBillingSettings(false);
+    }
+  }
+
+  async function handleAiReverifyOrder(orderId) {
+    setProcessingOrderId(orderId);
+    setBillingMsg(null);
+    try {
+      const res = await api.adminReverifyOrderWithAi(orderId);
+      setBillingMsg({
+        type: res.aiVerification?.verdict === 'pass' ? 'success' : 'error',
+        text: res.message,
+      });
+      await loadBillingPanel();
+    } catch (err) {
+      setBillingMsg({ type: 'error', text: err.message });
+    } finally {
+      setProcessingOrderId(null);
     }
   }
 
@@ -967,9 +991,18 @@ export default function ProfileSecurityPage() {
               </div>
 
               <div>
-                <label className="block text-xs font-semibold text-slate-300 mb-1.5">
-                  Google OAuth Client ID (untuk tombol Masuk dengan Google)
-                </label>
+                <div className="flex items-center justify-between gap-2 mb-1.5">
+                  <label className="block text-xs font-semibold text-slate-300">
+                    Google OAuth Client ID (untuk tombol Masuk Google Member)
+                  </label>
+                  <button
+                    type="button"
+                    onClick={() => setShowGoogleGuide((v) => !v)}
+                    className="text-[11px] font-bold text-cyan-300 hover:underline"
+                  >
+                    {showGoogleGuide ? 'Tutup Panduan' : 'Cara Ambil Client ID?'}
+                  </button>
+                </div>
                 <input
                   type="text"
                   value={googleClientIdInput}
@@ -977,14 +1010,131 @@ export default function ProfileSecurityPage() {
                   placeholder="xxxxxx.apps.googleusercontent.com"
                   className="input-field py-2.5 text-xs font-mono"
                 />
-                <p className="text-[11px] text-slate-400 mt-1">
-                  Gratis dari Google Cloud Console (APIs &amp; Services → Credentials → OAuth Client ID).
-                </p>
+                {showGoogleGuide && (
+                  <div className="mt-2 rounded-xl bg-slate-950/90 border border-cyan-500/30 p-3 text-[11px] text-slate-300 space-y-1.5 leading-relaxed">
+                    <div className="font-bold text-cyan-300">
+                      Panduan 5 Langkah Google Cloud Console (100% Gratis):
+                    </div>
+                    <ol className="list-decimal list-inside space-y-1">
+                      <li>
+                        Buka <span className="font-mono text-cyan-200">console.cloud.google.com</span>{' '}
+                        dan login dengan Gmail bapak, lalu buat Project baru (mis. <strong>BugScoutWeb</strong>).
+                      </li>
+                      <li>
+                        Masuk menu <strong>APIs &amp; Services → OAuth consent screen</strong> → pilih{' '}
+                        <strong>External</strong> → isi App name &amp; email → <strong>Save</strong>.
+                      </li>
+                      <li>
+                        Masuk <strong>Credentials → + CREATE CREDENTIALS → OAuth client ID</strong>.
+                      </li>
+                      <li>
+                        Application type pilih <strong>Web application</strong>. Pada{' '}
+                        <strong>Authorized JavaScript origins</strong> klik + ADD URI dan isi persis:{' '}
+                        <code className="text-emerald-300">{window.location.origin}</code>
+                      </li>
+                      <li>
+                        Klik <strong>Create</strong> → salin <strong>Client ID</strong> (akhiran{' '}
+                        <code>.apps.googleusercontent.com</code>) lalu tempel di kolom di atas &amp; klik Simpan!
+                      </li>
+                    </ol>
+                  </div>
+                )}
+              </div>
+
+              {/* Mode Verifikasi QRIS (AI Assist Hijau vs AI Auto-ACC) */}
+              <div className="pt-2 border-t border-slate-800 space-y-2.5">
+                <label className="block text-xs font-semibold text-slate-200">
+                  Mode Verifikasi Bukti Transfer QRIS
+                </label>
+                <div className="grid grid-cols-1 gap-2">
+                  <label
+                    className={`flex items-start gap-2.5 rounded-xl border p-3 cursor-pointer transition text-xs ${
+                      verificationModeInput === 'ai_assist'
+                        ? 'bg-emerald-500/12 border-emerald-400/50 text-emerald-100'
+                        : 'bg-slate-950/70 border-slate-800 text-slate-400'
+                    }`}
+                  >
+                    <input
+                      type="radio"
+                      name="verificationMode"
+                      value="ai_assist"
+                      checked={verificationModeInput === 'ai_assist'}
+                      onChange={() => setVerificationModeInput('ai_assist')}
+                      className="mt-0.5"
+                    />
+                    <div>
+                      <div className="font-bold text-white">
+                        🟢 AI Scan + Tombol Hijau Admin ACC (Disarankan)
+                      </div>
+                      <div className="text-[11px] text-slate-300 mt-0.5">
+                        AI scan tanggal, jam pasca-order, nominal &amp; anti-struk bekas. Jika valid
+                        muncul tombol <strong>HIJAU</strong> untuk bapak cek ulang lalu klik ceklis ACC.
+                      </div>
+                    </div>
+                  </label>
+
+                  <label
+                    className={`flex items-start gap-2.5 rounded-xl border p-3 cursor-pointer transition text-xs ${
+                      verificationModeInput === 'ai_auto'
+                        ? 'bg-cyan-500/15 border-cyan-400/55 text-cyan-100'
+                        : 'bg-slate-950/70 border-slate-800 text-slate-400'
+                    }`}
+                  >
+                    <input
+                      type="radio"
+                      name="verificationMode"
+                      value="ai_auto"
+                      checked={verificationModeInput === 'ai_auto'}
+                      onChange={() => setVerificationModeInput('ai_auto')}
+                      className="mt-0.5"
+                    />
+                    <div>
+                      <div className="font-bold text-white">
+                        ⚡ Mode AI Otomatis Penuh (Auto-ACC)
+                      </div>
+                      <div className="text-[11px] text-slate-300 mt-0.5">
+                        Jika AI memastikan 100% cocok (nominal persis + tanggal hari ini + jam lewat
+                        order + anti-duplikat), kuota Member <strong>langsung aktif otomatis</strong>!
+                      </div>
+                    </div>
+                  </label>
+                </div>
+              </div>
+
+              {/* Gemini API Key opsional untuk AI Vision */}
+              <div>
+                <div className="flex items-center justify-between gap-2 mb-1.5">
+                  <label className="block text-xs font-semibold text-slate-300">
+                    Gemini API Key (AI Scanner Struk QRIS)
+                  </label>
+                  <span
+                    className={`text-[10px] font-bold px-2 py-0.5 rounded-full ${
+                      billingPanel?.settings?.hasAiVisionKey
+                        ? 'bg-emerald-500/20 text-emerald-300 border border-emerald-500/35'
+                        : 'bg-amber-500/20 text-amber-200 border border-amber-500/35'
+                    }`}
+                  >
+                    {billingPanel?.settings?.hasAiVisionKey
+                      ? `✓ Aktif (${billingPanel.settings.aiKeySource})`
+                      : 'Belum Diatur'}
+                  </span>
+                </div>
+                <input
+                  type="password"
+                  value={geminiApiKeyInput}
+                  onChange={(e) => setGeminiApiKeyInput(e.target.value)}
+                  placeholder={
+                    billingPanel?.settings?.hasAiVisionKey
+                      ? 'Biarkan kosong jika tetap memakai key aktif saat ini'
+                      : 'AIzaSy... (gratis dari aistudio.google.com)'
+                  }
+                  className="input-field py-2.5 text-xs font-mono"
+                />
               </div>
 
               <button type="submit" disabled={savingBillingSettings} className="btn-primary w-full py-2.5 text-xs">
                 <Save className="h-4 w-4" />
-                {savingBillingSettings ? 'Menyimpan...' : 'Simpan Pengaturan QRIS & Google'}
+                {savingBillingSettings ? 'Menyimpan...' : 'Simpan Pengaturan QRIS, AI & Google'}
               </button>
             </form>
 
@@ -1010,87 +1160,168 @@ export default function ProfileSecurityPage() {
                 </div>
               ) : (
                 <div className="space-y-3 max-h-[580px] overflow-y-auto pr-1">
-                  {billingPanel.orders.map((ord) => (
-                    <div
-                      key={ord.id}
-                      className={`rounded-xl border p-4 space-y-3 ${
-                        ord.status === 'waiting_verification'
-                          ? 'bg-amber-950/25 border-amber-500/45'
-                          : 'bg-slate-950/80 border-slate-800'
-                      }`}
-                    >
-                      <div className="flex flex-wrap items-start justify-between gap-2">
-                        <div>
-                          <div className="flex items-center gap-2 flex-wrap">
-                            <span className="font-mono text-xs font-bold text-cyan-300">
-                              {ord.order_code}
-                            </span>
-                            <span className="text-sm font-bold text-white">{ord.plan_name}</span>
-                            <span
-                              className={`px-2 py-0.5 rounded-full text-[10px] font-bold uppercase ${
-                                ord.status === 'paid'
-                                  ? 'bg-emerald-500/20 text-emerald-300'
-                                  : ord.status === 'waiting_verification'
-                                  ? 'bg-amber-500/20 text-amber-200'
-                                  : ord.status === 'rejected'
-                                  ? 'bg-rose-500/20 text-rose-300'
-                                  : 'bg-slate-800 text-slate-300'
-                              }`}
-                            >
-                              {ord.status}
-                            </span>
+                  {billingPanel.orders.map((ord) => {
+                    let aiChecks = [];
+                    try {
+                      const parsedDetails = ord.ai_details_json ? JSON.parse(ord.ai_details_json) : null;
+                      aiChecks = Array.isArray(parsedDetails?.checks) ? parsedDetails.checks : [];
+                    } catch {
+                      aiChecks = [];
+                    }
+                    const isAiPass = ord.ai_verdict === 'pass';
+                    const isAiReject = ord.ai_verdict === 'reject';
+
+                    return (
+                      <div
+                        key={ord.id}
+                        className={`rounded-xl border p-4 space-y-3 ${
+                          ord.status === 'waiting_verification' && isAiPass
+                            ? 'bg-emerald-950/25 border-emerald-400/60 shadow-lg shadow-emerald-950/30'
+                            : ord.status === 'waiting_verification' && isAiReject
+                            ? 'bg-rose-950/25 border-rose-500/55'
+                            : ord.status === 'waiting_verification'
+                            ? 'bg-amber-950/25 border-amber-500/45'
+                            : 'bg-slate-950/80 border-slate-800'
+                        }`}
+                      >
+                        <div className="flex flex-wrap items-start justify-between gap-2">
+                          <div>
+                            <div className="flex items-center gap-2 flex-wrap">
+                              <span className="font-mono text-xs font-bold text-cyan-300">
+                                {ord.order_code}
+                              </span>
+                              <span className="text-sm font-bold text-white">{ord.plan_name}</span>
+                              <span
+                                className={`px-2 py-0.5 rounded-full text-[10px] font-bold uppercase ${
+                                  ord.status === 'paid'
+                                    ? 'bg-emerald-500/20 text-emerald-300'
+                                    : ord.status === 'waiting_verification'
+                                    ? 'bg-amber-500/20 text-amber-200'
+                                    : ord.status === 'rejected'
+                                    ? 'bg-rose-500/20 text-rose-300'
+                                    : 'bg-slate-800 text-slate-300'
+                                }`}
+                              >
+                                {ord.status}
+                              </span>
+                              {ord.ai_verdict && (
+                                <span
+                                  className={`px-2.5 py-0.5 rounded-full text-[10px] font-extrabold uppercase border ${
+                                    isAiPass
+                                      ? 'bg-emerald-500/25 text-emerald-200 border-emerald-400/60'
+                                      : isAiReject
+                                      ? 'bg-rose-500/25 text-rose-200 border-rose-400/60'
+                                      : 'bg-amber-500/20 text-amber-200 border-amber-400/50'
+                                  }`}
+                                >
+                                  {isAiPass
+                                    ? `✓ AI LOLOS (${ord.ai_score ?? 100}%)`
+                                    : isAiReject
+                                    ? `✕ AI TOLAK (${ord.ai_score ?? 0}%)`
+                                    : `⚠ CEK MANUAL (${ord.ai_score ?? 0}%)`}
+                                </span>
+                              )}
+                            </div>
+                            <div className="text-xs text-slate-300 mt-1">
+                              Member: <strong>{ord.user_name}</strong> ({ord.user_email})
+                            </div>
+                            <div className="text-xs text-cyan-300 font-mono font-bold mt-0.5">
+                              Nominal: Rp {Number(ord.total_amount).toLocaleString('id-ID')} (Kode Unik +{ord.unique_code})
+                            </div>
+                            {ord.payer_note && (
+                              <div className="text-[11px] text-slate-400 mt-0.5">
+                                Catatan pengirim: {ord.payer_note}
+                              </div>
+                            )}
                           </div>
-                          <div className="text-xs text-slate-300 mt-1">
-                            User: <strong>{ord.user_name}</strong> ({ord.user_email})
-                          </div>
-                          <div className="text-xs text-cyan-300 font-mono font-bold mt-0.5">
-                            Nominal: Rp {Number(ord.total_amount).toLocaleString('id-ID')} (Kode Unik +{ord.unique_code})
-                          </div>
-                          {ord.payer_note && (
-                            <div className="text-[11px] text-slate-400 mt-0.5">
-                              Catatan pengirim: {ord.payer_note}
+
+                          {ord.status !== 'paid' && ord.status !== 'rejected' && (
+                            <div className="flex items-center gap-2 flex-wrap shrink-0">
+                              {ord.proof_image_data && (
+                                <button
+                                  type="button"
+                                  disabled={processingOrderId === ord.id}
+                                  onClick={() => handleAiReverifyOrder(ord.id)}
+                                  className="btn-secondary text-xs py-1.5 px-2.5"
+                                  title="Scan ulang bukti dengan AI Vision"
+                                >
+                                  <Sparkles className="h-3.5 w-3.5 text-cyan-300" />
+                                  Scan AI
+                                </button>
+                              )}
+                              <button
+                                type="button"
+                                disabled={processingOrderId === ord.id}
+                                onClick={() => handleApproveOrder(ord.id)}
+                                className={
+                                  isAiPass
+                                    ? 'inline-flex items-center gap-1.5 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-extrabold text-xs py-2 px-3.5 shadow-lg shadow-emerald-500/30 transition'
+                                    : 'btn-primary text-xs py-1.5 px-3'
+                                }
+                              >
+                                <CheckCircle2 className="h-4 w-4" />
+                                {isAiPass ? 'Valid AI — Ceklis & ACC' : 'ACC & Aktifkan'}
+                              </button>
+                              <button
+                                type="button"
+                                disabled={processingOrderId === ord.id}
+                                onClick={() => handleRejectOrder(ord.id)}
+                                className="btn-danger text-xs py-1.5 px-3"
+                              >
+                                <XCircle className="h-3.5 w-3.5" />
+                                Tolak
+                              </button>
                             </div>
                           )}
                         </div>
 
-                        {ord.status !== 'paid' && ord.status !== 'rejected' && (
-                          <div className="flex items-center gap-2 shrink-0">
-                            <button
-                              type="button"
-                              disabled={processingOrderId === ord.id}
-                              onClick={() => handleApproveOrder(ord.id)}
-                              className="btn-primary text-xs py-1.5 px-3"
-                            >
-                              <CheckCircle2 className="h-3.5 w-3.5" />
-                              ACC &amp; Aktifkan
-                            </button>
-                            <button
-                              type="button"
-                              disabled={processingOrderId === ord.id}
-                              onClick={() => handleRejectOrder(ord.id)}
-                              className="btn-danger text-xs py-1.5 px-3"
-                            >
-                              <XCircle className="h-3.5 w-3.5" />
-                              Tolak
-                            </button>
+                        {/* Ringkasan Hasil Pemeriksaan AI */}
+                        {ord.ai_summary && (
+                          <div
+                            className={`rounded-lg border p-2.5 text-[11px] space-y-1.5 ${
+                              isAiPass
+                                ? 'bg-emerald-500/10 border-emerald-500/35 text-emerald-100'
+                                : isAiReject
+                                ? 'bg-rose-500/10 border-rose-500/35 text-rose-100'
+                                : 'bg-amber-500/10 border-amber-500/35 text-amber-100'
+                            }`}
+                          >
+                            <div className="font-semibold">{ord.ai_summary}</div>
+                            {aiChecks.length > 0 && (
+                              <div className="flex flex-wrap gap-1.5 pt-0.5">
+                                {aiChecks.map((ck, cIdx) => (
+                                  <span
+                                    key={cIdx}
+                                    title={ck.info}
+                                    className={`px-2 py-0.5 rounded-md font-mono text-[10px] border ${
+                                      ck.ok
+                                        ? 'bg-emerald-500/15 border-emerald-500/40 text-emerald-200'
+                                        : 'bg-rose-500/15 border-rose-500/40 text-rose-200'
+                                    }`}
+                                  >
+                                    {ck.ok ? '✓' : '✕'} {ck.label}: {ck.info}
+                                  </span>
+                                ))}
+                              </div>
+                            )}
+                          </div>
+                        )}
+
+                        {ord.proof_image_data && (
+                          <div>
+                            <div className="text-[10px] font-bold uppercase text-slate-400 mb-1">
+                              Bukti Pembayaran QRIS:
+                            </div>
+                            <img
+                              src={ord.proof_image_data}
+                              alt={`Bukti ${ord.order_code}`}
+                              className="max-h-52 rounded-lg border border-slate-700"
+                            />
                           </div>
                         )}
                       </div>
-
-                      {ord.proof_image_data && (
-                        <div>
-                          <div className="text-[10px] font-bold uppercase text-slate-400 mb-1">
-                            Bukti Pembayaran QRIS:
-                          </div>
-                          <img
-                            src={ord.proof_image_data}
-                            alt={`Bukti ${ord.order_code}`}
-                            className="max-h-52 rounded-lg border border-slate-700"
-                          />
-                        </div>
-                      )}
-                    </div>
-                  ))}
+                    );
+                  })}
                 </div>
               )}
             </div>

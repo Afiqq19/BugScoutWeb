@@ -126,6 +126,25 @@ export async function ensureAdminAccount() {
     ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci`
   );
 
+  // Tambahan kolom AI Verification & Anti-Duplikat Bukti pada payment_orders (idempotent)
+  for (const [col, def, afterCol] of [
+    ['proof_sha256', 'VARCHAR(64) NULL DEFAULT NULL', 'proof_image_data'],
+    ['ai_verdict', 'VARCHAR(24) NULL DEFAULT NULL', 'proof_sha256'],
+    ['ai_score', 'TINYINT UNSIGNED NULL DEFAULT NULL', 'ai_verdict'],
+    ['ai_summary', 'VARCHAR(500) NULL DEFAULT NULL', 'ai_score'],
+    ['ai_details_json', 'TEXT NULL DEFAULT NULL', 'ai_summary'],
+    ['ai_reference_no', 'VARCHAR(120) NULL DEFAULT NULL', 'ai_details_json'],
+  ]) {
+    const poCol = await query(
+      `SELECT COUNT(*) AS cnt FROM INFORMATION_SCHEMA.COLUMNS
+       WHERE TABLE_SCHEMA = ? AND TABLE_NAME = 'payment_orders' AND COLUMN_NAME = ?`,
+      [env.db.database, col]
+    );
+    if (Number(poCol?.[0]?.cnt || 0) === 0) {
+      await query(`ALTER TABLE \`payment_orders\` ADD COLUMN \`${col}\` ${def} AFTER \`${afterCol}\``);
+    }
+  }
+
   for (const [col, def, afterCol] of [
     ['progress_percent', 'TINYINT UNSIGNED NOT NULL DEFAULT 0', 'status'],
     ['progress_message', 'VARCHAR(255) NULL DEFAULT NULL', 'progress_percent'],
@@ -138,6 +157,25 @@ export async function ensureAdminAccount() {
     );
     if (Number(check?.[0]?.cnt || 0) === 0) {
       await query(`ALTER TABLE \`scan_jobs\` ADD COLUMN \`${col}\` ${def} AFTER \`${afterCol}\``);
+    }
+  }
+
+  // Tambahan kolom AI Verification & Anti-Duplikat Bukti pada payment_orders (idempotent)
+  for (const [col, def, afterCol] of [
+    ['proof_sha256', 'VARCHAR(64) NULL DEFAULT NULL', 'proof_image_data'],
+    ['ai_verdict', 'VARCHAR(24) NULL DEFAULT NULL', 'proof_sha256'],
+    ['ai_score', 'TINYINT UNSIGNED NULL DEFAULT NULL', 'ai_verdict'],
+    ['ai_summary', 'VARCHAR(500) NULL DEFAULT NULL', 'ai_score'],
+    ['ai_details_json', 'TEXT NULL DEFAULT NULL', 'ai_summary'],
+    ['ai_reference_no', 'VARCHAR(120) NULL DEFAULT NULL', 'ai_details_json'],
+  ]) {
+    const poCol = await query(
+      `SELECT COUNT(*) AS cnt FROM INFORMATION_SCHEMA.COLUMNS
+       WHERE TABLE_SCHEMA = ? AND TABLE_NAME = 'payment_orders' AND COLUMN_NAME = ?`,
+      [env.db.database, col]
+    );
+    if (Number(poCol?.[0]?.cnt || 0) === 0) {
+      await query(`ALTER TABLE \`payment_orders\` ADD COLUMN \`${col}\` ${def} AFTER \`${afterCol}\``);
     }
   }
 

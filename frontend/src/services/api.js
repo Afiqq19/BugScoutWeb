@@ -159,6 +159,12 @@ export const api = {
     });
   },
 
+  adminReverifyOrderWithAi(orderId) {
+    return request(`/billing/admin/orders/${orderId}/ai-verify`, {
+      method: 'POST',
+    });
+  },
+
   getFaceStatus() {
     return request('/auth/face-status');
   },
