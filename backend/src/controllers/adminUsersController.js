@@ -273,7 +273,6 @@ export const adminUpdateUserCredits = asyncHandler(async (req, res) => {
     durationDays,
     clearExpiry,
     isSuspended,
-    regenerateUserCode,
   } = req.body || {};
 
   const rows = await query('SELECT * FROM users WHERE id = ? AND role != "admin" LIMIT 1', [
@@ -302,8 +301,9 @@ export const adminUpdateUserCredits = asyncHandler(async (req, res) => {
     nextExpiresAt = new Date(Date.now() + Number(durationDays) * 24 * 60 * 60 * 1000);
   }
 
+  // Nomor Pengguna (NP) bersifat permanen demi jejak audit hukum & transaksi — tidak boleh ditukar setelah terbit.
   let nextUserCode = existing.user_code;
-  if (regenerateUserCode || !nextUserCode) {
+  if (!nextUserCode) {
     nextUserCode = await generateUniqueUserCode();
   }
 

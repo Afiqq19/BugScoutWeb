@@ -114,7 +114,6 @@ export default function AdminUsersChatPage() {
     durationDays: 0,
     clearExpiry: false,
     isSuspended: false,
-    regenerateUserCode: false,
   });
   const [savingEdit, setSavingEdit] = useState(false);
 
@@ -395,7 +394,6 @@ export default function AdminUsersChatPage() {
       durationDays: 0,
       clearExpiry: false,
       isSuspended: Boolean(u.is_suspended),
-      regenerateUserCode: false,
     });
   }
 
@@ -1606,16 +1604,9 @@ Pengguna menyatakan secara sadar bahwa pemindaian URL/SAST hanya boleh dilakukan
                   <Ban className="h-3.5 w-3.5" /> Nonaktifkan / Tangguhkan Akun Ini
                 </span>
               </label>
-              <label className="flex items-center gap-2 cursor-pointer">
-                <input
-                  type="checkbox"
-                  checked={editForm.regenerateUserCode}
-                  onChange={(e) =>
-                    setEditForm((p) => ({ ...p, regenerateUserCode: e.target.checked }))
-                  }
-                />
-                <span>Acak ulang Kode NP 5 angka</span>
-              </label>
+              <div className="text-[11px] text-slate-400 pt-1">
+                🔒 Nomor Pengguna (NP <strong className="font-mono text-cyan-300">{editUserModal.user_code}</strong>) bersifat permanen dan tidak dapat ditukar/diubah demi keabsahan jejak audit.
+              </div>
             </div>
 
             <div className="flex justify-end gap-2 pt-2">

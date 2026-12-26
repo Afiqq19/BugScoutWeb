@@ -1,9 +1,17 @@
 {
-  "version": "8.8.0",
-  "codename": "Admin Legal Consent Certificate & PDF Proof",
+  "version": "8.8.1",
+  "codename": "Permanent Immutable NP Lock",
   "engine": "BugScout Engine v8.5 + Socket.IO Real-time + Gemini AI Support",
   "releasedAt": "2026-12-26",
   "changelog": [
+    {
+      "version": "8.8.1",
+      "date": "2026-12-26",
+      "codename": "Permanent Immutable NP Lock",
+      "highlights": [
+        "Mengunci Nomor Pengguna (NP 5 digit) agar bersifat permanen selamanya dan tidak bisa ditukar/diacak ulang baik dari UI Admin maupun endpoint API, menjaga keabsahan bukti persetujuan S&K dan riwayat transaksi."
+      ]
+    },
     {
       "version": "8.8.0",
       "date": "2026-12-26",
