@@ -12,6 +12,10 @@ import {
   CheckCircle2,
   Loader2,
   QrCode,
+  HelpCircle,
+  FileText,
+  ShieldCheck,
+  X,
 } from 'lucide-react';
 import { useAuth } from '../context/AuthContext.jsx';
 import { api } from '../services/api.js';
@@ -35,6 +39,7 @@ export default function AuthPage({ portal = 'user' }) {
 
   const [googleClientId, setGoogleClientId] = useState('');
   const [publicPlans, setPublicPlans] = useState([]);
+  const [publicModal, setPublicModal] = useState(null); // 'faq' | 'terms' | 'privacy' | null
   const googleBtnRef = useRef(null);
 
   // Status dari server: faceEnrolled, lockout 5 menit, sisa percobaan
@@ -370,6 +375,31 @@ export default function AuthPage({ portal = 'user' }) {
                     </div>
                   </div>
                 )}
+
+                {/* Link Publik FAQ, Syarat & Ketentuan, & Kebijakan Privasi sebelum Login */}
+                <div className="flex flex-wrap items-center justify-center gap-2 pt-1">
+                  <button
+                    type="button"
+                    onClick={() => setPublicModal('faq')}
+                    className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-slate-900/90 border border-slate-800 hover:border-cyan-500/40 text-[11px] text-slate-300 hover:text-cyan-200 transition"
+                  >
+                    <HelpCircle className="h-3 w-3 text-cyan-400" /> FAQ
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setPublicModal('terms')}
+                    className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-slate-900/90 border border-slate-800 hover:border-cyan-500/40 text-[11px] text-slate-300 hover:text-cyan-200 transition"
+                  >
+                    <FileText className="h-3 w-3 text-amber-300" /> Ketentuan Layanan
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setPublicModal('privacy')}
+                    className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-slate-900/90 border border-slate-800 hover:border-cyan-500/40 text-[11px] text-slate-300 hover:text-cyan-200 transition"
+                  >
+                    <ShieldCheck className="h-3 w-3 text-emerald-400" /> Kebijakan Privasi
+                  </button>
+                </div>
               </div>
             ) : statusLoading ? (
               <div className="py-12 flex flex-col items-center gap-3 text-xs text-slate-400">
@@ -577,6 +607,88 @@ export default function AuthPage({ portal = 'user' }) {
           </div>
         </div>
       </motion.div>
+
+      {/* Modal Info Publik: FAQ, Ketentuan Layanan & Kebijakan Privasi di Halaman Login */}
+      {publicModal && (
+        <div
+          onClick={() => setPublicModal(null)}
+          className="fixed inset-0 z-50 bg-slate-950/85 backdrop-blur-md flex items-center justify-center p-4"
+        >
+          <div
+            onClick={(e) => e.stopPropagation()}
+            className="glass-panel w-full max-w-lg max-h-[85vh] flex flex-col border-cyan-500/40 shadow-2xl overflow-hidden"
+          >
+            <div className="px-5 py-3.5 border-b border-slate-800 flex items-center justify-between gap-2 bg-slate-900/95">
+              <div className="text-sm font-extrabold text-white flex items-center gap-2">
+                {publicModal === 'faq' ? (
+                  <>
+                    <HelpCircle className="h-4 w-4 text-cyan-400" /> Pertanyaan Umum (FAQ)
+                  </>
+                ) : publicModal === 'terms' ? (
+                  <>
+                    <FileText className="h-4 w-4 text-amber-300" /> Syarat &amp; Ketentuan Layanan
+                  </>
+                ) : (
+                  <>
+                    <ShieldCheck className="h-4 w-4 text-emerald-400" /> Kebijakan Privasi Data
+                  </>
+                )}
+              </div>
+              <button
+                type="button"
+                onClick={() => setPublicModal(null)}
+                className="p-1.5 rounded-lg text-slate-400 hover:text-white hover:bg-slate-800"
+              >
+                <X className="h-4 w-4" />
+              </button>
+            </div>
+
+            <div className="p-5 overflow-y-auto text-xs text-slate-300 leading-relaxed space-y-3">
+              {publicModal === 'faq' && (
+                <>
+                  <div className="rounded-xl bg-slate-900/80 border border-slate-800 p-3 space-y-1">
+                    <div className="font-bold text-cyan-300">Bagaimana cara mulai menggunakan BugScoutWeb?</div>
+                    <p>Masuk dengan Akun Google Anda di halaman ini, pilih paket Scan/Audit di menu Paket &amp; QRIS, lalu scan QRIS sesuai nominal.</p>
+                  </div>
+                  <div className="rounded-xl bg-slate-900/80 border border-slate-800 p-3 space-y-1">
+                    <div className="font-bold text-cyan-300">Apa itu Nomor Pengguna (NP) 5 angka?</div>
+                    <p>Setiap akun yang masuk otomatis mendapat kode NP 5 angka unik untuk mempermudah layanan bantuan via Chat Admin maupun Lapor Bug di dalam dashboard.</p>
+                  </div>
+                  <div className="rounded-xl bg-slate-900/80 border border-slate-800 p-3 space-y-1">
+                    <div className="font-bold text-cyan-300">Di mana menu Lapor Bug &amp; Chat Admin?</div>
+                    <p>Setelah masuk dengan Google, Anda langsung bisa memakai menu <strong>FAQ &amp; Lapor Bug</strong> di sidebar dan tombol <strong>Chat Admin</strong> di pojok kanan bawah.</p>
+                  </div>
+                </>
+              )}
+
+              {publicModal === 'terms' && (
+                <>
+                  <p>
+                    <strong className="text-cyan-300">1. Penggunaan Sah:</strong> Pemindaian website (URL) dan audit kodingan (SAST) hanya diizinkan untuk aset milik sendiri atau dengan izin resmi pemilik sistem.
+                  </p>
+                  <p>
+                    <strong className="text-cyan-300">2. Kuota &amp; Masa Aktif:</strong> Paket Eceran berlaku berdasarkan jumlah kuota. Paket Member Pro Bulanan aktif tepat 30 hari kalender sejak tanggal aktivasi.
+                  </p>
+                  <p>
+                    <strong className="text-cyan-300">3. Persetujuan Akun Baru:</strong> Saat pertama kali login masuk dashboard, pengguna akan diminta menyetujui Syarat &amp; Ketentuan ini 1x.
+                  </p>
+                </>
+              )}
+
+              {publicModal === 'privacy' && (
+                <>
+                  <p>
+                    <strong className="text-emerald-300">1. Data Google Sign-In:</strong> Nama, email, dan foto Google hanya dipakai untuk autentikasi akun dan pembuatan Nomor Pengguna (NP) terisolasi.
+                  </p>
+                  <p>
+                    <strong className="text-emerald-300">2. Keamanan File &amp; Hasil Scan:</strong> Laporan scan, kode sumber SAST, screenshot, dan bukti bayar Anda diproteksi HMAC-SHA256 serta dapat dihapus dari riwayat kapan saja.
+                  </p>
+                </>
+              )}
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

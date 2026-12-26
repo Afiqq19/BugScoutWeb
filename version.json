@@ -1,9 +1,18 @@
 {
-  "version": "8.6.1",
-  "codename": "Smart Conversational AI & Viewport Fit Chat",
+  "version": "8.6.2",
+  "codename": "Full-Height Admin Chat & Login FAQ/Terms Links",
   "engine": "BugScout Engine v8.5 + Socket.IO Real-time + Gemini AI Support",
   "releasedAt": "2026-12-26",
   "changelog": [
+    {
+      "version": "8.6.2",
+      "date": "2026-12-26",
+      "codename": "Full-Height Admin Chat & Login FAQ/Terms Links",
+      "highlights": [
+        "Memperpanjang tinggi panel Live Chat Admin (/users-chat) hingga mengisi penuh tinggi layar tanpa ruang kosong di bagian bawah.",
+        "Menambahkan tombol modal publik FAQ, Ketentuan Layanan, dan Kebijakan Privasi langsung di halaman Login (/) agar calon member bisa membacanya sebelum masuk dengan Google."
+      ]
+    },
     {
       "version": "8.6.1",
       "date": "2026-12-26",

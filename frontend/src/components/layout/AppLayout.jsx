@@ -617,7 +617,11 @@ export default function AppLayout({ children }) {
         )}
 
         {/* Animated Page Container */}
-        <main className="flex-1 p-5 lg:p-8 max-w-7xl w-full mx-auto">
+        <main
+          className={`flex-1 max-w-7xl w-full mx-auto ${
+            location.pathname === '/users-chat' ? 'p-4 lg:px-7 lg:py-4' : 'p-5 lg:p-8'
+          }`}
+        >
           <motion.div
             key={location.pathname}
             initial={{ opacity: 0, y: 10 }}

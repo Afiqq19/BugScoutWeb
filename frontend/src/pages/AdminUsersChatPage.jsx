@@ -1039,7 +1039,7 @@ export default function AdminUsersChatPage() {
 
       {/* TAB 3: LIVE CHAT REAL-TIME SOCKET.IO + AGEN AI */}
       {tab === 'chat' && (
-        <div className="grid grid-cols-1 lg:grid-cols-12 gap-3 h-[calc(100vh-220px)] min-h-[420px] max-h-[680px]">
+        <div className="grid grid-cols-1 lg:grid-cols-12 gap-3 h-[calc(100vh-175px)] min-h-[460px]">
           {/* Sidebar Daftar Percakapan */}
           <div className="lg:col-span-4 glass-panel flex flex-col overflow-hidden">
             <div className="p-3 border-b border-slate-800 space-y-2">
