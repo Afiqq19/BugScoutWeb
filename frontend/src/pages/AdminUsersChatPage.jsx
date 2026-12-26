@@ -605,17 +605,19 @@ export default function AdminUsersChatPage() {
   }
 
   return (
-    <div className="space-y-6">
+    <div className={tab === 'chat' ? 'space-y-3' : 'space-y-6'}>
       {/* Header */}
-      <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
+      <div className="flex flex-col md:flex-row md:items-center justify-between gap-2.5">
         <div>
-          <h1 className="text-2xl sm:text-3xl font-extrabold text-white flex items-center gap-2.5">
-            <Users className="h-7 w-7 text-cyan-400" />
+          <h1 className="text-xl sm:text-2xl font-extrabold text-white flex items-center gap-2">
+            <Users className="h-6 w-6 text-cyan-400" />
             Manajemen Pengguna, NP &amp; Live Chat
           </h1>
-          <p className="text-sm text-slate-400 mt-1">
-            Atur kuota member (NP 5 angka), cek urutan pembayar terakhir &amp; No. Registrasi Pembayaran, aktivasi manual dana masuk, serta Live Chat Socket.IO + Agen AI.
-          </p>
+          {tab !== 'chat' && (
+            <p className="text-xs text-slate-400 mt-0.5">
+              Atur kuota member (NP 5 angka), cek urutan pembayar terakhir &amp; No. Registrasi Pembayaran, aktivasi dana masuk, Laporan Bug User, serta Live Chat Socket.IO + Agen AI.
+            </p>
+          )}
         </div>
 
         <div className="flex items-center gap-2 flex-wrap">
@@ -1037,7 +1039,7 @@ export default function AdminUsersChatPage() {
 
       {/* TAB 3: LIVE CHAT REAL-TIME SOCKET.IO + AGEN AI */}
       {tab === 'chat' && (
-        <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 h-[640px]">
+        <div className="grid grid-cols-1 lg:grid-cols-12 gap-3 h-[calc(100vh-220px)] min-h-[420px] max-h-[680px]">
           {/* Sidebar Daftar Percakapan */}
           <div className="lg:col-span-4 glass-panel flex flex-col overflow-hidden">
             <div className="p-3 border-b border-slate-800 space-y-2">

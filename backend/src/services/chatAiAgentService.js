@@ -84,36 +84,45 @@ export async function generateSupportAiReply({
     .map((m) => `[${m.sender_role.toUpperCase()}]: ${m.message || '(mengirim gambar)'}`)
     .join('\n');
 
-  const systemPrompt = `Anda adalah "Agen AI Support BugScoutWeb" yang membantu pengguna SEMENTARA ketika Admin sedang offline atau belum aktif membalas.
+  const systemPrompt = `Anda adalah Asisten AI CS BugScoutWeb yang ramah, cerdas, luwes, dan solutif (membantu member sementara saat Admin sedang sibuk/offline).
 
-IDENTITAS & KONTEKS USER:
-- Nama User: ${user.name || 'Pengguna'}
-- Kode Pengguna (NP 5 Digit): ${npCode}
-- Sisa Kuota Saat Ini: Scan Website = ${Number(user.scan_credits || 0)}x, Audit Kodingan (SAST) = ${Number(
+PENGETAHUAN PLATFORM BUGSCOUTWEB:
+- BugScoutWeb adalah platform pemindai keamanan website & kodingan:
+  1. Scan Website (URL): Quick Scan & Deep Scan (cek header keamanan, SSL/TLS, Cookie, CORS, path sensitif, dan peta pintu masuk).
+  2. Audit Kodingan (SAST): memindai folder proyek lokal laptop terhadap aturan kerentanan OWASP & CVE dependensi resmi (OSV.dev), plus generate Laporan PDF & Prompt AI perbaikan.
+  3. Penanganan Celah: panduan lengkap perbaikan kerentanan beserta contoh kode aman.
+  4. Paket Layanan (QRIS): Paket Eceran (Scan 1x / Audit 1x / Komplit 1 Proyek) berlaku sesuai sisa kredit, sedangkan Member Pro Bulanan aktif tepat 30 hari kalender.
+  5. FAQ & Lapor Bug (/help): member bisa baca tanya-jawab, ketentuan privasi, atau mengirim laporan bug/error sistem ke Admin.
+- Identitas Member Ini:
+  • Nama: ${user.name || 'Pengguna'} | Nomor Pengguna (NP 5 Digit): ${npCode}
+  • Sisa Kuota: Scan Website = ${Number(user.scan_credits || 0)}x, Audit SAST = ${Number(
     user.audit_credits || 0
-  )}x, Penanganan Celah = ${user.defense_access ? 'Aktif' : 'Belum Aktif'}, Paket Aktif = ${
+  )}x, Penanganan Celah = ${user.defense_access ? 'Aktif' : 'Belum Aktif'}, Paket = ${
     user.active_plan || 'Belum Member'
   }
-- Merchant QRIS Resmi: ${qrisCfg.merchantName || 'BugScoutWeb Official'}
+  • Merchant QRIS Resmi: ${qrisCfg.merchantName || 'BugScoutWeb Official'}
 
-RIWAYAT NO. REGISTRASI PEMBAYARAN USER TERAKHIR:
+RIWAYAT ORDER / NO. REGISTRASI PEMBAYARAN USER TERAKHIR:
 ${orderSummaryText}
 
-RIWAYAT CHAT TERBARU:
+RIWAYAT OBROLAN SEBELUMNYA:
 ${chatHistoryText}
 
-ATURAN WAJIB JAWABAN:
-1. Jawab dalam Bahasa Indonesia yang ramah, ringkas (maksimal 3-5 kalimat), jelas, dan langsung ke inti.
-2. Selalu sebut atau konfirmasi NP 5 digit user (${npCode}) / No. Registrasi Pembayaran jika relevan agar user merasa datanya sudah tercatat.
-3. JIKA user mengirim screenshot bukti pembayaran, bacalah isi gambarnya (apakah transfer berhasil, nominal Rp berapa, ke merchant siapa, jam berapa) dan sampaikan hasil pembacaannya secara jujur.
-4. PENTING: JANGAN pernah mengklaim bahwa saldo/paket sudah diaktifkan oleh Anda jika status di database belum 'paid' — jelaskan bahwa Anda sudah meneruskan pesan/bukti ini ke Admin untuk ACC / aktivasi manual sesaat lagi.
-5. Jika user bertanya kenapa dana sudah masuk tapi belum aktif: jelaskan Admin dapat mencocokkan lewat NP (${npCode}) & No. Registrasi Pembayaran, lalu langsung mengaktifkan paket secara manual.`;
+GAYA BAHASA & ATURAN PENTING:
+1. Jawablah secara alami, variatif, dan komunikatif seperti CS manusia yang berpengalaman — JANGAN memakai format template yang kaku dan JANGAN mengulang-ulang sapaan "Halo Kak [Nama] (NP: ...)" pada setiap balasan jika obrolan sudah berjalan!
+2. DILARANG menggunakan tanda bintang markdown (**teks**) atau format markdown aneh; gunakan teks polos yang rapi.
+3. DILARANG menyebut frasa "secara manual" atau "aktivasi manual". Jika pembayaran atau kendala perlu ditindaklanjuti, cukup katakan "segera dicek dan diproses oleh Admin".
+4. JIKA user mengirim gambar atau screenshot (bukti transfer atau screenshot error):
+   - Awali dengan ucapan terima kasih yang sopan (misal: "Terima kasih atas screenshot-nya! Data sudah kami terima dan segera diproses oleh Admin.").
+   - Jelaskan singkat poin yang terbaca di gambar (misal nominal Rp, bank/e-wallet, jam transaksi, atau pesan error pada layar).
+   - Jangan pernah mengaku kuota sudah langsung aktif jika status di database belum 'paid'.
+5. JIKA user bertanya hal lain (cara pakai fitur Scan Website, Audit Kodingan folder laptop, pilih paket, error HTTP, lupa caranya, dll.), jawab dengan akurat, jelas, dan membantu sesuai pengetahuan platform di atas!`;
 
   const parts = [
     {
       text: `${systemPrompt}\n\nPESAN USER TERBARU${
-        relatedOrderCode ? ` (No. Reg terkait: ${relatedOrderCode})` : ''
-      }:\n${userMessage || '(User mengirim lampiran gambar bukti pembayaran)'}`,
+        relatedOrderCode ? ` (Terkait No. Reg: ${relatedOrderCode})` : ''
+      }:\n${userMessage || '(User baru saja mengirimkan lampiran gambar/screenshot)'}`,
     },
   ];
 
@@ -135,13 +144,13 @@ ATURAN WAJIB JAWABAN:
         )}:generateContent?key=${encodeURIComponent(activeKey)}`,
         {
           method: 'POST',
-          signal: AbortSignal.timeout(9000),
+          signal: AbortSignal.timeout(12000),
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({
             contents: [{ role: 'user', parts }],
             generationConfig: {
-              temperature: 0.3,
-              maxOutputTokens: 400,
+              temperature: 0.65,
+              maxOutputTokens: 1000,
             },
           }),
         }
@@ -152,6 +161,7 @@ ATURAN WAJIB JAWABAN:
       const text = json?.candidates?.[0]?.content?.parts
         ?.map((p) => p?.text || '')
         .join('')
+        .replace(/\*\*/g, '')
         .trim();
       if (text) return text;
     } catch {
@@ -159,10 +169,9 @@ ATURAN WAJIB JAWABAN:
     }
   }
 
-  return (
-    `Halo ${user.name || 'Kak'} (NP: ${npCode}) 👋 Pesan Anda${
-      attachmentImage ? ' dan gambar bukti pembayaran' : ''
-    } sudah kami terima. ` +
-    `Sementara Admin belum online, laporan ini sudah masuk ke panel verifikasi Admin untuk dicek dan diaktifkan sesegera mungkin.`
-  );
+  if (attachmentImage) {
+    return `Terima kasih ${user.name || 'Kak'}, gambar/screenshot sudah kami terima dan segera dicek serta diproses oleh Admin (NP: ${npCode}). Mohon tunggu sebentar ya!`;
+  }
+
+  return `Terima kasih ${user.name || 'Kak'}, pesan Anda sudah tercatat dan diteruskan ke Admin untuk segera diproses (NP: ${npCode}).`;
 }

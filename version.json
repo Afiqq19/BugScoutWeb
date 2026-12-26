@@ -1,9 +1,18 @@
 {
-  "version": "8.6.0",
-  "codename": "FAQ, Bug Report Desk & First-Login Terms/Privacy",
+  "version": "8.6.1",
+  "codename": "Smart Conversational AI & Viewport Fit Chat",
   "engine": "BugScout Engine v8.5 + Socket.IO Real-time + Gemini AI Support",
   "releasedAt": "2026-12-26",
   "changelog": [
+    {
+      "version": "8.6.1",
+      "date": "2026-12-26",
+      "codename": "Smart Conversational AI & Viewport Fit Chat",
+      "highlights": [
+        "Upgrade Agen AI Chat agar berbicara lebih alami, variatif, dan memahami seluruh fitur BugScoutWeb (tidak kaku/template, tidak memotong kalimat, bebas tanda **, dan langsung berterima kasih + memproses saat user mengirim screenshot).",
+        "Merapikan opsi topik chat menjadi '-- Umum --' secara default dan memperbaiki tinggi panel Live Chat Admin agar seluruh kolom chat & tombol kirim terlihat penuh di layar tanpa perlu scroll halaman."
+      ]
+    },
     {
       "version": "8.6.0",
       "date": "2026-12-26",

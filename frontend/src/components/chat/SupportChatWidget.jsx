@@ -86,8 +86,10 @@ export default function SupportChatWidget() {
       setChatAiGlobalEnabled(Boolean(res.chatAiGlobalEnabled));
       setUnreadCount(0);
       if (!relatedOrderCode && res.recentOrders?.length) {
-        const pendingOrWait = res.recentOrders.find((o) => o.status !== 'expired');
-        if (pendingOrWait) setRelatedOrderCode(pendingOrWait.order_code);
+        const activeOrderOnly = res.recentOrders.find(
+          (o) => o.status === 'pending' || o.status === 'waiting_verification'
+        );
+        if (activeOrderOnly) setRelatedOrderCode(activeOrderOnly.order_code);
       }
     } catch {
       // abaikan
@@ -380,7 +382,7 @@ export default function SupportChatWidget() {
                 onChange={(e) => setRelatedOrderCode(e.target.value)}
                 className="flex-1 bg-slate-950 border border-slate-700/80 rounded-lg px-2 py-1 text-[11px] font-mono text-cyan-200 focus:outline-none focus:border-cyan-400"
               >
-                <option value="">-- Umum / Tanpa No. Reg --</option>
+                <option value="">-- Umum --</option>
                 {recentOrders.map((o) => (
                   <option key={o.id} value={o.order_code}>
                     #{o.order_code} • Rp {Number(o.total_amount).toLocaleString('id-ID')} ({o.status})
@@ -549,7 +551,7 @@ export default function SupportChatWidget() {
               type="text"
               value={text}
               onChange={(e) => handleTextChange(e.target.value)}
-              placeholder="Ketik pesan / lapor bukti bayar..."
+              placeholder="Tulis pesan ke Admin..."
               className="flex-1 rounded-xl bg-slate-950 border border-slate-700/80 px-3 py-2 text-xs text-white placeholder-slate-500 focus:outline-none focus:border-cyan-400"
             />
 

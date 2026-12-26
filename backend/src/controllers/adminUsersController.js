@@ -481,7 +481,7 @@ export const adminManualActivatePayment = asyncHandler(async (req, res) => {
       senderId: req.user.id,
       senderRole: 'system',
       senderName: 'Sistem Pembayaran BugScoutWeb',
-      message: `✅ Pembayaran Anda telah diaktifkan secara manual oleh Admin!\n• Kode Pengguna (NP): ${userRow.user_code}\n• No. Reg Pembayaran: #${orderCode}\n• Paket / Kuota: ${planNameLabel} (+${addScan} Scan, +${addAudit} Audit${
+      message: `✅ Pembayaran Anda telah dikonfirmasi dan diaktifkan oleh Admin!\n• Nomor Pengguna (NP): ${userRow.user_code}\n• No. Reg Pembayaran: #${orderCode}\n• Paket / Kuota: ${planNameLabel} (+${addScan} Scan, +${addAudit} Audit${
         grantDefense ? ', +Penanganan Celah' : ''
       })\n• Catatan: ${cleanNote}`,
       relatedOrderCode: orderCode,
