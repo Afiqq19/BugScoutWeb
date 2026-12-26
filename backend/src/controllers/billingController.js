@@ -54,7 +54,7 @@ export const getUserBillingOverview = asyncHandler(async (req, res) => {
   const [rawOrders, qris, plans, userRows] = await Promise.all([
     query(
       `SELECT id, order_code, plan_id, plan_name, base_amount, unique_code, total_amount,
-              payment_method, status, payer_note, admin_note, ai_verdict, ai_score, ai_summary,
+              payment_method, status, payer_note, admin_note,
               paid_at, expires_at, created_at
        FROM payment_orders
        WHERE user_id = ?
@@ -226,7 +226,7 @@ export const confirmPaymentOrder = asyncHandler(async (req, res) => {
 
     const [updatedPaid] = await query(
       `SELECT id, order_code, plan_id, plan_name, base_amount, unique_code, total_amount,
-              payment_method, status, payer_note, admin_note, ai_verdict, ai_score, ai_summary,
+              payment_method, status, payer_note, admin_note,
               paid_at, expires_at, created_at
        FROM payment_orders WHERE id = ? LIMIT 1`,
       [order.id]
@@ -235,8 +235,7 @@ export const confirmPaymentOrder = asyncHandler(async (req, res) => {
     return res.json({
       success: true,
       autoApproved: true,
-      aiVerification: aiResult,
-      message: `Pembayaran terverifikasi otomatis oleh AI (${aiResult.score}%)! Paket & kuota Anda langsung aktif sekarang.`,
+      message: 'Pembayaran berhasil dikonfirmasi! Paket & kuota Anda langsung aktif sekarang.',
       order: updatedPaid,
     });
   }
@@ -262,24 +261,16 @@ export const confirmPaymentOrder = asyncHandler(async (req, res) => {
 
   const [updated] = await query(
     `SELECT id, order_code, plan_id, plan_name, base_amount, unique_code, total_amount,
-            payment_method, status, payer_note, admin_note, ai_verdict, ai_score, ai_summary,
+            payment_method, status, payer_note, admin_note,
             paid_at, expires_at, created_at
      FROM payment_orders WHERE id = ? LIMIT 1`,
     [order.id]
   );
 
-  const userMsg =
-    aiResult.verdict === 'pass'
-      ? `Bukti QRIS lolos pemeriksaan AI (${aiResult.score}% — Tanggal, Jam & Nominal cocok)! Menunggu 1x ceklis Admin.`
-      : aiResult.verdict === 'reject'
-      ? `Bukti dikirim, namun AI mendeteksi ketidaksesuaian: ${aiResult.summary}`
-      : 'Konfirmasi pembayaran dikirim! Admin akan memverifikasi dan mengaktifkan paket Anda.';
-
   res.json({
     success: true,
     autoApproved: false,
-    aiVerification: aiResult,
-    message: userMsg,
+    message: 'Konfirmasi pembayaran dikirim! Pesanan Anda sedang diverifikasi dan akan segera aktif.',
     order: updated,
   });
 });
