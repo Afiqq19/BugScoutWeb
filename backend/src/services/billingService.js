@@ -175,7 +175,7 @@ export async function getActiveStaticQrisPayload() {
 }
 
 export async function getPublicQrisConfig() {
-  const [qrisImage, merchantName, instructions, verificationMode, staticPayload] = await Promise.all([
+  const [qrisImage, merchantName, instructions, verificationMode, formatModeRaw, staticPayload] = await Promise.all([
     getAppSetting('qris_image_data', ''),
     getAppSetting('qris_merchant_name', 'BugScoutWeb Official'),
     getAppSetting(
@@ -183,20 +183,32 @@ export async function getPublicQrisConfig() {
       'Scan barcode QRIS di atas dengan DANA / GoPay / OVO / ShopeePay / Mobile Banking (nominal otomatis terisi pas sesuai harga paket), lalu unggah screenshot bukti bayar.'
     ),
     getAppSetting('qris_verification_mode', 'ai_assist'),
+    getAppSetting('qris_format_mode', 'dynamic_010212'),
     getActiveStaticQrisPayload(),
   ]);
+
+  const qrisFormatMode = ['dynamic_010212', 'static_with_amount', 'static_clean_barcode'].includes(formatModeRaw)
+    ? formatModeRaw
+    : 'dynamic_010212';
 
   let cleanBarcodeImage = qrisImage;
   if (staticPayload) {
     cleanBarcodeImage = await renderQrBarcodeDataUrl(staticPayload).catch(() => qrisImage);
   }
 
+  const cleanInstructions = String(instructions || '').includes('termasuk 3 digit kode unik')
+    ? qrisFormatMode === 'static_clean_barcode'
+      ? 'Scan barcode QRIS di samping dengan DANA / GoPay / OVO / ShopeePay / Mobile Banking, masukkan nominal persis sesuai tagihan, lalu unggah screenshot bukti bayar.'
+      : 'Scan barcode QRIS di samping dengan DANA / GoPay / OVO / ShopeePay / Mobile Banking (nominal otomatis terisi pas sesuai harga paket), lalu unggah screenshot bukti bayar.'
+    : instructions;
+
   return {
     configured: Boolean(qrisImage || staticPayload),
-    dynamicQrisSupported: Boolean(staticPayload),
+    dynamicQrisSupported: Boolean(staticPayload) && qrisFormatMode !== 'static_clean_barcode',
+    qrisFormatMode,
     qrisImage: cleanBarcodeImage,
     merchantName: merchantName || 'BugScoutWeb Official',
-    instructions,
+    instructions: cleanInstructions,
     verificationMode: verificationMode === 'ai_auto' ? 'ai_auto' : 'ai_assist',
   };
 }
@@ -206,14 +218,19 @@ export async function attachDynamicQrToOrder(order) {
   if (order.status === 'paid' || order.status === 'rejected' || order.status === 'expired') {
     return order;
   }
-  const [staticPayload, rawImg] = await Promise.all([
+  const [staticPayload, rawImg, formatModeRaw] = await Promise.all([
     getActiveStaticQrisPayload(),
     getAppSetting('qris_image_data', ''),
+    getAppSetting('qris_format_mode', 'dynamic_010212'),
   ]);
+  const formatMode = ['dynamic_010212', 'static_with_amount', 'static_clean_barcode'].includes(formatModeRaw)
+    ? formatModeRaw
+    : 'dynamic_010212';
   const res = await generateDynamicQrisBarcode({
     staticPayload,
     rawQrisImageDataUrl: rawImg,
     amount: order.total_amount,
+    formatMode,
   });
   return {
     ...order,

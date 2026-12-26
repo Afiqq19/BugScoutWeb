@@ -369,6 +369,7 @@ export const adminGetBillingPanel = asyncHandler(async (_req, res) => {
     settings: {
       qrisImage: qris.qrisImage,
       dynamicQrisSupported: qris.dynamicQrisSupported,
+      qrisFormatMode: qris.qrisFormatMode,
       merchantName: qris.merchantName,
       instructions: qris.instructions,
       googleClientId,
@@ -387,6 +388,7 @@ export const adminUpdateBillingSettings = asyncHandler(async (req, res) => {
     instructions,
     googleClientId,
     verificationMode,
+    qrisFormatMode,
     geminiApiKey,
     clearGeminiApiKey,
     planPricing,
@@ -423,6 +425,14 @@ export const adminUpdateBillingSettings = asyncHandler(async (req, res) => {
       'qris_verification_mode',
       verificationMode === 'ai_auto' ? 'ai_auto' : 'ai_assist'
     );
+  }
+  if (qrisFormatMode !== undefined) {
+    const validMode = ['dynamic_010212', 'static_with_amount', 'static_clean_barcode'].includes(
+      qrisFormatMode
+    )
+      ? qrisFormatMode
+      : 'dynamic_010212';
+    await setAppSetting('qris_format_mode', validMode);
   }
   if (clearGeminiApiKey) {
     await setAppSetting('ai_gemini_api_key', '');

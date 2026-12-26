@@ -56,11 +56,16 @@ export function isValidQrisPayload(payload) {
 }
 
 /**
- * Mengubah string QRIS Statis menjadi QRIS Dinamis dengan nominal persis (Tag 01=12 + Tag 54=nominal + CRC baru).
- * Saat discan DANA / GoPay / OVO / ShopeePay / BCA / BRI / Mandiri, nominal otomatis terisi & terkunci!
+ * Mengubah string QRIS Statis sesuai formatMode:
+ * - 'dynamic_010212'      : Tag 01=12 + Tag 54=nominal + CRC baru
+ * - 'static_with_amount'  : Tag 01=11 (tetap statis) + Tag 54=nominal + CRC baru
+ * - 'static_clean_barcode': Payload QRIS statis asli tanpa modifikasi nominal
  */
-export function buildDynamicQrisPayload(staticPayload, amountRupiah) {
+export function buildDynamicQrisPayload(staticPayload, amountRupiah, formatMode = 'dynamic_010212') {
   const raw = String(staticPayload || '').trim();
+  if (formatMode === 'static_clean_barcode') {
+    return raw;
+  }
   const parsed = parseEmvTlv(raw);
   if (!parsed) {
     throw new Error('Payload QRIS tidak valid untuk konversi nominal otomatis.');
@@ -76,7 +81,7 @@ export function buildDynamicQrisPayload(staticPayload, amountRupiah) {
     if (item.tag === '63') continue; // CRC dihitung ulang di akhir
     if (item.tag === '54') continue; // Ganti nominal lama
     if (item.tag === '01') {
-      filtered.push({ tag: '01', value: '12' }); // 12 = Dynamic QRIS
+      filtered.push({ tag: '01', value: formatMode === 'static_with_amount' ? '11' : '12' });
       continue;
     }
     if (item.tag === '58' && !insertedAmount) {
@@ -182,8 +187,8 @@ export async function renderQrBarcodeDataUrl(payload) {
   const mods = await getQrModules();
   if (!mods) return '';
   return mods.QRCode.toDataURL(payload, {
-    width: 420,
-    margin: 2,
+    width: 460,
+    margin: 4,
     errorCorrectionLevel: 'M',
     color: {
       dark: '#000000',
@@ -192,19 +197,24 @@ export async function renderQrBarcodeDataUrl(payload) {
   });
 }
 
-export async function generateDynamicQrisBarcode({ staticPayload, rawQrisImageDataUrl, amount }) {
+export async function generateDynamicQrisBarcode({
+  staticPayload,
+  rawQrisImageDataUrl,
+  amount,
+  formatMode = 'dynamic_010212',
+}) {
   let payload = staticPayload && isValidQrisPayload(staticPayload) ? staticPayload : null;
   if (!payload && rawQrisImageDataUrl) {
     payload = await decodeQrisFromDataUrl(rawQrisImageDataUrl);
   }
   if (!payload) return { isDynamic: false, barcodeImage: rawQrisImageDataUrl || '', payload: null };
 
-  const dynamicPayload = buildDynamicQrisPayload(payload, amount);
-  const barcodeImage = await renderQrBarcodeDataUrl(dynamicPayload);
+  const targetPayload = buildDynamicQrisPayload(payload, amount, formatMode);
+  const barcodeImage = await renderQrBarcodeDataUrl(targetPayload);
   return {
-    isDynamic: Boolean(barcodeImage),
+    isDynamic: Boolean(barcodeImage) && formatMode !== 'static_clean_barcode',
     barcodeImage: barcodeImage || rawQrisImageDataUrl || '',
-    payload: dynamicPayload,
+    payload: targetPayload,
     extractedStaticPayload: payload,
   };
 }

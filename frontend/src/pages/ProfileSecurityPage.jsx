@@ -64,6 +64,7 @@ export default function ProfileSecurityPage() {
   const [qrisInstructionsInput, setQrisInstructionsInput] = useState('');
   const [googleClientIdInput, setGoogleClientIdInput] = useState('');
   const [verificationModeInput, setVerificationModeInput] = useState('ai_assist');
+  const [qrisFormatModeInput, setQrisFormatModeInput] = useState('dynamic_010212');
   const [geminiApiKeyInput, setGeminiApiKeyInput] = useState('');
   const [planPricingInput, setPlanPricingInput] = useState({});
   const [showGoogleGuide, setShowGoogleGuide] = useState(false);
@@ -153,6 +154,7 @@ export default function ProfileSecurityPage() {
       setQrisInstructionsInput(res.settings?.instructions || '');
       setGoogleClientIdInput(res.settings?.googleClientId || '');
       setVerificationModeInput(res.settings?.verificationMode || 'ai_assist');
+      setQrisFormatModeInput(res.settings?.qrisFormatMode || 'dynamic_010212');
       if (Array.isArray(res.plans)) {
         const pricingMap = {};
         for (const p of res.plans) {
@@ -225,6 +227,7 @@ export default function ProfileSecurityPage() {
         instructions: qrisInstructionsInput,
         googleClientId: googleClientIdInput,
         verificationMode: verificationModeInput,
+        qrisFormatMode: qrisFormatModeInput,
         planPricing: planPricingInput,
         ...(geminiApiKeyInput.trim() ? { geminiApiKey: geminiApiKeyInput.trim() } : {}),
       });
@@ -1160,6 +1163,31 @@ export default function ProfileSecurityPage() {
                     </div>
                   </label>
                 </div>
+              </div>
+
+              {/* Format Barcode QRIS Checkout */}
+              <div>
+                <label className="block text-xs font-semibold text-slate-300 mb-1.5">
+                  Format Barcode QRIS Checkout
+                </label>
+                <select
+                  value={qrisFormatModeInput}
+                  onChange={(e) => setQrisFormatModeInput(e.target.value)}
+                  className="input-field py-2.5 text-xs"
+                >
+                  <option value="dynamic_010212">
+                    QRIS Dinamis (010212 + Nominal Otomatis)
+                  </option>
+                  <option value="static_with_amount">
+                    QRIS Statis + Nominal (010211 + Tag 54)
+                  </option>
+                  <option value="static_clean_barcode">
+                    Barcode QRIS Asli Murni (100% Terbaca Semua Bank — Ketik Nominal Manual)
+                  </option>
+                </select>
+                <p className="text-[11px] text-slate-400 mt-1">
+                  Jika aplikasi e-wallet/bank menolak QRIS Dinamis pada merchant DANA Bisnis atau nominal Rp 1, ganti ke <strong>QRIS Statis + Nominal</strong> atau <strong>Barcode QRIS Asli Murni</strong>.
+                </p>
               </div>
 
               {/* Gemini API Key opsional untuk AI Vision */}

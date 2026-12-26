@@ -1,9 +1,18 @@
 {
-  "version": "8.3.3",
-  "codename": "Modern Reject Modal & Clean Admin UI",
+  "version": "8.3.4",
+  "codename": "QRIS Quiet Zone & 3-Mode Compatibility",
   "engine": "BugScout Engine v8.3 + Dynamic QRIS + AI Verifier",
   "releasedAt": "2026-12-26",
   "changelog": [
+    {
+      "version": "8.3.4",
+      "date": "2026-12-26",
+      "codename": "QRIS Quiet Zone & 3-Mode Compatibility",
+      "highlights": [
+        "Memperlebar Quiet Zone barcode QRIS ke standar ISO/EMVCo (margin 4 modul) agar kamera HP dan semua e-wallet membaca barcode lebih cepat & akurat.",
+        "Menambahkan 3 pilihan Format Barcode QRIS di Pengaturan Admin: QRIS Dinamis (010212), QRIS Statis + Nominal (010211 + Tag 54), & Barcode QRIS Asli Murni (kompatibel 100% untuk merchant DANA Bisnis UMI)."
+      ]
+    },
     {
       "version": "8.3.3",
       "date": "2026-12-26",
