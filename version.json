@@ -1,9 +1,17 @@
 {
-  "version": "8.8.1",
-  "codename": "Permanent Immutable NP Lock",
+  "version": "8.8.2",
+  "codename": "Modern Branded Legal Proof PDF & Watermark",
   "engine": "BugScout Engine v8.5 + Socket.IO Real-time + Gemini AI Support",
   "releasedAt": "2026-12-26",
   "changelog": [
+    {
+      "version": "8.8.2",
+      "date": "2026-12-26",
+      "codename": "Modern Branded Legal Proof PDF & Watermark",
+      "highlights": [
+        "Memperbarui desain PDF Bukti Persetujuan Syarat & Ketentuan menjadi tampilan sertifikat modern: Logo resmi BugScout di header gelap elegan, watermark ikon BugScout transparan di tengah setiap halaman, tabel identitas & jejak digital dengan kolom sejajar presisi, kartu pasal bernomor, serta footer integritas SHA-256."
+      ]
+    },
     {
       "version": "8.8.1",
       "date": "2026-12-26",

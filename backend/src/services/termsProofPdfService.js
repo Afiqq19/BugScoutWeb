@@ -1,4 +1,13 @@
+import fs from 'node:fs';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
 import PDFDocument from 'pdfkit';
+
+const __filename = fileURLToPath(import.meta.url);
+const __dirname = path.dirname(__filename);
+const ASSETS_DIR = path.resolve(__dirname, '../assets');
+const LOGO_PNG_PATH = path.join(ASSETS_DIR, 'bugscout-logo.png');
+const ICON_PNG_PATH = path.join(ASSETS_DIR, 'bugscout-icon.png');
 
 function formatWib(dt) {
   if (!dt) return '-';
@@ -17,162 +26,366 @@ function formatWib(dt) {
 
 const LEGAL_SUMMARY_CLAUSES = [
   {
-    title: '1. Kepemilikan Target & Izin Resmi Pengujian (Authorized Use Only)',
-    body: 'Layanan Scan Website (URL), Bot Uji Login, dan Audit Kodingan (SAST) hanya boleh digunakan pada domain, server, IP, atau source code milik Pengguna sendiri atau yang memiliki izin tertulis sah dari pemilik sistem.',
+    num: '01',
+    title: 'Kepemilikan Target & Izin Resmi Pengujian (Authorized Use Only)',
+    body: 'Layanan Scan Website (URL), Bot Uji Login, dan Audit Kodingan (SAST & CVE) hanya boleh digunakan pada domain, server, IP, atau source code milik Pengguna sendiri atau yang memiliki izin tertulis sah dari pemilik sistem.',
+    accent: '#0891B2',
   },
   {
-    title: '2. Larangan Keras Serangan Siber & Penyalahgunaan',
-    body: 'Pengguna dilarang keras menggunakan BugScoutWeb untuk menyerang, merusak, melakukan pemindaian ilegal terhadap situs pihak ketiga, mencuri data, brute-force akun lain, atau melancarkan gangguan DDoS.',
+    num: '02',
+    title: 'Larangan Keras Serangan Siber & Penyalahgunaan',
+    body: 'Pengguna dilarang keras menggunakan BugScoutWeb untuk menyerang, merusak (defacement), melakukan pemindaian ilegal terhadap situs pihak ketiga, mencuri data/kredensial, brute-force akun lain, atau melancarkan gangguan lalu lintas/DDoS.',
+    accent: '#DC2626',
   },
   {
-    title: '3. Tanggung Jawab Hukum Penuh (Indemnitas & UU ITE)',
+    num: '03',
+    title: 'Tanggung Jawab Hukum Penuh & Indemnitas (UU ITE)',
     body: 'Pengguna memikul tanggung jawab hukum perdata dan pidana sepenuhnya secara pribadi atas setiap URL, domain, dan pemindaian yang dijalankan melalui akunnya sesuai hukum yang berlaku (termasuk UU ITE). Pengelola BugScoutWeb dibebaskan dari segala tuntutan akibat pelanggaran Pengguna.',
+    accent: '#D97706',
   },
   {
-    title: '4. Bukti Persetujuan Elektronik & Sanksi Penonaktifan Permanen',
+    num: '04',
+    title: 'Bukti Persetujuan Elektronik & Sanksi Penonaktifan Permanen',
     body: 'Sistem mencatat waktu persetujuan (WIB), alamat IP, perangkat/browser, email, dan Nomor Pengguna (NP 5 digit) sebagai bukti elektronik sah. Apabila ada laporan pelanggaran dari pemilik situs atau otoritas berwenang, Admin berhak menonaktifkan akun secara permanen tanpa pengembalian dana (no refund) dan menyerahkan log aktivitas terkait sesuai prosedur hukum.',
+    accent: '#DC2626',
   },
   {
-    title: '5. Kebijakan Privasi & Ketentuan Layanan',
-    body: 'Data Google Sign-In dipakai untuk autentikasi & penerbitan NP 5 digit. Hasil scan, screenshot (HMAC-SHA256), dan data audit SAST tidak dijual ke pihak ketiga.',
+    num: '05',
+    title: 'Kebijakan Privasi & Ketentuan Layanan',
+    body: 'Data Google Sign-In dipakai untuk autentikasi & penerbitan NP 5 digit. Hasil scan, screenshot (dilindungi HMAC-SHA256), dan data audit SAST dijaga kerahasiaannya dan tidak pernah dijual kepada pihak ketiga.',
+    accent: '#059669',
   },
 ];
 
+function drawPageWatermark(doc, hasIcon) {
+  if (!hasIcon) return;
+  doc.save();
+  doc.opacity(0.065);
+  const size = 270;
+  const cx = (doc.page.width - size) / 2;
+  const cy = (doc.page.height - size) / 2 + 25;
+  doc.image(ICON_PNG_PATH, cx, cy, { width: size, height: size });
+  doc.restore();
+}
+
+function drawPageFooter(doc, proofHash, pageNum, totalPages) {
+  doc.save();
+  const prevBottom = doc.page.margins.bottom;
+  doc.page.margins.bottom = 0;
+  const yLine = doc.page.height - 38;
+  doc.moveTo(46, yLine).lineTo(doc.page.width - 46, yLine).lineWidth(0.75).strokeColor('#CBD5E1').stroke();
+  doc
+    .font('Helvetica')
+    .fontSize(8)
+    .fillColor('#64748B')
+    .text(
+      `Dokumen Resmi BugScoutWeb • Integritas SHA-256: ${String(proofHash || '-').slice(0, 24)}...`,
+      46,
+      yLine + 8,
+      { width: 390, lineBreak: false }
+    )
+    .text(`Halaman ${pageNum} / ${totalPages}`, doc.page.width - 146, yLine + 8, {
+      width: 100,
+      align: 'right',
+      lineBreak: false,
+    });
+  doc.page.margins.bottom = prevBottom;
+  doc.restore();
+}
+
+function ensureSpace(doc, neededHeight) {
+  if (doc.y + neededHeight > doc.page.height - 62) {
+    doc.addPage();
+  }
+}
+
+function drawSectionHeading(doc, numberTitle, accent = '#0891B2') {
+  ensureSpace(doc, 38);
+  const y = doc.y;
+  doc.save();
+  doc.roundedRect(46, y + 1, 4, 15, 2).fill(accent);
+  doc
+    .font('Helvetica-Bold')
+    .fontSize(12)
+    .fillColor('#0F172A')
+    .text(numberTitle, 57, y + 1);
+  doc.restore();
+  doc.y = y + 23;
+}
+
+function drawKeyValueCard(doc, rows) {
+  const cardX = 46;
+  const cardW = doc.page.width - 92; // ~503pt on A4
+  const labelX = cardX + 12;
+  const labelW = 134;
+  const colonX = labelX + labelW + 4;
+  const valX = colonX + 10;
+  const valW = cardW - (valX - cardX) - 12;
+
+  // Hitung tinggi setiap baris sebelum menggambar kotak
+  const measured = rows.map((r) => {
+    const valFont = r.mono ? 'Courier' : r.bold ? 'Helvetica-Bold' : 'Helvetica';
+    doc.font(valFont).fontSize(r.mono ? 8.5 : 9.5);
+    const valH = doc.heightOfString(String(r.value || '-'), { width: valW });
+    doc.font('Helvetica-Bold').fontSize(9.2);
+    const lblH = doc.heightOfString(String(r.label || ''), { width: labelW });
+    const rowH = Math.max(20, Math.max(valH, lblH) + 10);
+    return { ...r, valFont, rowH };
+  });
+
+  const totalH = measured.reduce((sum, r) => sum + r.rowH, 0);
+  ensureSpace(doc, totalH + 10);
+
+  const startY = doc.y;
+  // Gambar latar belakang zebra & garis pemisah
+  let curY = startY;
+  measured.forEach((r, idx) => {
+    doc.save();
+    if (idx % 2 === 0) {
+      doc.rect(cardX, curY, cardW, r.rowH).fill('#F8FAFC');
+    } else {
+      doc.rect(cardX, curY, cardW, r.rowH).fill('#FFFFFF');
+    }
+    if (idx > 0) {
+      doc.moveTo(cardX, curY).lineTo(cardX + cardW, curY).lineWidth(0.5).strokeColor('#E2E8F0').stroke();
+    }
+
+    const textY = curY + 5;
+    doc.font('Helvetica-Bold').fontSize(9).fillColor('#475569').text(r.label, labelX, textY, {
+      width: labelW,
+    });
+    doc.font('Helvetica').fontSize(9).fillColor('#94A3B8').text(':', colonX, textY);
+    doc
+      .font(r.valFont)
+      .fontSize(r.mono ? 8.5 : 9.3)
+      .fillColor(r.color || '#0F172A')
+      .text(String(r.value || '-'), valX, textY, { width: valW });
+    doc.restore();
+
+    curY += r.rowH;
+  });
+
+  // Border luar kotak rapi
+  doc.save();
+  doc.roundedRect(cardX, startY, cardW, totalH, 6).lineWidth(0.9).strokeColor('#CBD5E1').stroke();
+  doc.restore();
+
+  doc.y = startY + totalH + 14;
+}
+
 /**
- * Menghasilkan PDF resmi Bukti Elektronik Persetujuan Syarat & Ketentuan Layanan
- * milik pengguna tertentu (dilengkapi Nama, NP 5 Digit, Email, IP, Waktu WIB, Audit Log,
- * Checksum SHA-256, dan daftar riwayat target yang pernah dipindai).
+ * Menghasilkan PDF resmi modern Bukti Elektronik Persetujuan Syarat & Ketentuan Layanan
+ * dilengkapi logo resmi di header, watermark ikon transparan di tengah halaman,
+ * tabel identitas rapi, checksum SHA-256, riwayat target scan, dan salinan pasal hukum.
  */
 export function generateTermsProofPdfBuffer({ user, auditLog, recentScans = [], proofHash }) {
   return new Promise((resolve, reject) => {
-    const doc = new PDFDocument({ margin: 46, size: 'A4' });
+    const hasLogo = fs.existsSync(LOGO_PNG_PATH);
+    const hasIcon = fs.existsSync(ICON_PNG_PATH);
+
+    const doc = new PDFDocument({ margin: 46, size: 'A4', bufferPages: true });
     const chunks = [];
 
     doc.on('data', (chunk) => chunks.push(chunk));
     doc.on('end', () => resolve(Buffer.concat(chunks)));
     doc.on('error', reject);
 
-    // Header Banner
-    doc.rect(0, 0, doc.page.width, 102).fill('#0F172A');
-    doc
-      .fillColor('#22D3EE')
-      .fontSize(18)
-      .font('Helvetica-Bold')
-      .text('BUKTI PERSETUJUAN SYARAT & KETENTUAN LAYANAN', 46, 26);
-    doc
-      .fillColor('#CBD5E1')
-      .fontSize(10.5)
-      .font('Helvetica')
-      .text('BugScoutWeb — Electronic Legal Consent & Compliance Audit Certificate', 46, 52)
-      .fillColor('#34D399')
-      .text(`Dicetak pada: ${formatWib(new Date())}`, 46, 72);
+    let pageCount = 1;
+    doc.on('pageAdded', () => {
+      pageCount += 1;
+      drawPageWatermark(doc, hasIcon);
+    });
 
-    doc.y = 122;
+    // Watermark di halaman 1 (harus sebelum teks agar berada di belakang konten)
+    drawPageWatermark(doc, hasIcon);
 
-    // 1. Identitas Pengguna
-    doc
-      .fillColor('#0F172A')
-      .fontSize(13)
-      .font('Helvetica-Bold')
-      .text('1. Identitas Akun Pengguna Terdaftar');
-    doc.moveDown(0.35);
+    // ================= HEADER MODERN DENGAN LOGO RESMI =================
+    const headerH = 104;
+    doc.rect(0, 0, doc.page.width, headerH).fill('#0B1120');
+    doc.rect(0, headerH - 3, doc.page.width, 3).fill('#22D3EE');
 
-    doc
-      .fontSize(10)
-      .font('Helvetica')
-      .fillColor('#1E293B')
-      .text(`Nama Lengkap          : ${user.name || '-'}`)
-      .text(`Nomor Pengguna (NP)   : ${user.user_code || '-'}`)
-      .text(`Email Terverifikasi   : ${user.email || '-'}`)
-      .text(
-        `Status Akun Saat Ini  : ${
-          user.is_suspended ? 'NONAKTIF / DITANGGUHKAN ADMIN' : 'AKTIF'
-        }`
-      )
-      .text(`Tanggal Akun Dibuat   : ${formatWib(user.created_at)}`);
-
-    // 2. Rekam Jejak Persetujuan Elektronik
-    doc.moveDown(0.8);
-    doc
-      .fillColor('#0F172A')
-      .fontSize(13)
-      .font('Helvetica-Bold')
-      .text('2. Rekam Jejak Digital Persetujuan Elektronik (Audit Trail)');
-    doc.moveDown(0.35);
-
-    const accepted = Boolean(user.terms_accepted_at);
-    doc
-      .fontSize(10)
-      .font('Helvetica')
-      .fillColor(accepted ? '#065F46' : '#991B1B')
-      .text(
-        `Status Persetujuan    : ${
-          accepted
-            ? 'SAH & DISETUJUI SECARA ELEKTRONIK (CENTANG + KLIK SETUJU)'
-            : 'BELUM MENYETUJUI KETENTUAN'
-        }`
-      )
-      .fillColor('#1E293B')
-      .text(`Versi Ketentuan       : ${user.terms_version || '-'}`)
-      .text(`Waktu Persetujuan     : ${formatWib(user.terms_accepted_at)}`)
-      .text(`Alamat IP Pengguna    : ${user.terms_accepted_ip || auditLog?.ip_address || '-'}`)
-      .text(`Browser / Perangkat   : ${user.terms_user_agent || '-'}`)
-      .text(`ID Audit Log Server   : ${auditLog?.id ? `#${auditLog.id}` : '-'}`)
-      .text(`Hash Integritas SHA256: ${proofHash || '-'}`);
-
-    // 3. Riwayat Target Scan Akun Ini
-    doc.moveDown(0.8);
-    doc
-      .fillColor('#0F172A')
-      .fontSize(13)
-      .font('Helvetica-Bold')
-      .text(`3. Riwayat Target Website yang Pernah Dipindai (${recentScans.length} terakhir)`);
-    doc.moveDown(0.35);
-
-    if (!recentScans.length) {
-      doc
-        .fontSize(9.5)
-        .font('Helvetica')
-        .fillColor('#475569')
-        .text('• Belum ada riwayat pemindaian website yang dijalankan oleh akun ini.');
+    if (hasLogo) {
+      doc.image(LOGO_PNG_PATH, 46, 20, { width: 145 });
     } else {
-      for (const sc of recentScans) {
-        if (doc.y > 735) doc.addPage();
-        doc
-          .fontSize(9.5)
-          .font('Helvetica')
-          .fillColor('#1E293B')
-          .text(
-            `• [${formatWib(sc.created_at)}] ${sc.domain_url} (Mode: ${String(
-              sc.scan_mode || 'quick'
-            ).toUpperCase()}, Status: ${sc.status})`
-          );
-      }
+      doc
+        .font('Helvetica-Bold')
+        .fontSize(20)
+        .fillColor('#22D3EE')
+        .text('BugScoutWeb', 46, 28);
     }
 
-    // 4. Salinan Ringkas Pasal Hukum yang Disetujui
-    doc.moveDown(0.8);
-    if (doc.y > 650) doc.addPage();
+    // Kolom Judul Sertifikat di sisi kanan logo
+    const titleX = hasLogo ? 208 : 46;
+    const titleW = doc.page.width - titleX - 46;
     doc
-      .fillColor('#0F172A')
-      .fontSize(13)
       .font('Helvetica-Bold')
-      .text('4. Salinan Syarat, Ketentuan Hukum & Kebijakan Privasi yang Disetujui');
-    doc.moveDown(0.35);
+      .fontSize(11.5)
+      .fillColor('#F8FAFC')
+      .text('BUKTI PERSETUJUAN SYARAT & KETENTUAN LAYANAN', titleX, 23, {
+        width: titleW,
+        lineBreak: false,
+      });
+    doc
+      .font('Helvetica')
+      .fontSize(8.8)
+      .fillColor('#94A3B8')
+      .text('Sertifikat Audit Kepatuhan & Persetujuan Elektronik Resmi', titleX, 42, {
+        width: titleW,
+        lineBreak: false,
+      });
+
+    // Pill status di header
+    doc.save();
+    doc.roundedRect(titleX, 61, 185, 20, 4).fill('#0F2937');
+    doc
+      .font('Courier-Bold')
+      .fontSize(8.2)
+      .fillColor('#34D399')
+      .text(`NP MEMBER: ${user.user_code || '-----'} • TERVERIFIKASI`, titleX + 8, 67, {
+        lineBreak: false,
+      });
+    doc.restore();
+
+    doc
+      .font('Helvetica')
+      .fontSize(7.8)
+      .fillColor('#94A3B8')
+      .text(`Dicetak: ${formatWib(new Date())}`, titleX + 192, 67, {
+        width: titleW - 192,
+        align: 'right',
+        lineBreak: false,
+      });
+
+    doc.y = headerH + 18;
+
+    // ================= 1. IDENTITAS PENGGUNA =================
+    drawSectionHeading(doc, '1. Identitas Akun Pengguna Terdaftar', '#0891B2');
+    drawKeyValueCard(doc, [
+      { label: 'Nama Lengkap', value: user.name || '-', bold: true },
+      { label: 'Nomor Pengguna (NP)', value: user.user_code || '-', bold: true, color: '#0369A1' },
+      { label: 'Email Terverifikasi', value: user.email || '-', mono: true },
+      {
+        label: 'Status Akun Saat Ini',
+        value: user.is_suspended
+          ? 'NONAKTIF / DITANGGUHKAN ADMIN'
+          : 'AKTIF & TERDAFTAR',
+        bold: true,
+        color: user.is_suspended ? '#DC2626' : '#059669',
+      },
+      { label: 'Tanggal Akun Dibuat', value: formatWib(user.created_at) },
+    ]);
+
+    // ================= 2. REKAM JEJAK ELEKTRONIK =================
+    drawSectionHeading(doc, '2. Rekam Jejak Digital Persetujuan Elektronik (Audit Trail)', '#059669');
+    const accepted = Boolean(user.terms_accepted_at);
+    drawKeyValueCard(doc, [
+      {
+        label: 'Status Persetujuan',
+        value: accepted
+          ? 'SAH & DISETUJUI SECARA ELEKTRONIK (CENTANG + KLIK SETUJU)'
+          : 'BELUM MENYETUJUI KETENTUAN',
+        bold: true,
+        color: accepted ? '#047857' : '#DC2626',
+      },
+      { label: 'Versi Ketentuan', value: user.terms_version || '-', bold: true },
+      { label: 'Waktu Persetujuan', value: formatWib(user.terms_accepted_at) },
+      {
+        label: 'Alamat IP Pengguna',
+        value: user.terms_accepted_ip || auditLog?.ip_address || '-',
+        mono: true,
+      },
+      { label: 'Browser / Perangkat', value: user.terms_user_agent || '-', mono: true },
+      {
+        label: 'ID Audit Log Server',
+        value: auditLog?.id ? `#${auditLog.id} (${auditLog.action})` : '-',
+        mono: true,
+      },
+      {
+        label: 'Hash Integritas SHA-256',
+        value: proofHash || '-',
+        mono: true,
+        color: '#0369A1',
+      },
+    ]);
+
+    // ================= 3. RIWAYAT TARGET SCAN =================
+    drawSectionHeading(
+      doc,
+      `3. Riwayat Target Website yang Pernah Dipindai (${recentScans.length} terakhir)`,
+      '#4F46E5'
+    );
+
+    if (!recentScans.length) {
+      drawKeyValueCard(doc, [
+        {
+          label: 'Aktivitas Pemindaian',
+          value: 'Belum ada riwayat pemindaian website yang dijalankan oleh akun ini.',
+          color: '#64748B',
+        },
+      ]);
+    } else {
+      const scanRows = recentScans.map((sc) => ({
+        label: formatWib(sc.created_at),
+        value: `${sc.domain_url}  [${String(sc.scan_mode || 'quick').toUpperCase()} • ${
+          sc.status
+        }]`,
+        mono: true,
+      }));
+      drawKeyValueCard(doc, scanRows);
+    }
+
+    // ================= 4. SALINAN PASAL HUKUM =================
+    drawSectionHeading(
+      doc,
+      '4. Salinan Syarat, Ketentuan Hukum & Kebijakan Privasi yang Disetujui',
+      '#DC2626'
+    );
 
     for (const clause of LEGAL_SUMMARY_CLAUSES) {
-      if (doc.y > 720) doc.addPage();
+      doc.font('Helvetica').fontSize(9.2);
+      const bodyH = doc.heightOfString(clause.body, { width: doc.page.width - 130 });
+      const boxH = Math.max(46, bodyH + 28);
+      ensureSpace(doc, boxH + 8);
+
+      const y = doc.y;
+      doc.save();
+      doc.roundedRect(46, y, doc.page.width - 92, boxH, 6).fill('#F8FAFC');
       doc
-        .fontSize(10)
+        .roundedRect(46, y, doc.page.width - 92, boxH, 6)
+        .lineWidth(0.75)
+        .strokeColor('#E2E8F0')
+        .stroke();
+      doc.roundedRect(46, y, 4, boxH, 2).fill(clause.accent);
+
+      // Badge nomor pasal
+      doc.roundedRect(58, y + 8, 22, 16, 4).fill(clause.accent);
+      doc
         .font('Helvetica-Bold')
-        .fillColor('#0F172A')
-        .text(clause.title);
+        .fontSize(8.5)
+        .fillColor('#FFFFFF')
+        .text(clause.num, 58, y + 12, { width: 22, align: 'center' });
+
       doc
-        .fontSize(9.2)
+        .font('Helvetica-Bold')
+        .fontSize(9.8)
+        .fillColor('#0F172A')
+        .text(clause.title, 88, y + 9, { width: doc.page.width - 144 });
+
+      doc
         .font('Helvetica')
+        .fontSize(9)
         .fillColor('#334155')
-        .text(clause.body, { indent: 10 });
-      doc.moveDown(0.35);
+        .text(clause.body, 88, y + 23, { width: doc.page.width - 144 });
+      doc.restore();
+
+      doc.y = y + boxH + 7;
+    }
+
+    // Tambahkan footer ke seluruh halaman yang sudah terbuat
+    const range = doc.bufferedPageRange();
+    for (let i = 0; i < range.count; i += 1) {
+      doc.switchToPage(range.start + i);
+      drawPageFooter(doc, proofHash, i + 1, range.count);
     }
 
     doc.end();
