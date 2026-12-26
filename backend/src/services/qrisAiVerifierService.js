@@ -106,9 +106,9 @@ function extractJsonObject(text) {
 }
 
 const GEMINI_VISION_MODELS = [
+  'gemini-3.5-flash-lite',
   'gemini-3.8-flash',
   'gemini-3.6-flash',
-  'gemini-3.5-flash-lite',
   'gemini-2.5-flash',
 ];
 
@@ -118,7 +118,7 @@ function getGeminiVisionCandidates() {
     configured && !configured.startsWith('gemini-2.0-flash')
       ? [configured, ...GEMINI_VISION_MODELS]
       : [...GEMINI_VISION_MODELS];
-  return [...new Set(list)];
+  return [...new Set(list)].slice(0, 3);
 }
 
 async function analyzeWithGeminiVision({ apiKey, mimeType, base64Data, prompt }) {
@@ -130,29 +130,36 @@ async function analyzeWithGeminiVision({ apiKey, mimeType, base64Data, prompt })
       model
     )}:generateContent`;
 
-    const res = await fetch(endpoint, {
-      method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-        'x-goog-api-key': apiKey,
-      },
-      body: JSON.stringify({
-        contents: [
-          {
-            role: 'user',
-            parts: [
-              { text: prompt },
-              { inline_data: { mime_type: mimeType, data: base64Data } },
-            ],
-          },
-        ],
-        generationConfig: {
-          temperature: 0.1,
-          maxOutputTokens: 700,
-          responseMimeType: 'application/json',
+    let res;
+    try {
+      res = await fetch(endpoint, {
+        method: 'POST',
+        signal: AbortSignal.timeout(9000),
+        headers: {
+          'Content-Type': 'application/json',
+          'x-goog-api-key': apiKey,
         },
-      }),
-    });
+        body: JSON.stringify({
+          contents: [
+            {
+              role: 'user',
+              parts: [
+                { text: prompt },
+                { inline_data: { mime_type: mimeType, data: base64Data } },
+              ],
+            },
+          ],
+          generationConfig: {
+            temperature: 0.1,
+            maxOutputTokens: 700,
+            responseMimeType: 'application/json',
+          },
+        }),
+      });
+    } catch (fetchErr) {
+      lastError = new Error(`Gemini Vision (${model}) timeout/jaringan: ${fetchErr.message}`);
+      continue;
+    }
 
     if (res.ok) {
       const data = await res.json();
@@ -206,6 +213,35 @@ async function analyzeWithOpenAiVision({ apiKey, mimeType, base64Data, prompt })
   return data?.choices?.[0]?.message?.content || '';
 }
 
+export async function quickCheckProofHashAndDup(orderId, proofDataUrl) {
+  const parsedImg = parseDataUrlImage(proofDataUrl);
+  if (!parsedImg) {
+    return {
+      hardReject: true,
+      code: 'INVALID_PROOF',
+      message: 'Bukti transfer harus berupa gambar PNG/JPG/WEBP yang valid.',
+      proofSha256: null,
+    };
+  }
+  const dupHashRows = await query(
+    `SELECT id, order_code, status
+     FROM payment_orders
+     WHERE proof_sha256 = ? AND id != ? AND status IN ('waiting_verification', 'paid')
+     LIMIT 1`,
+    [parsedImg.sha256, Number(orderId)]
+  );
+  if (dupHashRows.length) {
+    return {
+      hardReject: true,
+      code: 'DUPLICATE_PROOF',
+      message: 'Bukti pembayaran ini sudah pernah digunakan sebelumnya. Gunakan bukti transaksi baru yang sah.',
+      proofSha256: parsedImg.sha256,
+      duplicateOrderCode: dupHashRows[0].order_code,
+    };
+  }
+  return { hardReject: false, parsedImg, proofSha256: parsedImg.sha256 };
+}
+
 /**
  * Verifikasi Bukti Transfer QRIS secara berlapis:
  * 1. Anti-duplikat hash gambar (SHA-256)
@@ -219,42 +255,26 @@ export async function verifyQrisProof({
   merchantName = 'BugScoutWeb Official',
   geminiApiKey = '',
 }) {
-  const parsedImg = parseDataUrlImage(proofDataUrl);
-  if (!parsedImg) {
+  const quickCheck = await quickCheckProofHashAndDup(order.id, proofDataUrl);
+  if (quickCheck.hardReject) {
     return {
       hardReject: true,
-      code: 'INVALID_PROOF',
-      message: 'Bukti transfer harus berupa gambar PNG/JPG/WEBP yang valid.',
+      code: quickCheck.code,
+      message: quickCheck.message,
       verdict: 'reject',
       score: 0,
-      summary: 'Format gambar tidak valid.',
-      proofSha256: null,
+      summary: quickCheck.duplicateOrderCode
+        ? `Ditolak: gambar duplikat milik ${quickCheck.duplicateOrderCode}.`
+        : quickCheck.message,
+      proofSha256: quickCheck.proofSha256,
       referenceNo: null,
-      details: { checks: [] },
+      details: {
+        duplicateOrderCode: quickCheck.duplicateOrderCode || null,
+        checks: [],
+      },
     };
   }
-
-  // 1. Cek Duplikat Hash Gambar di DB (anti pakai ulang screenshot yg sama)
-  const dupHashRows = await query(
-    `SELECT id, order_code, status
-     FROM payment_orders
-     WHERE proof_sha256 = ? AND id != ? AND status IN ('waiting_verification', 'paid')
-     LIMIT 1`,
-    [parsedImg.sha256, Number(order.id)]
-  );
-  if (dupHashRows.length) {
-    return {
-      hardReject: true,
-      code: 'DUPLICATE_PROOF',
-      message: `Bukti QRIS ini ditolak karena sudah pernah dipakai pada transaksi ${dupHashRows[0].order_code}. Upload struk pembayaran baru yang sah!`,
-      verdict: 'reject',
-      score: 0,
-      summary: `Ditolak: gambar duplikat milik ${dupHashRows[0].order_code}.`,
-      proofSha256: parsedImg.sha256,
-      referenceNo: null,
-      details: { duplicateOrderCode: dupHashRows[0].order_code, checks: [] },
-    };
-  }
+  const { parsedImg } = quickCheck;
 
   const orderCreatedDate = new Date(order.created_at || Date.now());
   const orderDateWib = formatJakartaDate(orderCreatedDate);

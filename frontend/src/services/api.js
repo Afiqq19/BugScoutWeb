@@ -40,12 +40,19 @@ async function request(path, options = {}) {
   };
 
   let res;
+  const timeoutMs = Number(options.timeoutMs || 45000);
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), timeoutMs);
   try {
     res = await fetch(`${API_BASE}${path}`, {
       ...options,
+      signal: options.signal || controller.signal,
       headers,
     });
-  } catch {
+  } catch (err) {
+    if (err?.name === 'AbortError') {
+      throw new Error('Permintaan ke server memakan waktu terlalu lama (timeout). Silakan coba lagi.');
+    }
     const isLocal =
       typeof window !== 'undefined' &&
       ['localhost', '127.0.0.1'].includes(window.location.hostname);
@@ -54,6 +61,8 @@ async function request(path, options = {}) {
         ? 'Tidak dapat terhubung ke Backend API (http://localhost:4000). Pastikan server backend sudah menyala.'
         : 'Koneksi ke server terputus sementara (kemungkinan server sedang restart update). Tunggu 3 detik lalu coba lagi.'
     );
+  } finally {
+    clearTimeout(timer);
   }
 
   if (!res.ok) {

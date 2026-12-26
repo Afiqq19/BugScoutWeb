@@ -14,7 +14,7 @@ import {
   getPublicQrisConfig,
   setAppSetting,
 } from '../services/billingService.js';
-import { verifyQrisProof } from '../services/qrisAiVerifierService.js';
+import { quickCheckProofHashAndDup, verifyQrisProof } from '../services/qrisAiVerifierService.js';
 import { decodeQrisFromDataUrl } from '../utils/qrisDynamic.js';
 
 async function notifyAdminViaTelegram(text) {
@@ -22,6 +22,7 @@ async function notifyAdminViaTelegram(text) {
   try {
     await fetch(`https://api.telegram.org/bot${env.telegram.botToken}/sendMessage`, {
       method: 'POST',
+      signal: AbortSignal.timeout(4000),
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
         chat_id: env.telegram.defaultChatId,
@@ -256,9 +257,102 @@ export const confirmPaymentOrder = asyncHandler(async (req, res) => {
     throw new AppError('Ukuran gambar bukti transfer terlalu besar (maks ~650KB).', 400, 'PROOF_TOO_LARGE');
   }
 
-  const [qris, aiCfg] = await Promise.all([getPublicQrisConfig(), getAiVerificationSettings()]);
+  const [qris, aiCfg, hashCheck] = await Promise.all([
+    getPublicQrisConfig(),
+    getAiVerificationSettings(),
+    quickCheckProofHashAndDup(order.id, cleanProof),
+  ]);
 
-  // Jalankan AI Vision Scanner & Anti-Duplikat Bukti di belakang layar
+  if (hashCheck.hardReject) {
+    await recordAuditLog({
+      userId: req.user.id,
+      action: 'PAYMENT_PROOF_REJECTED_DUPLICATE',
+      details: { orderCode: order.order_code, code: hashCheck.code, reason: hashCheck.message },
+      ipAddress: req.ip,
+    });
+    throw new AppError(hashCheck.message, 400, hashCheck.code || 'DUPLICATE_PROOF');
+  }
+
+  // Mode 'ai_assist' (default): simpan bukti cepat (< 0.2 detik) lalu jalankan AI Vision + Telegram di latar belakang agar UI pembeli TIDAK loading lama!
+  if (aiCfg.verificationMode !== 'ai_auto') {
+    await query(
+      `UPDATE payment_orders
+       SET status = 'waiting_verification',
+           proof_image_data = ?,
+           proof_sha256 = ?,
+           ai_verdict = 'review',
+           ai_score = 50,
+           ai_summary = 'Sedang dipindai AI di latar belakang... klik Refresh beberapa detik lagi.',
+           payer_note = ?
+       WHERE id = ?`,
+      [cleanProof, hashCheck.proofSha256, String(payerNote || '').slice(0, 240) || null, order.id]
+    );
+
+    await recordAuditLog({
+      userId: req.user.id,
+      action: 'PAYMENT_PROOF_SUBMITTED',
+      details: { orderCode: order.order_code, totalAmount: order.total_amount, mode: 'ai_assist_async' },
+      ipAddress: req.ip,
+    });
+
+    const [updated] = await query(
+      `SELECT id, order_code, plan_id, plan_name, base_amount, unique_code, total_amount,
+              payment_method, status, payer_note, admin_note,
+              paid_at, expires_at, created_at
+       FROM payment_orders WHERE id = ? LIMIT 1`,
+      [order.id]
+    );
+
+    res.json({
+      success: true,
+      autoApproved: false,
+      message: 'Konfirmasi pembayaran dikirim! Pesanan Anda sedang diverifikasi dan akan segera aktif.',
+      order: updated,
+    });
+
+    // Proses AI Vision & notifikasi Telegram tanpa menahan respons browser pembeli
+    setImmediate(async () => {
+      try {
+        const aiResult = await verifyQrisProof({
+          order,
+          proofDataUrl: cleanProof,
+          merchantName: qris.merchantName,
+          geminiApiKey: aiCfg.geminiApiKey,
+        });
+        await query(
+          `UPDATE payment_orders
+           SET ai_verdict = ?,
+               ai_score = ?,
+               ai_summary = ?,
+               ai_details_json = ?,
+               ai_reference_no = COALESCE(?, ai_reference_no)
+           WHERE id = ?`,
+          [
+            aiResult.hardReject ? 'reject' : aiResult.verdict,
+            aiResult.score ?? 0,
+            aiResult.hardReject ? aiResult.message : aiResult.summary,
+            JSON.stringify(aiResult.details || {}),
+            aiResult.referenceNo || null,
+            order.id,
+          ]
+        );
+        const aiEmoji =
+          aiResult.verdict === 'pass'
+            ? '🟢 LOLOS AI (Siap ACC)'
+            : aiResult.hardReject || aiResult.verdict === 'reject'
+            ? '🔴 DITOLAK AI'
+            : '🟡 PERLU CEK MANUAL';
+        await notifyAdminViaTelegram(
+          `💳 *Konfirmasi QRIS Baru*\nOrder: \`${order.order_code}\`\nMember: ${req.user.name} (${req.user.email})\nPaket: ${order.plan_name}\nNominal: *Rp ${Number(order.total_amount).toLocaleString('id-ID')}*\nStatus AI: *${aiEmoji}*\nCatatan AI: ${aiResult.summary}\n\nBuka BugScoutWeb → Pengaturan → QRIS & Pembayaran.`
+        );
+      } catch {
+        // abaikan gagal background
+      }
+    });
+    return;
+  }
+
+  // Mode AI Otomatis ('ai_auto'): jalankan AI Vision cepat dengan batas timeout ketat
   const aiResult = await verifyQrisProof({
     order,
     proofDataUrl: cleanProof,
@@ -274,7 +368,11 @@ export const confirmPaymentOrder = asyncHandler(async (req, res) => {
       details: { orderCode: order.order_code, code: aiResult.code, reason: aiResult.message },
       ipAddress: req.ip,
     });
-    throw new AppError(aiResult.message, 400, aiResult.code || 'DUPLICATE_PROOF');
+    throw new AppError(
+      'Bukti pembayaran ini sudah pernah digunakan sebelumnya. Gunakan bukti transaksi baru yang sah.',
+      400,
+      aiResult.code || 'DUPLICATE_PROOF'
+    );
   }
 
   await query(
@@ -303,7 +401,7 @@ export const confirmPaymentOrder = asyncHandler(async (req, res) => {
   );
 
   // Mode AI Otomatis (ai_auto): jika AI menyatakan PASS 100%, aktifkan paket langsung!
-  if (aiCfg.verificationMode === 'ai_auto' && aiResult.verdict === 'pass') {
+  if (aiResult.verdict === 'pass') {
     await activatePaidOrder(order.id, null, `ACC Otomatis AI: ${aiResult.summary}`);
 
     await recordAuditLog({
@@ -318,9 +416,9 @@ export const confirmPaymentOrder = asyncHandler(async (req, res) => {
       ipAddress: req.ip,
     });
 
-    await notifyAdminViaTelegram(
+    notifyAdminViaTelegram(
       `🤖✅ *AI Auto-ACC QRIS Berhasil!*\nOrder: \`${order.order_code}\`\nMember: ${req.user.name} (${req.user.email})\nPaket: ${order.plan_name}\nNominal: *Rp ${Number(order.total_amount).toLocaleString('id-ID')}*\nHasil AI: ${aiResult.summary}`
-    );
+    ).catch(() => {});
 
     const [updatedPaid] = await query(
       `SELECT id, order_code, plan_id, plan_name, base_amount, unique_code, total_amount,
@@ -353,9 +451,9 @@ export const confirmPaymentOrder = asyncHandler(async (req, res) => {
   const aiEmoji =
     aiResult.verdict === 'pass' ? '🟢 LOLOS AI (Siap ACC)' : aiResult.verdict === 'reject' ? '🔴 DITOLAK AI' : '🟡 PERLU CEK MANUAL';
 
-  await notifyAdminViaTelegram(
+  notifyAdminViaTelegram(
     `💳 *Konfirmasi QRIS Baru*\nOrder: \`${order.order_code}\`\nMember: ${req.user.name} (${req.user.email})\nPaket: ${order.plan_name}\nNominal: *Rp ${Number(order.total_amount).toLocaleString('id-ID')}*\nStatus AI: *${aiEmoji}*\nCatatan AI: ${aiResult.summary}\n\nBuka BugScoutWeb → Pengaturan → QRIS & Pembayaran.`
-  );
+  ).catch(() => {});
 
   const [updated] = await query(
     `SELECT id, order_code, plan_id, plan_name, base_amount, unique_code, total_amount,
