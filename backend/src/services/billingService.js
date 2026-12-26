@@ -105,7 +105,7 @@ export async function getEffectivePlans() {
 
   return BILLING_PLANS.map((plan) => {
     const ov = overrides[plan.id] || {};
-    const price = Math.max(1000, Math.round(Number(ov.price ?? plan.price)));
+    const price = Math.max(1, Math.round(Number(ov.price ?? plan.price)));
     const rawOriginal = ov.originalPrice !== undefined ? Number(ov.originalPrice) : plan.originalPrice;
     const originalPrice =
       Number.isFinite(rawOriginal) && rawOriginal > price ? Math.round(rawOriginal) : 0;

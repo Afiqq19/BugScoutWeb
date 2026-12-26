@@ -4,6 +4,7 @@ import { getUserDailyQuotaStatus } from '../middleware/quotaMiddleware.js';
 import { enrichFindingExplanation } from '../utils/findingEnricher.js';
 import { buildSingleFindingAiPrompt } from '../utils/fixPromptBuilder.js';
 import { generateExecutiveSummaryPdfBuffer } from '../services/pdfService.js';
+import { getEffectivePlans } from '../services/billingService.js';
 
 export const listAuditLogs = asyncHandler(async (req, res) => {
   const limit = Math.max(1, Math.min(200, Number(req.query.limit || 50)));
@@ -199,11 +200,13 @@ export const getVulnerabilitySummary = asyncHandler(async (req, res) => {
 
 export const exportExecutiveSummaryPdf = asyncHandler(async (req, res) => {
   if (req.user.role !== 'admin' && !req.user.defense_access) {
+    const plans = await getEffectivePlans();
+    const pSingle = Number(plans.find((p) => p.id === 'complete_single')?.price || 15000).toLocaleString('id-ID');
+    const pMonth = Number(plans.find((p) => p.id === 'complete_monthly')?.price || 49000).toLocaleString('id-ID');
     return res.status(402).json({
       success: false,
       code: 'PAYMENT_REQUIRED',
-      message:
-        'Akses Penanganan Celah & Export PDF Gabungan memerlukan Paket Komplit (Rp 15.000) atau Paket Komplit Pro Bulanan (Rp 49.000).',
+      message: `Akses Penanganan Celah & Export PDF Gabungan memerlukan Paket Komplit (Rp ${pSingle}) atau Paket Komplit Pro Bulanan (Rp ${pMonth}).`,
     });
   }
   const data = await buildVulnerabilitySummaryData(req.user.id);

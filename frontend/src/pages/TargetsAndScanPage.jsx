@@ -38,6 +38,7 @@ export default function TargetsAndScanPage() {
   const [timeoutMs, setTimeoutMs] = useState(12000);
   const [maxPages, setMaxPages] = useState(12);
   const [startingScan, setStartingScan] = useState(false);
+  const [scanPlanPrice, setScanPlanPrice] = useState(5000);
 
   async function loadTargets() {
     setLoading(true);
@@ -53,7 +54,16 @@ export default function TargetsAndScanPage() {
 
   useEffect(() => {
     loadTargets();
-  }, []);
+    if (!isAdmin) {
+      api
+        .getPublicBillingConfig()
+        .then((res) => {
+          const p = (res.plans || []).find((x) => x.id === 'scan_single');
+          if (p?.price) setScanPlanPrice(Number(p.price));
+        })
+        .catch(() => {});
+    }
+  }, [isAdmin]);
 
   // Deteksi otomatis apakah URL yang diketik sudah punya kredensial bot tersimpan
   const matchedTarget = targets.find((t) => {
@@ -139,7 +149,7 @@ export default function TargetsAndScanPage() {
           </div>
           <Link to="/billing" className="btn-primary text-xs py-1.5 px-3">
             <CreditCard className="h-3.5 w-3.5" />
-            Beli Kuota (Mulai Rp 5.000)
+            Beli Kuota (Mulai Rp {Number(scanPlanPrice || 5000).toLocaleString('id-ID')})
           </Link>
         </div>
       )}

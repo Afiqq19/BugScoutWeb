@@ -103,8 +103,19 @@ export default function CodeAuditPage() {
     } else {
       setSourceMode((m) => (m === 'server' ? 'local' : m));
     }
+    if (!isAdmin) {
+      api
+        .getPublicBillingConfig()
+        .then((res) => {
+          const p = (res.plans || []).find((x) => x.id === 'sast_single');
+          if (p?.price) setSastPlanPrice(Number(p.price));
+        })
+        .catch(() => {});
+    }
     loadHistory();
   }, [isAdmin]);
+
+  const [sastPlanPrice, setSastPlanPrice] = useState(10000);
 
   async function runWithDeepProgress(scanPromiseFn) {
     const startTs = Date.now();
@@ -234,7 +245,11 @@ export default function CodeAuditPage() {
   async function handlePickLocalFolder() {
     setError(null);
     if (!isAdmin && Number(user?.audit_credits || 0) <= 0) {
-      setError('Kuota Audit Kodingan (SAST) Anda habis (0). Silakan beli Paket Audit Kodingan (Rp 10.000) atau Paket Komplit via QRIS terlebih dahulu.');
+      setError(
+        `Kuota Audit Kodingan (SAST) Anda habis (0). Silakan beli Paket Audit Kodingan (Rp ${Number(
+          sastPlanPrice || 10000
+        ).toLocaleString('id-ID')}) atau Paket Komplit via QRIS terlebih dahulu.`
+      );
       return;
     }
 
@@ -395,7 +410,7 @@ export default function CodeAuditPage() {
           </div>
           <Link to="/billing" className="btn-primary text-xs py-1.5 px-3">
             <CreditCard className="h-3.5 w-3.5" />
-            Beli Kuota (Mulai Rp 10.000)
+            Beli Kuota (Mulai Rp {Number(sastPlanPrice || 10000).toLocaleString('id-ID')})
           </Link>
         </div>
       )}

@@ -8,6 +8,7 @@ import { listSiblingWorkspaces, runSourceCodeAudit } from '../services/codeAudit
 import { checkDependenciesWithOsv } from '../services/dependencyCveService.js';
 import { generateCodeAuditPdfBuffer } from '../services/pdfService.js';
 import { recordAuditLog } from '../services/auditService.js';
+import { getEffectivePlanById } from '../services/billingService.js';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -239,8 +240,10 @@ export const scanSourceCode = asyncHandler(async (req, res) => {
  */
 export const checkDependencyCves = asyncHandler(async (req, res) => {
   if (req.user.role !== 'admin' && Number(req.user.audit_credits || 0) <= 0) {
+    const sastPlan = await getEffectivePlanById('sast_single');
+    const priceStr = Number(sastPlan?.price || 10000).toLocaleString('id-ID');
     throw new AppError(
-      'Kuota Audit Kodingan (SAST) Anda habis (0). Silakan beli Paket Audit Kodingan (Rp 10.000) atau Paket Komplit via QRIS terlebih dahulu.',
+      `Kuota Audit Kodingan (SAST) Anda habis (0). Silakan beli Paket Audit Kodingan (Rp ${priceStr}) atau Paket Komplit via QRIS terlebih dahulu.`,
       402,
       'PAYMENT_REQUIRED',
       { requiredCredits: 'audit_credits' }
@@ -266,8 +269,10 @@ export const saveLocalCodeAudit = asyncHandler(async (req, res) => {
       [req.user.id]
     );
     if (!deduct?.affectedRows) {
+      const sastPlan = await getEffectivePlanById('sast_single');
+      const priceStr = Number(sastPlan?.price || 10000).toLocaleString('id-ID');
       throw new AppError(
-        'Kuota Audit Kodingan (SAST) Anda habis (0). Silakan beli Paket Audit Kodingan (Rp 10.000) atau Paket Komplit via QRIS terlebih dahulu.',
+        `Kuota Audit Kodingan (SAST) Anda habis (0). Silakan beli Paket Audit Kodingan (Rp ${priceStr}) atau Paket Komplit via QRIS terlebih dahulu.`,
         402,
         'PAYMENT_REQUIRED',
         { requiredCredits: 'audit_credits' }

@@ -1,9 +1,18 @@
 {
-  "version": "8.3.1",
-  "codename": "5-Minute QRIS Expiry & Auto-Scroll Checkout",
+  "version": "8.3.2",
+  "codename": "Formatted Dynamic Pricing (Min Rp 1)",
   "engine": "BugScout Engine v8.3 + Dynamic QRIS + AI Verifier",
   "releasedAt": "2026-12-26",
   "changelog": [
+    {
+      "version": "8.3.2",
+      "date": "2026-12-26",
+      "codename": "Formatted Dynamic Pricing (Min Rp 1)",
+      "highlights": [
+        "Input Harga Jual & Harga Coret di Pengaturan Admin kini mendukung format ribuan bertitik otomatis (mis. 10.000, 49.000) dan mendukung harga uji coba mulai Rp 1.",
+        "Seluruh label & pesan kuota di halaman Scan Website, Audit Kodingan, dan Penanganan Celah otomatis mengikuti harga live yang diatur Admin."
+      ]
+    },
     {
       "version": "8.3.1",
       "date": "2026-12-26",

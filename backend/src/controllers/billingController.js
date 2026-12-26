@@ -434,7 +434,7 @@ export const adminUpdateBillingSettings = asyncHandler(async (req, res) => {
     const sanitized = {};
     for (const [planId, cfg] of Object.entries(planPricing)) {
       if (!cfg || typeof cfg !== 'object') continue;
-      const price = Math.max(1000, Math.round(Number(cfg.price || 0)));
+      const price = Math.max(1, Math.round(Number(cfg.price || 0)));
       const orig = cfg.originalPrice !== undefined ? Math.round(Number(cfg.originalPrice || 0)) : 0;
       sanitized[planId] = {
         price,

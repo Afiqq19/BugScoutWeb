@@ -11,6 +11,7 @@ import { isTargetVerificationActive } from '../services/verificationService.js';
 import { generateScanPdfBuffer } from '../services/pdfService.js';
 import { recordAuditLog } from '../services/auditService.js';
 import { dispatchScanJob } from '../services/scanDispatcher.js';
+import { getEffectivePlanById } from '../services/billingService.js';
 import {
   REPORT_SCOPES,
   buildMasterAiFixPrompt,
@@ -133,8 +134,10 @@ export const createScan = asyncHandler(async (req, res) => {
   // Wajib bayar per scan untuk pengguna biasa (role === 'user')
   if (!isAdmin) {
     if (Number(req.user.scan_credits || 0) <= 0) {
+      const scanPlan = await getEffectivePlanById('scan_single');
+      const priceStr = Number(scanPlan?.price || 5000).toLocaleString('id-ID');
       throw new AppError(
-        'Kuota Scan Website Anda habis (0). Silakan beli Paket Scan Website (Rp 5.000) atau Paket Komplit via QRIS terlebih dahulu.',
+        `Kuota Scan Website Anda habis (0). Silakan beli Paket Scan Website (Rp ${priceStr}) atau Paket Komplit via QRIS terlebih dahulu.`,
         402,
         'PAYMENT_REQUIRED',
         { requiredCredits: 'scan_credits' }

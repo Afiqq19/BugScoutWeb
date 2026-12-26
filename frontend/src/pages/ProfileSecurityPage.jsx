@@ -1213,32 +1213,35 @@ export default function ProfileSecurityPage() {
                             <div>
                               <span className="block text-slate-400 mb-1">Harga Jual (Rp)</span>
                               <input
-                                type="number"
-                                min={1000}
-                                step={500}
-                                value={cfg.price}
-                                onChange={(e) =>
+                                type="text"
+                                inputMode="numeric"
+                                required
+                                value={cfg.price ? Number(cfg.price).toLocaleString('id-ID') : ''}
+                                onChange={(e) => {
+                                  const digits = e.target.value.replace(/[^\d]/g, '');
                                   setPlanPricingInput((prev) => ({
                                     ...prev,
-                                    [pid]: { ...prev[pid], price: Number(e.target.value || 0) },
-                                  }))
-                                }
+                                    [pid]: { ...prev[pid], price: digits ? Number(digits) : 0 },
+                                  }));
+                                }}
+                                placeholder="Min. 1"
                                 className="input-field py-1.5 px-2 text-xs font-mono"
                               />
                             </div>
                             <div>
                               <span className="block text-slate-400 mb-1">Harga Coret (Rp)</span>
                               <input
-                                type="number"
-                                min={0}
-                                step={500}
-                                value={cfg.originalPrice}
-                                onChange={(e) =>
+                                type="text"
+                                inputMode="numeric"
+                                value={cfg.originalPrice ? Number(cfg.originalPrice).toLocaleString('id-ID') : ''}
+                                onChange={(e) => {
+                                  const digits = e.target.value.replace(/[^\d]/g, '');
                                   setPlanPricingInput((prev) => ({
                                     ...prev,
-                                    [pid]: { ...prev[pid], originalPrice: Number(e.target.value || 0) },
-                                  }))
-                                }
+                                    [pid]: { ...prev[pid], originalPrice: digits ? Number(digits) : 0 },
+                                  }));
+                                }}
+                                placeholder="0 = nonaktif"
                                 className="input-field py-1.5 px-2 text-xs font-mono"
                               />
                             </div>

@@ -229,6 +229,7 @@ export default function DefenseCenterPage() {
   const [expandedItems, setExpandedItems] = useState({});
   const [copiedId, setCopiedId] = useState(null);
   const [downloadingPdf, setDownloadingPdf] = useState(false);
+  const [completePrices, setCompletePrices] = useState({ single: 15000, monthly: 49000 });
 
   // Playbook filters & learned progress
   const [guideCategory, setGuideCategory] = useState('Semua');
@@ -254,7 +255,23 @@ export default function DefenseCenterPage() {
       })
       .catch(() => {})
       .finally(() => setLoading(false));
-  }, []);
+    if (!isAdmin) {
+      api
+        .getPublicBillingConfig()
+        .then((res) => {
+          const plans = res.plans || [];
+          const pSingle = plans.find((x) => x.id === 'complete_single')?.price;
+          const pMonth = plans.find((x) => x.id === 'complete_monthly')?.price;
+          if (pSingle || pMonth) {
+            setCompletePrices({
+              single: Number(pSingle || 15000),
+              monthly: Number(pMonth || 49000),
+            });
+          }
+        })
+        .catch(() => {});
+    }
+  }, [isAdmin]);
 
   function toggleExpand(key) {
     setExpandedItems((prev) => ({ ...prev, [key]: !prev[key] }));
@@ -375,8 +392,13 @@ export default function DefenseCenterPage() {
           <div className="flex items-start gap-2.5 text-xs text-amber-100">
             <Lock className="h-4 w-4 text-amber-400 shrink-0 mt-0.5" />
             <span>
-              Anda belum mengaktifkan <strong>Paket Komplit (Rp 15.000)</strong> atau{' '}
-              <strong>Paket Komplit Pro Bulanan (Rp 49.000)</strong>. Anda tetap bisa melihat riwayat scan pribadi di bawah, atau aktifkan Paket Komplit untuk membuka <strong>Download PDF Gabungan</strong> &amp; akses penuh.
+              Anda belum mengaktifkan{' '}
+              <strong>Paket Komplit (Rp {Number(completePrices.single).toLocaleString('id-ID')})</strong>{' '}
+              atau{' '}
+              <strong>
+                Paket Komplit Pro Bulanan (Rp {Number(completePrices.monthly).toLocaleString('id-ID')})
+              </strong>
+              . Anda tetap bisa melihat riwayat scan pribadi di bawah, atau aktifkan Paket Komplit untuk membuka <strong>Download PDF Gabungan</strong> &amp; akses penuh.
             </span>
           </div>
           <Link to="/billing" className="btn-primary text-xs py-2 shrink-0">
