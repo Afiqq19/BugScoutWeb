@@ -166,7 +166,7 @@ export async function getActiveStaticQrisPayload() {
   }
   const rawImg = await getAppSetting('qris_image_data', '');
   if (!rawImg) return '';
-  const decoded = decodeQrisFromDataUrl(rawImg);
+  const decoded = await decodeQrisFromDataUrl(rawImg);
   if (decoded) {
     await setAppSetting('qris_static_payload', decoded).catch(() => {});
     return decoded;

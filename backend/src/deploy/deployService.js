@@ -92,6 +92,13 @@ export async function executeMssDeployPipeline() {
     };
   }
 
+  // Langkah 1B: Sinkronkan dependensi backend jika ada paket baru (seperti qrcode/jsqr)
+  const backendDir = path.join(REPO_ROOT, 'backend');
+  const qrcodeModPath = path.join(backendDir, 'node_modules', 'qrcode', 'package.json');
+  if (!fs.existsSync(qrcodeModPath)) {
+    await runShellStep('npm ci --omit=dev', backendDir, 180000);
+  }
+
   // Langkah 2: Rebuild React Frontend (auto-install devDependencies jika vite belum ada)
   const frontendDir = path.join(REPO_ROOT, 'frontend');
   const viteBinPath = path.join(frontendDir, 'node_modules', '.bin', 'vite');

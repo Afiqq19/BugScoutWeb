@@ -1,7 +1,17 @@
-import jsQR from 'jsqr';
-import QRCode from 'qrcode';
-import { PNG } from 'pngjs';
-import jpeg from 'jpeg-js';
+async function getQrModules() {
+  try {
+    const [{ default: jsQR }, { default: QRCode }, { PNG }, { default: jpeg }] = await Promise.all([
+      import('jsqr'),
+      import('qrcode'),
+      import('pngjs'),
+      import('jpeg-js'),
+    ]);
+    return { jsQR, QRCode, PNG, jpeg };
+  } catch (err) {
+    console.warn('[QRIS Dynamic] Paket qrcode/jsqr belum terpasang di container:', err.message);
+    return null;
+  }
+}
 
 /**
  * Hitung CRC-16/CCITT-FALSE sesuai standar EMVCo / QRIS Bank Indonesia
@@ -88,7 +98,7 @@ export function buildDynamicQrisPayload(staticPayload, amountRupiah) {
   return `${withCrcPrefix}${crc16Ccitt(withCrcPrefix)}`;
 }
 
-function tryJsQr(rgba, width, height) {
+function tryJsQr(jsQR, rgba, width, height) {
   const decoded = jsQR(rgba, width, height, { inversionAttempts: 'attemptBoth' });
   return decoded?.data ? String(decoded.data).trim() : null;
 }
@@ -117,8 +127,11 @@ function downscaleRgba(rgba, width, height, maxDim) {
 /**
  * Mengekstrak string QRIS EMVCo dari gambar PNG/JPG (baik poster lengkap maupun barcode crop).
  */
-export function decodeQrisFromImageBuffer(buffer, mimeHint = '') {
+export async function decodeQrisFromImageBuffer(buffer, mimeHint = '') {
   if (!buffer || buffer.length < 16) return null;
+  const mods = await getQrModules();
+  if (!mods) return null;
+  const { jsQR, PNG, jpeg } = mods;
 
   let width = 0;
   let height = 0;
@@ -140,20 +153,20 @@ export function decodeQrisFromImageBuffer(buffer, mimeHint = '') {
     rgba = new Uint8ClampedArray(jpg.data);
   }
 
-  let result = tryJsQr(rgba, width, height);
+  let result = tryJsQr(jsQR, rgba, width, height);
   if (!result && (width > 900 || height > 900)) {
     const scaled = downscaleRgba(rgba, width, height, 800);
-    if (scaled) result = tryJsQr(scaled.data, scaled.width, scaled.height);
+    if (scaled) result = tryJsQr(jsQR, scaled.data, scaled.width, scaled.height);
   }
   if (!result && (width > 600 || height > 600)) {
     const scaled2 = downscaleRgba(rgba, width, height, 520);
-    if (scaled2) result = tryJsQr(scaled2.data, scaled2.width, scaled2.height);
+    if (scaled2) result = tryJsQr(jsQR, scaled2.data, scaled2.width, scaled2.height);
   }
 
   return result && isValidQrisPayload(result) ? result : null;
 }
 
-export function decodeQrisFromDataUrl(dataUrl) {
+export async function decodeQrisFromDataUrl(dataUrl) {
   const m = String(dataUrl || '').trim().match(/^data:(image\/(?:png|jpeg|jpg|webp));base64,(.+)$/i);
   if (!m) return null;
   const mime = m[1].toLowerCase();
@@ -166,7 +179,9 @@ export function decodeQrisFromDataUrl(dataUrl) {
  * Menghasilkan gambar QR barcode bersih (kotak barcode saja, putih bersih) untuk nominal tertentu.
  */
 export async function renderQrBarcodeDataUrl(payload) {
-  return QRCode.toDataURL(payload, {
+  const mods = await getQrModules();
+  if (!mods) return '';
+  return mods.QRCode.toDataURL(payload, {
     width: 420,
     margin: 2,
     errorCorrectionLevel: 'M',
@@ -180,15 +195,15 @@ export async function renderQrBarcodeDataUrl(payload) {
 export async function generateDynamicQrisBarcode({ staticPayload, rawQrisImageDataUrl, amount }) {
   let payload = staticPayload && isValidQrisPayload(staticPayload) ? staticPayload : null;
   if (!payload && rawQrisImageDataUrl) {
-    payload = decodeQrisFromDataUrl(rawQrisImageDataUrl);
+    payload = await decodeQrisFromDataUrl(rawQrisImageDataUrl);
   }
   if (!payload) return { isDynamic: false, barcodeImage: rawQrisImageDataUrl || '', payload: null };
 
   const dynamicPayload = buildDynamicQrisPayload(payload, amount);
   const barcodeImage = await renderQrBarcodeDataUrl(dynamicPayload);
   return {
-    isDynamic: true,
-    barcodeImage,
+    isDynamic: Boolean(barcodeImage),
+    barcodeImage: barcodeImage || rawQrisImageDataUrl || '',
     payload: dynamicPayload,
     extractedStaticPayload: payload,
   };

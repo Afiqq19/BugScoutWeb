@@ -342,7 +342,7 @@ export const adminUpdateBillingSettings = asyncHandler(async (req, res) => {
     }
     await setAppSetting('qris_image_data', cleanImg);
     if (cleanImg) {
-      decodedStaticPayload = decodeQrisFromDataUrl(cleanImg);
+      decodedStaticPayload = await decodeQrisFromDataUrl(cleanImg);
       await setAppSetting('qris_static_payload', decodedStaticPayload || '');
     } else {
       await setAppSetting('qris_static_payload', '');
