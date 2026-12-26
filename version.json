@@ -1,9 +1,19 @@
 {
-  "version": "8.7.0",
-  "codename": "Legal Proof Audit Trail & Floating Round Chat",
+  "version": "8.7.1",
+  "codename": "Fixed-Lock Sidebar & Flex Full-Height Chat Layout",
   "engine": "BugScout Engine v8.5 + Socket.IO Real-time + Gemini AI Support",
   "releasedAt": "2026-12-26",
   "changelog": [
+    {
+      "version": "8.7.1",
+      "date": "2026-12-26",
+      "codename": "Fixed-Lock Sidebar & Flex Full-Height Chat Layout",
+      "highlights": [
+        "Mengunci tata letak Sidebar & Header dengan h-screen overflow-hidden sehingga Sidebar tetap diam (fixed) dan tidak ikut tergeser/bergerak saat isi halaman digulir.",
+        "Menggunakan flex-1 min-h-0 pada panel Live Chat Admin (/users-chat) agar kolom chat terisi penuh tepat hingga batas bawah layar di semua ukuran monitor.",
+        "Merapikan baris tombol atas dan 4 tab (Pengguna & NP, Pembayar Terakhir, Live Chat, Laporan Bug) agar sejajar rapi dalam 1 baris di desktop."
+      ]
+    },
     {
       "version": "8.7.0",
       "date": "2026-12-26",

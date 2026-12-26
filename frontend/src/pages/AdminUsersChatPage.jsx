@@ -605,42 +605,42 @@ export default function AdminUsersChatPage() {
   }
 
   return (
-    <div className={tab === 'chat' ? 'space-y-3' : 'space-y-6'}>
+    <div className={tab === 'chat' ? 'flex-1 min-h-0 flex flex-col gap-3' : 'space-y-5'}>
       {/* Header */}
-      <div className="flex flex-col md:flex-row md:items-center justify-between gap-2.5">
-        <div>
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 shrink-0">
+        <div className="min-w-0">
           <h1 className="text-xl sm:text-2xl font-extrabold text-white flex items-center gap-2">
-            <Users className="h-6 w-6 text-cyan-400" />
-            Manajemen Pengguna, NP &amp; Live Chat
+            <Users className="h-6 w-6 text-cyan-400 shrink-0" />
+            <span className="truncate">Manajemen Pengguna, NP &amp; Live Chat</span>
           </h1>
           {tab !== 'chat' && (
             <p className="text-xs text-slate-400 mt-0.5">
-              Atur kuota member (NP 5 angka), cek urutan pembayar terakhir &amp; No. Registrasi Pembayaran, aktivasi dana masuk, Laporan Bug User, serta Live Chat Socket.IO + Agen AI.
+              Atur kuota member (NP 5 angka), cek pembayar terakhir &amp; No. Reg, aktivasi dana masuk, Laporan Bug, serta Live Chat Socket.IO + Agen AI.
             </p>
           )}
         </div>
 
-        <div className="flex items-center gap-2 flex-wrap">
+        <div className="flex items-center gap-2 shrink-0 whitespace-nowrap">
           <button
             type="button"
             onClick={handleToggleGlobalAi}
-            className={`px-3.5 py-2 rounded-xl text-xs font-bold border flex items-center gap-1.5 transition ${
+            className={`px-3 py-2 rounded-xl text-xs font-bold border flex items-center gap-1.5 transition ${
               chatAiGlobalEnabled
                 ? 'bg-indigo-500/20 border-indigo-400/50 text-indigo-200'
                 : 'bg-slate-900 border-slate-700 text-slate-400'
             }`}
           >
-            <Bot className="h-4 w-4" />
-            Agen AI Saat Offline: {chatAiGlobalEnabled ? 'AKTIF' : 'NONAKTIF'}
+            <Bot className="h-4 w-4 shrink-0" />
+            <span>Agen AI: {chatAiGlobalEnabled ? 'AKTIF' : 'NONAKTIF'}</span>
           </button>
 
           <button
             type="button"
             onClick={() => loadOverview(false)}
-            className="btn-secondary text-xs py-2 px-3.5"
+            className="btn-secondary text-xs py-2 px-3"
           >
             <RefreshCw className={`h-3.5 w-3.5 ${loading ? 'animate-spin' : ''}`} />
-            Refresh
+            <span>Refresh</span>
           </button>
         </div>
       </div>
@@ -663,45 +663,45 @@ export default function AdminUsersChatPage() {
       )}
 
       {/* Navigation Tabs + Search */}
-      <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3">
-        <div className="flex flex-wrap gap-2">
+      <div className="flex flex-col xl:flex-row xl:items-center justify-between gap-2.5 shrink-0">
+        <div className="flex flex-wrap items-center gap-2">
           <button
             type="button"
             onClick={() => setTab('users')}
-            className={`px-4 py-2.5 rounded-xl text-xs font-bold border flex items-center gap-2 transition ${
+            className={`px-3 py-2 rounded-xl text-xs font-bold border flex items-center gap-1.5 whitespace-nowrap transition ${
               tab === 'users'
                 ? 'bg-cyan-500/20 border-cyan-400/60 text-cyan-200'
                 : 'bg-slate-900/70 border-slate-800 text-slate-400 hover:text-white'
             }`}
           >
-            <Users className="h-4 w-4" />
-            Pengguna &amp; Kode NP ({users.length})
+            <Users className="h-3.5 w-3.5" />
+            Pengguna &amp; NP ({users.length})
           </button>
 
           <button
             type="button"
             onClick={() => setTab('payments')}
-            className={`px-4 py-2.5 rounded-xl text-xs font-bold border flex items-center gap-2 transition ${
+            className={`px-3 py-2 rounded-xl text-xs font-bold border flex items-center gap-1.5 whitespace-nowrap transition ${
               tab === 'payments'
                 ? 'bg-emerald-500/20 border-emerald-400/60 text-emerald-200'
                 : 'bg-slate-900/70 border-slate-800 text-slate-400 hover:text-white'
             }`}
           >
-            <Receipt className="h-4 w-4" />
-            Pembayar Terakhir &amp; No. Reg ({recentPayments.length})
+            <Receipt className="h-3.5 w-3.5" />
+            Pembayar Terakhir ({recentPayments.length})
           </button>
 
           <button
             type="button"
             onClick={() => setTab('chat')}
-            className={`px-4 py-2.5 rounded-xl text-xs font-bold border flex items-center gap-2 transition ${
+            className={`px-3 py-2 rounded-xl text-xs font-bold border flex items-center gap-1.5 whitespace-nowrap transition ${
               tab === 'chat'
                 ? 'bg-indigo-500/20 border-indigo-400/60 text-indigo-200'
                 : 'bg-slate-900/70 border-slate-800 text-slate-400 hover:text-white'
             }`}
           >
-            <MessageSquare className="h-4 w-4" />
-            Live Chat Pengguna (Socket.IO)
+            <MessageSquare className="h-3.5 w-3.5" />
+            Live Chat
             {totalUnreadChats > 0 && (
               <span className="px-1.5 py-0.5 rounded-full bg-rose-500 text-white text-[10px] font-black">
                 {totalUnreadChats}
@@ -712,14 +712,14 @@ export default function AdminUsersChatPage() {
           <button
             type="button"
             onClick={() => setTab('bugs')}
-            className={`px-4 py-2.5 rounded-xl text-xs font-bold border flex items-center gap-2 transition ${
+            className={`px-3 py-2 rounded-xl text-xs font-bold border flex items-center gap-1.5 whitespace-nowrap transition ${
               tab === 'bugs'
                 ? 'bg-rose-500/20 border-rose-400/60 text-rose-200'
                 : 'bg-slate-900/70 border-slate-800 text-slate-400 hover:text-white'
             }`}
           >
-            <Bug className="h-4 w-4" />
-            Laporan Bug User ({bugReports.length})
+            <Bug className="h-3.5 w-3.5" />
+            Laporan Bug ({bugReports.length})
             {openBugsCount > 0 && (
               <span className="px-1.5 py-0.5 rounded-full bg-rose-500 text-white text-[10px] font-black">
                 {openBugsCount}
@@ -729,14 +729,14 @@ export default function AdminUsersChatPage() {
         </div>
 
         {tab !== 'chat' && (
-          <div className="relative w-full lg:w-80">
-            <Search className="h-4 w-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
+          <div className="relative w-full xl:w-64 shrink-0">
+            <Search className="h-3.5 w-3.5 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
             <input
               type="text"
               value={search}
               onChange={(e) => setSearch(e.target.value)}
-              placeholder="Cari NP (5 angka), Nama, Email, No. Reg..."
-              className="w-full rounded-xl bg-slate-900/90 border border-slate-700/80 pl-9 pr-3 py-2 text-xs text-white placeholder-slate-500 focus:outline-none focus:border-cyan-400"
+              placeholder="Cari NP, Nama, No. Reg..."
+              className="w-full rounded-xl bg-slate-900/90 border border-slate-700/80 pl-8 pr-3 py-2 text-xs text-white placeholder-slate-500 focus:outline-none focus:border-cyan-400"
             />
           </div>
         )}
@@ -1053,9 +1053,9 @@ export default function AdminUsersChatPage() {
 
       {/* TAB 3: LIVE CHAT REAL-TIME SOCKET.IO + AGEN AI */}
       {tab === 'chat' && (
-        <div className="grid grid-cols-1 lg:grid-cols-12 gap-3 h-[calc(100vh-175px)] min-h-[460px]">
+        <div className="flex-1 min-h-[420px] grid grid-cols-1 lg:grid-cols-12 gap-3 overflow-hidden">
           {/* Sidebar Daftar Percakapan */}
-          <div className="lg:col-span-4 glass-panel flex flex-col overflow-hidden">
+          <div className="lg:col-span-4 glass-panel flex flex-col h-full min-h-0 overflow-hidden">
             <div className="p-3 border-b border-slate-800 space-y-2">
               <div className="flex items-center justify-between text-xs font-bold text-white">
                 <span>Daftar Chat Member ({filteredUsers.length})</span>
@@ -1126,7 +1126,7 @@ export default function AdminUsersChatPage() {
           </div>
 
           {/* Room Chat Aktif */}
-          <div className="lg:col-span-8 glass-panel flex flex-col overflow-hidden">
+          <div className="lg:col-span-8 glass-panel flex flex-col h-full min-h-0 overflow-hidden">
             {!selectedUserId ? (
               <div className="flex-1 flex items-center justify-center text-xs text-slate-400">
                 Pilih pengguna di sebelah kiri untuk membuka Live Chat.

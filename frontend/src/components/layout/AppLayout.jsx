@@ -242,28 +242,27 @@ export default function AppLayout({ children }) {
     .toUpperCase();
 
   const SidebarInner = () => (
-    <div className="flex flex-col justify-between h-full">
-      <div>
-        {/* Brand Logo */}
-        <div className="p-4 flex items-center justify-between gap-2 border-b border-slate-800/70">
-          <Link to="/dashboard" className="block flex-1 group">
-            <img
-              src="/assets/branding/bugscout-logo.svg"
-              alt="BugScout Web Vulnerability Scanner"
-              className="w-full max-w-[196px] h-auto rounded-xl border border-cyan-500/20 shadow-lg shadow-cyan-950/50 group-hover:border-cyan-400/50 transition"
-            />
-          </Link>
-          <button
-            type="button"
-            onClick={() => setMobileOpen(false)}
-            className="lg:hidden p-1.5 rounded-lg text-slate-400 hover:text-white shrink-0"
-          >
-            <X className="h-5 w-5" />
-          </button>
-        </div>
+    <div className="flex flex-col h-full min-h-0">
+      {/* Brand Logo */}
+      <div className="p-4 flex items-center justify-between gap-2 border-b border-slate-800/70 shrink-0">
+        <Link to="/dashboard" className="block flex-1 group">
+          <img
+            src="/assets/branding/bugscout-logo.svg"
+            alt="BugScout Web Vulnerability Scanner"
+            className="w-full max-w-[196px] h-auto rounded-xl border border-cyan-500/20 shadow-lg shadow-cyan-950/50 group-hover:border-cyan-400/50 transition"
+          />
+        </Link>
+        <button
+          type="button"
+          onClick={() => setMobileOpen(false)}
+          className="lg:hidden p-1.5 rounded-lg text-slate-400 hover:text-white shrink-0"
+        >
+          <X className="h-5 w-5" />
+        </button>
+      </div>
 
-        {/* Navigation Groups */}
-        <nav className="p-3.5 space-y-5 mt-1">
+      {/* Navigation Groups */}
+      <nav className="flex-1 min-h-0 overflow-y-auto p-3.5 space-y-4 mt-0.5">
           {navGroups.map((group) => (
             <div key={group.title} className="space-y-1">
               <div className="px-3 text-[10px] font-bold uppercase tracking-widest text-slate-500">
@@ -309,10 +308,9 @@ export default function AppLayout({ children }) {
             </div>
           ))}
         </nav>
-      </div>
 
       {/* Bottom Quota, Version & Profile */}
-      <div className="p-4 border-t border-slate-800/70 space-y-3">
+      <div className="p-3.5 border-t border-slate-800/70 space-y-2.5 shrink-0">
         <button
           type="button"
           onClick={() => setShowChangelog(true)}
@@ -417,16 +415,16 @@ export default function AppLayout({ children }) {
   );
 
   return (
-    <div className="min-h-screen cyber-bg text-slate-100 flex">
-      {/* Desktop Glass Sidebar */}
-      <aside className="hidden lg:block w-64 bg-slate-950/75 backdrop-blur-xl border-r border-slate-800/70 sticky top-0 h-screen shrink-0">
+    <div className="h-screen overflow-hidden cyber-bg text-slate-100 flex">
+      {/* Desktop Fixed Glass Sidebar */}
+      <aside className="hidden lg:flex lg:flex-col w-64 bg-slate-950/75 backdrop-blur-xl border-r border-slate-800/70 h-screen shrink-0 overflow-hidden">
         <SidebarInner />
       </aside>
 
       {/* Mobile Drawer */}
       {mobileOpen && (
         <div className="fixed inset-0 z-50 lg:hidden flex">
-          <div className="w-72 bg-slate-950 border-r border-slate-800 h-full">
+          <div className="w-72 bg-slate-950 border-r border-slate-800 h-full flex flex-col overflow-hidden">
             <SidebarInner />
           </div>
           <div className="flex-1 bg-slate-950/70 backdrop-blur-sm" onClick={() => setMobileOpen(false)} />
@@ -434,9 +432,9 @@ export default function AppLayout({ children }) {
       )}
 
       {/* Main Column */}
-      <div className="flex-1 min-w-0 flex flex-col">
+      <div className="flex-1 min-w-0 flex flex-col h-screen overflow-hidden">
         {/* Top Command Bar */}
-        <header className="sticky top-0 z-30 h-16 bg-slate-950/70 backdrop-blur-xl border-b border-slate-800/70 px-4 sm:px-7 flex items-center justify-between gap-4">
+        <header className="shrink-0 z-30 h-16 bg-slate-950/70 backdrop-blur-xl border-b border-slate-800/70 px-4 sm:px-7 flex items-center justify-between gap-4">
           <div className="flex items-center gap-3 min-w-0">
             <button
               type="button"
@@ -618,8 +616,10 @@ export default function AppLayout({ children }) {
 
         {/* Animated Page Container */}
         <main
-          className={`flex-1 max-w-7xl w-full mx-auto ${
-            location.pathname === '/users-chat' ? 'p-4 lg:px-7 lg:py-4' : 'p-5 lg:p-8'
+          className={`flex-1 min-h-0 overflow-y-auto max-w-7xl w-full mx-auto ${
+            location.pathname === '/users-chat'
+              ? 'p-4 lg:px-6 lg:py-4 flex flex-col'
+              : 'p-5 lg:p-8'
           }`}
         >
           <motion.div
@@ -627,6 +627,9 @@ export default function AppLayout({ children }) {
             initial={{ opacity: 0, y: 10 }}
             animate={{ opacity: 1, y: 0 }}
             transition={{ duration: 0.25 }}
+            className={
+              location.pathname === '/users-chat' ? 'flex-1 min-h-0 flex flex-col' : ''
+            }
           >
             {children}
           </motion.div>
