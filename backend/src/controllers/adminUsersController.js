@@ -130,6 +130,7 @@ export const adminGetUsersOverview = asyncHandler(async (req, res) => {
     query(
       `SELECT id, name, username, user_code, email, role, is_suspended, avatar_url,
               scan_credits, audit_credits, defense_access, active_plan, plan_expires_at,
+              terms_accepted_at, terms_version, terms_accepted_ip,
               scan_quota_daily, created_at
        FROM users
        WHERE role != 'admin'
@@ -210,6 +211,9 @@ export const adminGetUsersOverview = asyncHandler(async (req, res) => {
         defense_access: Boolean(synced.defense_access),
         active_plan: synced.active_plan || null,
         plan_expires_at: synced.plan_expires_at || null,
+        terms_accepted_at: synced.terms_accepted_at || null,
+        terms_version: synced.terms_version || null,
+        terms_accepted_ip: synced.terms_accepted_ip || null,
         scan_quota_daily: Number(synced.scan_quota_daily || 30),
         created_at: synced.created_at,
         unread_count: unreadMap.get(Number(u.id)) || 0,

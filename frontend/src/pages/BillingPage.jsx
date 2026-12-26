@@ -241,32 +241,16 @@ export default function BillingPage() {
               type="button"
               onClick={() => {
                 navigator.clipboard?.writeText(credits.userCode);
-                setMsg(`Kode Pengguna (NP) ${credits.userCode} disalin! Sebutkan saat chat Admin.`);
+                setMsg(`Nomor Pengguna (NP) ${credits.userCode} disalin! Sebutkan saat chat Admin.`);
               }}
               className="px-3.5 py-2 rounded-xl bg-indigo-500/15 border border-indigo-400/50 text-xs font-mono font-bold text-indigo-200 hover:bg-indigo-500/25 flex items-center gap-2 transition"
-              title="Kode Pengguna (NP 5 Digit) Anda untuk konfirmasi pembayaran"
+              title="Nomor Pengguna (NP 5 Digit) Anda untuk konfirmasi pembayaran"
             >
               <span>NP Saya:</span>
               <span className="text-cyan-300 font-black tracking-wider">{credits.userCode}</span>
               <Copy className="h-3.5 w-3.5" />
             </button>
           )}
-          <button
-            type="button"
-            onClick={() =>
-              window.dispatchEvent(
-                new CustomEvent('bugscout:open-chat', {
-                  detail: {
-                    orderCode: activePendingOrder?.order_code || waitingVerificationOrder?.order_code || orders[0]?.order_code || '',
-                  },
-                })
-              )
-            }
-            className="btn-secondary text-xs py-2 px-3.5 border-cyan-500/40 text-cyan-200"
-          >
-            <MessageSquare className="h-3.5 w-3.5 text-cyan-400" />
-            Chat Admin
-          </button>
         </div>
       </div>
 

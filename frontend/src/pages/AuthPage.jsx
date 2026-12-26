@@ -20,6 +20,7 @@ import {
 import { useAuth } from '../context/AuthContext.jsx';
 import { api } from '../services/api.js';
 import FaceScanner from '../components/auth/FaceScanner.jsx';
+import { PRIVACY_SECTIONS, TERMS_SECTIONS } from '../utils/legalContent.js';
 
 const BugScoutThreeIntro = lazy(() => import('../components/visuals/BugScoutThreeIntro.jsx'));
 
@@ -662,28 +663,39 @@ export default function AuthPage({ portal = 'user' }) {
               )}
 
               {publicModal === 'terms' && (
-                <>
-                  <p>
-                    <strong className="text-cyan-300">1. Penggunaan Sah:</strong> Pemindaian website (URL) dan audit kodingan (SAST) hanya diizinkan untuk aset milik sendiri atau dengan izin resmi pemilik sistem.
-                  </p>
-                  <p>
-                    <strong className="text-cyan-300">2. Kuota &amp; Masa Aktif:</strong> Paket Eceran berlaku berdasarkan jumlah kuota. Paket Member Pro Bulanan aktif tepat 30 hari kalender sejak tanggal aktivasi.
-                  </p>
-                  <p>
-                    <strong className="text-cyan-300">3. Persetujuan Akun Baru:</strong> Saat pertama kali login masuk dashboard, pengguna akan diminta menyetujui Syarat &amp; Ketentuan ini 1x.
-                  </p>
-                </>
+                <div className="space-y-3">
+                  {TERMS_SECTIONS.map((sec) => (
+                    <div
+                      key={sec.id}
+                      className="rounded-xl bg-slate-900/80 border border-slate-800 p-3 space-y-1"
+                    >
+                      <div className="font-bold text-cyan-300">{sec.title}</div>
+                      <ul className="list-disc pl-4 space-y-1 text-slate-300">
+                        {sec.points.map((pt, i) => (
+                          <li key={i}>{pt}</li>
+                        ))}
+                      </ul>
+                    </div>
+                  ))}
+                </div>
               )}
 
               {publicModal === 'privacy' && (
-                <>
-                  <p>
-                    <strong className="text-emerald-300">1. Data Google Sign-In:</strong> Nama, email, dan foto Google hanya dipakai untuk autentikasi akun dan pembuatan Nomor Pengguna (NP) terisolasi.
-                  </p>
-                  <p>
-                    <strong className="text-emerald-300">2. Keamanan File &amp; Hasil Scan:</strong> Laporan scan, kode sumber SAST, screenshot, dan bukti bayar Anda diproteksi HMAC-SHA256 serta dapat dihapus dari riwayat kapan saja.
-                  </p>
-                </>
+                <div className="space-y-3">
+                  {PRIVACY_SECTIONS.map((ps) => (
+                    <div
+                      key={ps.id}
+                      className="rounded-xl bg-slate-900/80 border border-slate-800 p-3 space-y-1"
+                    >
+                      <div className="font-bold text-emerald-300">{ps.title}</div>
+                      <ul className="list-disc pl-4 space-y-1 text-slate-300">
+                        {ps.points.map((pt, i) => (
+                          <li key={i}>{pt}</li>
+                        ))}
+                      </ul>
+                    </div>
+                  ))}
+                </div>
               )}
             </div>
           </div>

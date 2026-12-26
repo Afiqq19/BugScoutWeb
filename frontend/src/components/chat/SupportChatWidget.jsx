@@ -286,22 +286,23 @@ export default function SupportChatWidget() {
 
   return (
     <>
-      {/* Floating Chat Button */}
+      {/* Floating Circular Chat Button */}
       {!open && (
         <button
           type="button"
           onClick={() => setOpen(true)}
-          className="fixed bottom-5 right-5 z-40 flex items-center gap-2.5 px-4 py-3 rounded-2xl bg-gradient-to-r from-cyan-500 to-emerald-500 text-slate-950 font-extrabold text-xs shadow-2xl shadow-cyan-500/35 hover:scale-[1.03] active:scale-[0.98] transition"
+          title={`Chat Admin${userCode ? ` (NP: ${userCode})` : ''}`}
+          aria-label="Chat Admin"
+          className="fixed bottom-5 right-5 z-40 h-14 w-14 rounded-full bg-gradient-to-br from-cyan-400 via-teal-400 to-emerald-500 text-slate-950 shadow-2xl shadow-cyan-500/40 border border-white/25 flex items-center justify-center hover:scale-105 active:scale-95 transition group"
         >
-          <MessageSquare className="h-4 w-4" />
-          <span>Chat Admin</span>
-          {userCode && (
-            <span className="px-1.5 py-0.5 rounded bg-slate-950/20 font-mono text-[10px]">
-              NP {userCode}
-            </span>
-          )}
+          <MessageSquare className="h-6 w-6 stroke-[2.3]" />
+          <span
+            className={`absolute bottom-0.5 right-0.5 h-3.5 w-3.5 rounded-full border-2 border-slate-950 ${
+              adminOnline ? 'bg-emerald-400' : 'bg-indigo-400'
+            }`}
+          />
           {unreadCount > 0 && (
-            <span className="min-w-[20px] h-5 px-1.5 rounded-full bg-rose-600 text-white text-[10px] font-black flex items-center justify-center animate-bounce">
+            <span className="absolute -top-1 -right-1 min-w-[22px] h-[22px] px-1 rounded-full bg-rose-600 text-white text-[10px] font-black flex items-center justify-center border-2 border-slate-950 animate-bounce">
               {unreadCount}
             </span>
           )}

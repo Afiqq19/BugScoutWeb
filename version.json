@@ -1,9 +1,19 @@
 {
-  "version": "8.6.2",
-  "codename": "Full-Height Admin Chat & Login FAQ/Terms Links",
+  "version": "8.7.0",
+  "codename": "Legal Proof Audit Trail & Floating Round Chat",
   "engine": "BugScout Engine v8.5 + Socket.IO Real-time + Gemini AI Support",
   "releasedAt": "2026-12-26",
   "changelog": [
+    {
+      "version": "8.7.0",
+      "date": "2026-12-26",
+      "codename": "Legal Proof Audit Trail & Floating Round Chat",
+      "highlights": [
+        "Menghapus tombol Chat Admin ganda di bagian atas halaman Paket & FAQ dan mengubah tombol Chat Admin di pojok kanan bawah menjadi tombol bulat yang rapi.",
+        "Melengkapi pasal Syarat & Ketentuan Layanan, Larangan Serangan/DDoS, Pertanggungjawaban Hukum Pribadi (UU ITE), serta Kebijakan Privasi secara lengkap dan terstruktur.",
+        "Mencatat bukti digital lengkap saat member mencentang persetujuan (waktu WIB, alamat IP, versi ketentuan, browser, dan NP 5 angka di database & audit_logs) serta menampilkannya pada daftar Pengguna Admin sebagai dasar penonaktifan akun jika terjadi pelanggaran."
+      ]
+    },
     {
       "version": "8.6.2",
       "date": "2026-12-26",

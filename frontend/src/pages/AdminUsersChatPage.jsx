@@ -832,6 +832,20 @@ export default function AdminUsersChatPage() {
                       )}
                     </div>
 
+                    {u.terms_accepted_at ? (
+                      <div className="text-[10px] font-mono text-emerald-300/90 flex items-center gap-1.5 flex-wrap">
+                        <span>
+                          ✓ Bukti S&amp;K Disetujui ({u.terms_version || 'v1'}) •{' '}
+                          {formatWib(u.terms_accepted_at)}
+                        </span>
+                        {u.terms_accepted_ip && <span>• IP: {u.terms_accepted_ip}</span>}
+                      </div>
+                    ) : (
+                      <div className="text-[10px] font-mono text-amber-300/80">
+                        ⚠ Belum mencentang Syarat &amp; Ketentuan Layanan
+                      </div>
+                    )}
+
                     {u.last_order ? (
                       <div className="text-[11px] text-slate-400 flex items-center gap-2 flex-wrap">
                         <span>Pembayaran Terakhir:</span>

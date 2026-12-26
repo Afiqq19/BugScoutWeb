@@ -97,6 +97,8 @@ export async function ensureAdminAccount() {
   await ensureUserColumn('is_suspended', 'TINYINT(1) NOT NULL DEFAULT 0', 'role');
   await ensureUserColumn('terms_accepted_at', 'DATETIME NULL DEFAULT NULL', 'plan_expires_at');
   await ensureUserColumn('terms_version', 'VARCHAR(24) NULL DEFAULT NULL', 'terms_accepted_at');
+  await ensureUserColumn('terms_accepted_ip', 'VARCHAR(64) NULL DEFAULT NULL', 'terms_version');
+  await ensureUserColumn('terms_user_agent', 'VARCHAR(255) NULL DEFAULT NULL', 'terms_accepted_ip');
 
   // Tabel Laporan Bug / Error Sistem dari Pengguna
   await query(

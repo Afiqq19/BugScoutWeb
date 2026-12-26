@@ -18,6 +18,7 @@ import {
 import { api } from '../services/api.js';
 import { useAuth } from '../context/AuthContext.jsx';
 import { getSupportSocket } from '../services/socketClient.js';
+import { PRIVACY_SECTIONS, TERMS_SECTIONS } from '../utils/legalContent.js';
 
 const FAQ_ITEMS = [
   {
@@ -170,20 +171,9 @@ export default function SupportCenterPage() {
             Pusat Bantuan, FAQ &amp; Lapor Bug
           </h1>
           <p className="text-sm text-slate-400 mt-1">
-            Temukan jawaban cepat, laporkan bug/error sistem langsung ke Admin, atau baca Syarat &amp; Ketentuan Layanan.
+            Temukan jawaban cepat, laporkan bug/error sistem langsung ke Admin, atau baca Syarat &amp; Ketentuan Layanan. Untuk live chat gunakan tombol bulat di pojok kanan bawah.
           </p>
         </div>
-
-        {user?.role !== 'admin' && (
-          <button
-            type="button"
-            onClick={() => window.dispatchEvent(new CustomEvent('bugscout:open-chat'))}
-            className="btn-secondary text-xs py-2.5 px-4 border-cyan-500/40 text-cyan-200 shrink-0"
-          >
-            <MessageSquare className="h-4 w-4 text-cyan-400" />
-            Chat Admin Langsung
-          </button>
-        )}
       </div>
 
       {/* Tabs */}
@@ -468,23 +458,33 @@ export default function SupportCenterPage() {
           </div>
 
           <div className="space-y-3">
-            <p>
-              <strong className="text-cyan-300">1. Lingkup Penggunaan Sah:</strong> Pengguna wajib
-              memastikan domain/URL dan repositori kode yang dipindai melalui BugScoutWeb adalah
-              milik sendiri atau telah memperoleh izin resmi tertulis. Segala bentuk penyalahgunaan
-              untuk serangan siber pihak ketiga berada di luar tanggung jawab pengelola sistem.
-            </p>
-            <p>
-              <strong className="text-emerald-300">2. Privasi Akun &amp; Nomor Pengguna (NP):</strong>{' '}
-              Informasi login Google hanya digunakan untuk autentikasi sesi, penerbitan{' '}
-              <strong>Nomor Pengguna (NP) 5 digit</strong>, dan pencatatan transaksi/kuota Anda.
-            </p>
-            <p>
-              <strong className="text-amber-200">3. Masa Aktif Paket &amp; Pembayaran:</strong>{' '}
-              Paket Member Pro Bulanan aktif tepat 30 hari kalender sejak tanggal ACC/aktivasi. Sisa
-              kuota paket bulanan otomatis berakhir saat masa 30 hari habis. Pembayaran QRIS yang
-              terkendala dapat dilaporkan melalui Chat Admin atau menu Lapor Bug.
-            </p>
+            {TERMS_SECTIONS.map((sec) => (
+              <div
+                key={sec.id}
+                className="rounded-xl bg-slate-950/75 border border-slate-800 p-4 space-y-1.5"
+              >
+                <div className="font-bold text-cyan-300">{sec.title}</div>
+                <ul className="list-disc pl-5 space-y-1 text-slate-300">
+                  {sec.points.map((pt, i) => (
+                    <li key={i}>{pt}</li>
+                  ))}
+                </ul>
+              </div>
+            ))}
+
+            <div className="rounded-xl bg-slate-950/75 border border-emerald-500/35 p-4 space-y-2">
+              <div className="font-bold text-emerald-300">Kebijakan Privasi &amp; Data Pengguna</div>
+              {PRIVACY_SECTIONS.map((ps) => (
+                <div key={ps.id} className="space-y-1">
+                  <div className="font-semibold text-white">{ps.title}</div>
+                  <ul className="list-disc pl-5 space-y-0.5 text-slate-300">
+                    {ps.points.map((p, idx) => (
+                      <li key={idx}>{p}</li>
+                    ))}
+                  </ul>
+                </div>
+              ))}
+            </div>
           </div>
         </div>
       )}

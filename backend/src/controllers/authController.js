@@ -622,29 +622,45 @@ export const getMe = asyncHandler(async (req, res) => {
 });
 
 export const acceptTerms = asyncHandler(async (req, res) => {
-  const version = '2026-12-v1';
+  const version = '2026-12-v2';
+  const ipAddr = String(req.ip || req.headers['x-forwarded-for'] || '').slice(0, 60) || null;
+  const userAgent = String(req.headers['user-agent'] || '').slice(0, 250) || null;
+
   await query(
-    `UPDATE users SET terms_accepted_at = COALESCE(terms_accepted_at, NOW()), terms_version = ? WHERE id = ?`,
-    [version, req.user.id]
+    `UPDATE users
+     SET terms_accepted_at = COALESCE(terms_accepted_at, NOW()),
+         terms_version = ?,
+         terms_accepted_ip = COALESCE(terms_accepted_ip, ?),
+         terms_user_agent = COALESCE(terms_user_agent, ?)
+     WHERE id = ?`,
+    [version, ipAddr, userAgent, req.user.id]
   );
 
   await recordAuditLog({
     userId: req.user.id,
     action: 'TERMS_PRIVACY_ACCEPTED',
-    details: { termsVersion: version },
+    details: {
+      termsVersion: version,
+      userCode: req.user.user_code || null,
+      email: req.user.email,
+      ipAddress: ipAddr,
+      userAgent,
+      acceptedAtIso: new Date().toISOString(),
+    },
     ipAddress: req.ip,
   });
 
   const [row] = await query(
-    'SELECT terms_accepted_at, terms_version FROM users WHERE id = ? LIMIT 1',
+    'SELECT terms_accepted_at, terms_version, terms_accepted_ip FROM users WHERE id = ? LIMIT 1',
     [req.user.id]
   );
 
   res.json({
     success: true,
-    message: 'Syarat & Ketentuan serta Kebijakan Privasi berhasil disetujui.',
+    message: 'Syarat & Ketentuan serta Kebijakan Privasi berhasil disetujui dan tercatat.',
     terms_accepted_at: row?.terms_accepted_at || new Date().toISOString(),
     terms_version: row?.terms_version || version,
+    terms_accepted_ip: row?.terms_accepted_ip || ipAddr,
   });
 });
 
