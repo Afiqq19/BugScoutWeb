@@ -890,11 +890,22 @@ export default function AdminUsersChatPage() {
                         <span className="px-2 py-0.5 rounded bg-slate-800 text-[10px] font-mono text-slate-300">
                           {ord.payment_method === 'manual_admin' ? 'Aktivasi Manual Admin' : 'QRIS'}
                         </span>
-                        <span className="text-[11px] text-slate-400">
-                          {ord.paid_at
-                            ? `Bayar/ACC: ${formatWib(ord.paid_at)}`
-                            : `Dibuat: ${formatWib(ord.created_at)}`}
+                      </div>
+
+                      <div className="flex flex-wrap items-center gap-1.5 text-[10px] font-mono">
+                        <span className="px-2 py-0.5 rounded bg-slate-900 border border-slate-700 text-slate-300">
+                          🕒 Buat QRIS: {formatWib(ord.created_at)}
                         </span>
+                        {ord.proof_submitted_at && (
+                          <span className="px-2 py-0.5 rounded bg-cyan-500/15 border border-cyan-500/40 text-cyan-200">
+                            📤 Submit Bukti: {formatWib(ord.proof_submitted_at)}
+                          </span>
+                        )}
+                        {ord.paid_at && (
+                          <span className="px-2 py-0.5 rounded bg-emerald-500/15 border border-emerald-500/40 text-emerald-200">
+                            ✅ ACC/Lunas: {formatWib(ord.paid_at)}
+                          </span>
+                        )}
                       </div>
 
                       {(ord.payer_note || ord.admin_note || ord.ai_summary) && (

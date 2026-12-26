@@ -668,8 +668,20 @@ export default function BillingPage() {
                       <span className="text-sm font-bold text-white">{ord.plan_name}</span>
                     </div>
                     <div className="text-xs text-slate-400">
-                      Total: <strong className="text-slate-200">{formatRupiah(ord.total_amount)}</strong> •{' '}
-                      {new Date(ord.created_at).toLocaleString('id-ID')}
+                      Total: <strong className="text-slate-200">{formatRupiah(ord.total_amount)}</strong>
+                    </div>
+                    <div className="flex flex-wrap items-center gap-2 text-[10px] font-mono text-slate-400">
+                      <span>🕒 Buat QRIS: {new Date(ord.created_at).toLocaleString('id-ID', { timeZone: 'Asia/Jakarta' })} WIB</span>
+                      {ord.proof_submitted_at && (
+                        <span className="text-cyan-300">
+                          • 📤 Submit Bukti: {new Date(ord.proof_submitted_at).toLocaleString('id-ID', { timeZone: 'Asia/Jakarta' })} WIB
+                        </span>
+                      )}
+                      {ord.paid_at && (
+                        <span className="text-emerald-300">
+                          • ✅ Lunas: {new Date(ord.paid_at).toLocaleString('id-ID', { timeZone: 'Asia/Jakarta' })} WIB
+                        </span>
+                      )}
                     </div>
                     {ord.admin_note && (
                       <div className="text-[11px] text-slate-300">Catatan: {ord.admin_note}</div>

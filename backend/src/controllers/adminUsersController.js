@@ -128,13 +128,13 @@ export const adminGetUsersOverview = asyncHandler(async (req, res) => {
       query(
         `SELECT po.id, po.order_code, po.user_id, po.plan_id, po.plan_name,
                 po.base_amount, po.unique_code, po.total_amount, po.payment_method,
-                po.status, po.payer_note, po.admin_note, po.paid_at, po.created_at,
+                po.status, po.payer_note, po.admin_note, po.proof_submitted_at, po.paid_at, po.created_at,
                 po.proof_image_data, po.ai_verdict, po.ai_score, po.ai_summary,
                 u.user_code, u.name AS user_name, u.email AS user_email
          FROM payment_orders po
          INNER JOIN users u ON u.id = po.user_id
          ORDER BY FIELD(po.status, 'waiting_verification', 'paid', 'pending', 'rejected', 'expired'),
-                  COALESCE(po.paid_at, po.created_at) DESC, po.id DESC
+                  COALESCE(po.paid_at, po.proof_submitted_at, po.created_at) DESC, po.id DESC
          LIMIT 50`
       ),
       query(`SELECT user_id, ai_paused, last_admin_reply_at, last_message_at FROM support_threads`),

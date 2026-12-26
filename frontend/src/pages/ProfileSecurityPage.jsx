@@ -1507,6 +1507,49 @@ export default function ProfileSecurityPage() {
                                 ? ` (Kode Unik +${ord.unique_code})`
                                 : ''}
                             </div>
+                            <div className="flex flex-wrap items-center gap-1.5 mt-1.5 text-[10px] font-mono">
+                              <span className="px-2 py-0.5 rounded bg-slate-900 border border-slate-700 text-slate-300">
+                                🕒 Buat QRIS:{' '}
+                                {ord.created_at
+                                  ? `${new Date(ord.created_at).toLocaleString('id-ID', {
+                                      timeZone: 'Asia/Jakarta',
+                                      day: '2-digit',
+                                      month: 'short',
+                                      hour: '2-digit',
+                                      minute: '2-digit',
+                                      second: '2-digit',
+                                    })} WIB`
+                                  : '-'}
+                              </span>
+                              {ord.proof_submitted_at && (
+                                <span className="px-2 py-0.5 rounded bg-cyan-500/15 border border-cyan-500/40 text-cyan-200">
+                                  📤 Submit Bukti:{' '}
+                                  {new Date(ord.proof_submitted_at).toLocaleString('id-ID', {
+                                    timeZone: 'Asia/Jakarta',
+                                    day: '2-digit',
+                                    month: 'short',
+                                    hour: '2-digit',
+                                    minute: '2-digit',
+                                    second: '2-digit',
+                                  })}{' '}
+                                  WIB
+                                </span>
+                              )}
+                              {ord.paid_at && (
+                                <span className="px-2 py-0.5 rounded bg-emerald-500/15 border border-emerald-500/40 text-emerald-200">
+                                  ✅ Lunas/ACC:{' '}
+                                  {new Date(ord.paid_at).toLocaleString('id-ID', {
+                                    timeZone: 'Asia/Jakarta',
+                                    day: '2-digit',
+                                    month: 'short',
+                                    hour: '2-digit',
+                                    minute: '2-digit',
+                                    second: '2-digit',
+                                  })}{' '}
+                                  WIB
+                                </span>
+                              )}
+                            </div>
                             {ord.payer_note && (
                               <div className="text-[11px] text-slate-400 mt-0.5">
                                 Catatan pengirim: {ord.payer_note}
@@ -2042,6 +2085,35 @@ export default function ProfileSecurityPage() {
                 <div className="text-xs text-slate-300 truncate mt-0.5">
                   {proofModalOrder.user_name} ({proofModalOrder.user_email}) • Rp{' '}
                   {Number(proofModalOrder.total_amount || 0).toLocaleString('id-ID')}
+                </div>
+                <div className="flex flex-wrap items-center gap-2 mt-1 text-[10px] font-mono">
+                  <span className="text-slate-300">
+                    🕒 Buat QRIS:{' '}
+                    {proofModalOrder.created_at
+                      ? `${new Date(proofModalOrder.created_at).toLocaleString('id-ID', {
+                          timeZone: 'Asia/Jakarta',
+                          day: '2-digit',
+                          month: 'short',
+                          hour: '2-digit',
+                          minute: '2-digit',
+                          second: '2-digit',
+                        })} WIB`
+                      : '-'}
+                  </span>
+                  {proofModalOrder.proof_submitted_at && (
+                    <span className="text-cyan-300">
+                      • 📤 Submit Bukti:{' '}
+                      {new Date(proofModalOrder.proof_submitted_at).toLocaleString('id-ID', {
+                        timeZone: 'Asia/Jakarta',
+                        day: '2-digit',
+                        month: 'short',
+                        hour: '2-digit',
+                        minute: '2-digit',
+                        second: '2-digit',
+                      })}{' '}
+                      WIB
+                    </span>
+                  )}
                 </div>
               </div>
               <button

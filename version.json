@@ -1,9 +1,18 @@
 {
-  "version": "8.5.0",
-  "codename": "User NP 5-Digit, Payment Ledger & Socket.IO AI Chat",
+  "version": "8.5.1",
+  "codename": "Order & Submit Timestamp Audit (WIB)",
   "engine": "BugScout Engine v8.5 + Socket.IO Real-time + Gemini AI Support",
   "releasedAt": "2026-12-26",
   "changelog": [
+    {
+      "version": "8.5.1",
+      "date": "2026-12-26",
+      "codename": "Order & Submit Timestamp Audit (WIB)",
+      "highlights": [
+        "Menyimpan kolom khusus proof_submitted_at pada transaksi pembayaran QRIS agar waktu user klik Kirim Konfirmasi tercatat akurat hingga detik (WIB).",
+        "Menampilkan badge timeline waktu lengkap (Jam Buat QRIS, Jam Submit Bukti, & Jam Lunas/ACC) di Antrean Verifikasi QRIS Admin, modal perbesar bukti bayar, daftar Pembayar Terakhir, serta hasil verifikasi AI Vision."
+      ]
+    },
     {
       "version": "8.5.0",
       "date": "2026-12-26",

@@ -429,6 +429,14 @@ Kembalikan HANYA JSON valid dengan struktur persis seperti ini (jangan teks lain
   let timeBeforeOrder = false;
   let timeDiffText = 'Jam pada struk tidak terbaca';
 
+  const orderClockWib = orderCreatedDate.toLocaleTimeString('id-ID', {
+    timeZone: 'Asia/Jakarta',
+    hour: '2-digit',
+    minute: '2-digit',
+    second: '2-digit',
+    hour12: false,
+  });
+
   if (detectedDate && detectedTime) {
     const receiptIso = `${detectedDate}T${detectedTime}+07:00`;
     const receiptTs = Date.parse(receiptIso);
@@ -441,11 +449,11 @@ Kembalikan HANYA JSON valid dengan struktur persis seperti ini (jangan teks lain
         timeAfterOrder = true;
         timeDiffText =
           diffMin >= 0
-            ? `${detectedTime} WIB (+${diffMin} mnt sesudah order dibuat)`
-            : `${detectedTime} WIB (sesuai waktu order dibuat)`;
+            ? `${detectedTime} WIB (Buat QRIS: ${orderClockWib} WIB, +${diffMin} mnt)`
+            : `${detectedTime} WIB (Buat QRIS: ${orderClockWib} WIB)`;
       } else if (diffMs < -180000) {
         timeBeforeOrder = true;
-        timeDiffText = `${detectedTime} WIB (${Math.abs(diffMin)} mnt SEBELUM order dibuat @ ${orderTimeWibText})`;
+        timeDiffText = `${detectedTime} WIB (${Math.abs(diffMin)} mnt SEBELUM buat QRIS @ ${orderClockWib} WIB)`;
       } else {
         timeDiffText = `${detectedTime} WIB (melebihi waktu sekarang)`;
       }

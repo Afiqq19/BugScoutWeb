@@ -166,7 +166,8 @@ export async function ensureAdminAccount() {
 
   // Tambahan kolom AI Verification & Anti-Duplikat Bukti pada payment_orders (idempotent)
   for (const [col, def, afterCol] of [
-    ['proof_sha256', 'VARCHAR(64) NULL DEFAULT NULL', 'proof_image_data'],
+    ['proof_submitted_at', 'DATETIME NULL DEFAULT NULL', 'proof_image_data'],
+    ['proof_sha256', 'VARCHAR(64) NULL DEFAULT NULL', 'proof_submitted_at'],
     ['ai_verdict', 'VARCHAR(24) NULL DEFAULT NULL', 'proof_sha256'],
     ['ai_score', 'TINYINT UNSIGNED NULL DEFAULT NULL', 'ai_verdict'],
     ['ai_summary', 'VARCHAR(500) NULL DEFAULT NULL', 'ai_score'],
@@ -200,7 +201,8 @@ export async function ensureAdminAccount() {
 
   // Tambahan kolom AI Verification & Anti-Duplikat Bukti pada payment_orders (idempotent)
   for (const [col, def, afterCol] of [
-    ['proof_sha256', 'VARCHAR(64) NULL DEFAULT NULL', 'proof_image_data'],
+    ['proof_submitted_at', 'DATETIME NULL DEFAULT NULL', 'proof_image_data'],
+    ['proof_sha256', 'VARCHAR(64) NULL DEFAULT NULL', 'proof_submitted_at'],
     ['ai_verdict', 'VARCHAR(24) NULL DEFAULT NULL', 'proof_sha256'],
     ['ai_score', 'TINYINT UNSIGNED NULL DEFAULT NULL', 'ai_verdict'],
     ['ai_summary', 'VARCHAR(500) NULL DEFAULT NULL', 'ai_score'],

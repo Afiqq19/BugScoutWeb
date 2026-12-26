@@ -77,7 +77,7 @@ export const getUserBillingOverview = asyncHandler(async (req, res) => {
     query(
       `SELECT id, order_code, plan_id, plan_name, base_amount, unique_code, total_amount,
               payment_method, status, payer_note, admin_note,
-              paid_at, expires_at, created_at
+              proof_submitted_at, paid_at, expires_at, created_at
        FROM payment_orders
        WHERE user_id = ?
        ORDER BY id DESC
@@ -281,6 +281,7 @@ export const confirmPaymentOrder = asyncHandler(async (req, res) => {
       `UPDATE payment_orders
        SET status = 'waiting_verification',
            proof_image_data = ?,
+           proof_submitted_at = NOW(),
            proof_sha256 = ?,
            ai_verdict = 'review',
            ai_score = 50,
@@ -300,7 +301,7 @@ export const confirmPaymentOrder = asyncHandler(async (req, res) => {
     const [updated] = await query(
       `SELECT id, order_code, plan_id, plan_name, base_amount, unique_code, total_amount,
               payment_method, status, payer_note, admin_note,
-              paid_at, expires_at, created_at
+              proof_submitted_at, paid_at, expires_at, created_at
        FROM payment_orders WHERE id = ? LIMIT 1`,
       [order.id]
     );
@@ -389,6 +390,7 @@ export const confirmPaymentOrder = asyncHandler(async (req, res) => {
     `UPDATE payment_orders
      SET status = 'waiting_verification',
          proof_image_data = ?,
+         proof_submitted_at = NOW(),
          proof_sha256 = ?,
          ai_verdict = ?,
          ai_score = ?,
