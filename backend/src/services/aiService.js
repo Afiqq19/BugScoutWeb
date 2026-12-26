@@ -5,11 +5,14 @@ async function callGemini(systemInstruction, userPrompt) {
   if (!env.ai.geminiApiKey) return null;
   const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(
     env.ai.geminiModel
-  )}:generateContent?key=${encodeURIComponent(env.ai.geminiApiKey)}`;
+  )}:generateContent`;
 
   const res = await fetch(endpoint, {
     method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
+    headers: {
+      'Content-Type': 'application/json',
+      'x-goog-api-key': env.ai.geminiApiKey,
+    },
     body: JSON.stringify({
       systemInstruction: { parts: [{ text: systemInstruction }] },
       contents: [{ role: 'user', parts: [{ text: userPrompt }] }],

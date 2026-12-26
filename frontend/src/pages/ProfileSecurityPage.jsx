@@ -1215,7 +1215,7 @@ export default function ProfileSecurityPage() {
                   placeholder={
                     billingPanel?.settings?.hasAiVisionKey
                       ? 'Biarkan kosong jika tetap memakai key aktif saat ini'
-                      : 'AIzaSy... (gratis dari aistudio.google.com)'
+                      : 'AQ... atau AIzaSy... (gratis dari aistudio.google.com)'
                   }
                   className="input-field py-2.5 text-xs font-mono"
                 />
