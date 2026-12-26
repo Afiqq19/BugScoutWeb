@@ -60,6 +60,7 @@ if (typeof window !== 'undefined') {
 }
 
 // Lazy-load tiap halaman agar ukuran bundle awal super kecil & loading HP/4G jauh lebih cepat!
+const LandingPage = lazyWithRetry(() => import('./pages/LandingPage.jsx'), 'landing');
 const AuthPage = lazyWithRetry(() => import('./pages/AuthPage.jsx'), 'auth');
 const DashboardPage = lazyWithRetry(() => import('./pages/DashboardPage.jsx'), 'dashboard');
 const TargetsAndScanPage = lazyWithRetry(() => import('./pages/TargetsAndScanPage.jsx'), 'targets');
@@ -195,8 +196,8 @@ export default function App() {
         <BrowserRouter>
           <Suspense fallback={<PageLoader fullScreen />}>
             <Routes>
-              {/* Login Pengguna (Publik - Akun Google) di root, /login, /auth */}
-              <Route path="/" element={<AuthPage portal="user" />} />
+              {/* Halaman Depan Publik (Landing Page SEO + Login Google khusus Pengguna) */}
+              <Route path="/" element={<LandingPage />} />
               <Route path="/login" element={<AuthPage portal="user" />} />
               <Route path="/auth" element={<AuthPage portal="user" />} />
               {/* Login Khusus Admin (Face ID / Password) di link terpisah */}

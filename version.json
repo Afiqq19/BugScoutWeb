@@ -1,9 +1,19 @@
 {
-  "version": "8.8.2",
-  "codename": "Modern Branded Legal Proof PDF & Watermark",
+  "version": "8.9.0",
+  "codename": "Public SEO Landing Page & Google Indexing Setup",
   "engine": "BugScout Engine v8.5 + Socket.IO Real-time + Gemini AI Support",
   "releasedAt": "2026-12-26",
   "changelog": [
+    {
+      "version": "8.9.0",
+      "date": "2026-12-26",
+      "codename": "Public SEO Landing Page & Google Indexing Setup",
+      "highlights": [
+        "Halaman depan publik baru (LandingPage) khusus untuk Pengguna di / (berisi Hero, 4 Fitur Utama, 3 Langkah Cara Kerja, Daftar Harga Paket QRIS, FAQ, Ketentuan & Privasi, dan kartu Login Google — tanpa tautan Admin).",
+        "Menambahkan Meta Tag SEO lengkap, Open Graph (bugscout-og.png), Schema.org SoftwareApplication JSON-LD, robots.txt, dan sitemap.xml di frontend.",
+        "Mengizinkan pengindeksan Google (X-Robots-Tag: index, follow) khusus di halaman depan publik (/) serta tetap mengunci ketat noindex untuk /admin-login, /api, dan area dashboard internal."
+      ]
+    },
     {
       "version": "8.8.2",
       "date": "2026-12-26",

@@ -1,0 +1,13 @@
+User-agent: *
+Allow: /$
+Allow: /assets/branding/
+Disallow: /api/
+Disallow: /storage/
+Disallow: /dashboard
+Disallow: /targets
+Disallow: /code-audit
+Disallow: /defense-guide
+Disallow: /billing
+Disallow: /help
+
+Sitemap: https://bugscout.xie.my.id/sitemap.xml

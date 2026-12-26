@@ -50,14 +50,23 @@ export function createApp() {
     })
   );
 
-  // Batasi izin perangkat browser (izinkan kamera hanya untuk domain sendiri demi Face ID)
-  // + X-Robots-Tag noindex agar mesin pencari (Google/Bing) tidak mengindeks konsol admin pribadi
-  app.use((_req, res, next) => {
+  // Batasi izin perangkat browser (kamera hanya domain sendiri demi Face ID)
+  // + X-Robots-Tag: izinkan indeks Google KHUSUS halaman publik (Landing Page /), kunci noindex di Admin, API & aplikasi internal!
+  app.use((req, res, next) => {
     res.setHeader(
       'Permissions-Policy',
       'camera=(self), microphone=(), geolocation=(), payment=(), usb=()'
     );
-    res.setHeader('X-Robots-Tag', 'noindex, nofollow, noarchive');
+    const p = req.path || '/';
+    const isPublicSeoPath =
+      p === '/' ||
+      p === '/robots.txt' ||
+      p === '/sitemap.xml' ||
+      p.startsWith('/assets/branding/');
+    res.setHeader(
+      'X-Robots-Tag',
+      isPublicSeoPath ? 'index, follow' : 'noindex, nofollow, noarchive'
+    );
     next();
   });
 
