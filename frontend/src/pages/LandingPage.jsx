@@ -1,6 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { Navigate, useNavigate } from 'react-router-dom';
-import { motion } from 'framer-motion';
 import {
   ShieldCheck,
   Crosshair,
@@ -16,7 +15,6 @@ import {
   Loader2,
   Zap,
   FileDown,
-  MessageSquare,
   X,
 } from 'lucide-react';
 import { useAuth } from '../context/AuthContext.jsx';
@@ -172,18 +170,19 @@ export default function LandingPage() {
   }
 
   return (
-    <div className="min-h-screen cyber-bg text-slate-100 relative overflow-x-hidden">
-      {/* Glow Background */}
+    <div className="min-h-screen cyber-bg text-slate-100 relative overflow-x-clip">
+      {/* Glow Hero Ringan (absolute agar tidak repaint saat scroll) */}
       <div
-        className="fixed inset-0 pointer-events-none"
+        aria-hidden="true"
+        className="absolute inset-x-0 top-0 h-[560px] pointer-events-none"
         style={{
           background:
-            'radial-gradient(ellipse 65% 45% at 15% 10%, rgba(34,211,238,0.12), transparent 60%), radial-gradient(ellipse 55% 45% at 85% 85%, rgba(16,185,129,0.10), transparent 60%)',
+            'radial-gradient(ellipse 65% 55% at 18% 12%, rgba(34,211,238,0.11), transparent 65%), radial-gradient(ellipse 50% 50% at 85% 25%, rgba(16,185,129,0.08), transparent 65%)',
         }}
       />
 
       {/* Public Navbar (Khusus Pengguna — tanpa tautan Admin) */}
-      <header className="sticky top-0 z-40 bg-slate-950/80 backdrop-blur-xl border-b border-slate-800/75">
+      <header className="sticky top-0 z-40 bg-slate-950/95 border-b border-slate-800/85">
         <div className="max-w-7xl mx-auto px-4 sm:px-8 h-16 flex items-center justify-between gap-4">
           <a href="#top" className="flex items-center gap-3 shrink-0">
             <img
@@ -229,12 +228,7 @@ export default function LandingPage() {
       <main id="top" className="relative z-10 max-w-7xl mx-auto px-4 sm:px-8 py-10 lg:py-16 space-y-20">
         {/* HERO SECTION + GOOGLE LOGIN CARD */}
         <section className="grid grid-cols-1 lg:grid-cols-12 gap-10 items-center">
-          <motion.div
-            initial={{ opacity: 0, y: 16 }}
-            animate={{ opacity: 1, y: 0 }}
-            transition={{ duration: 0.4 }}
-            className="lg:col-span-7 space-y-6"
-          >
+          <div className="lg:col-span-7 space-y-6">
             <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-cyan-500/15 border border-cyan-400/40 text-cyan-200 text-xs font-bold">
               <ShieldCheck className="h-4 w-4 text-cyan-300" />
               <span>BugScoutWeb {versionTag} • Platform Keamanan Website &amp; SAST AI</span>
@@ -270,18 +264,12 @@ export default function LandingPage() {
                 </div>
               ))}
             </div>
-          </motion.div>
+          </div>
 
           {/* Kartu Login Member Google (Di Halaman Depan agar praktis!) */}
-          <motion.div
-            ref={loginCardRef}
-            initial={{ opacity: 0, y: 18 }}
-            animate={{ opacity: 1, y: 0 }}
-            transition={{ duration: 0.45 }}
-            className="lg:col-span-5"
-          >
+          <div ref={loginCardRef} className="lg:col-span-5">
             <div className="neon-frame">
-              <div className="rounded-[1.2rem] bg-slate-950/95 backdrop-blur-xl p-6 sm:p-7 space-y-5">
+              <div className="rounded-[1.2rem] bg-slate-950 p-6 sm:p-7 space-y-5">
                 <div className="text-center space-y-2">
                   <img
                     src="/assets/branding/bugscout-icon.svg"
@@ -349,7 +337,7 @@ export default function LandingPage() {
                 </div>
               </div>
             </div>
-          </motion.div>
+          </div>
         </section>
 
         {/* FITUR UNGGULAN */}
@@ -584,7 +572,7 @@ export default function LandingPage() {
       {legalModal && (
         <div
           onClick={() => setLegalModal(null)}
-          className="fixed inset-0 z-50 bg-slate-950/85 backdrop-blur-md flex items-center justify-center p-4"
+          className="fixed inset-0 z-50 bg-slate-950/90 flex items-center justify-center p-4"
         >
           <div
             onClick={(e) => e.stopPropagation()}

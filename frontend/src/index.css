@@ -31,28 +31,25 @@
   }
 }
 
-/* Atmospheric Cyber Grid + Aurora Background */
+/* Atmospheric Cyber Grid + Aurora Background (tanpa background-attachment: fixed agar scroll 60fps mulus) */
 .cyber-bg {
   background-color: #030712;
   background-image:
-    radial-gradient(ellipse 70% 50% at 15% -10%, rgba(6, 182, 212, 0.16), transparent 60%),
-    radial-gradient(ellipse 60% 45% at 85% 0%, rgba(99, 102, 241, 0.14), transparent 55%),
-    radial-gradient(ellipse 50% 40% at 50% 100%, rgba(16, 185, 129, 0.08), transparent 60%),
-    linear-gradient(to right, rgba(148, 163, 184, 0.035) 1px, transparent 1px),
-    linear-gradient(to bottom, rgba(148, 163, 184, 0.035) 1px, transparent 1px);
-  background-size: 100% 100%, 100% 100%, 100% 100%, 40px 40px, 40px 40px;
-  background-attachment: fixed;
+    radial-gradient(ellipse 70% 50% at 15% 0%, rgba(6, 182, 212, 0.14), transparent 60%),
+    radial-gradient(ellipse 60% 45% at 85% 0%, rgba(99, 102, 241, 0.12), transparent 55%),
+    linear-gradient(to right, rgba(148, 163, 184, 0.03) 1px, transparent 1px),
+    linear-gradient(to bottom, rgba(148, 163, 184, 0.03) 1px, transparent 1px);
+  background-size: 100% 900px, 100% 900px, 40px 40px, 40px 40px;
+  background-repeat: no-repeat, no-repeat, repeat, repeat;
 }
 
-/* Premium Specular Glass Panel */
+/* Premium Specular Dark Panel (ringan tanpa GPU blur berlebih saat scroll) */
 .glass-panel {
-  background: linear-gradient(160deg, rgba(15, 23, 42, 0.82) 0%, rgba(9, 14, 28, 0.88) 100%);
-  backdrop-filter: blur(18px);
-  -webkit-backdrop-filter: blur(18px);
-  border: 1px solid rgba(148, 163, 184, 0.12);
+  background: linear-gradient(160deg, rgba(15, 23, 42, 0.94) 0%, rgba(9, 14, 28, 0.97) 100%);
+  border: 1px solid rgba(148, 163, 184, 0.14);
   box-shadow:
-    inset 0 1px 0 rgba(255, 255, 255, 0.07),
-    0 12px 32px -12px rgba(0, 0, 0, 0.65);
+    inset 0 1px 0 rgba(255, 255, 255, 0.06),
+    0 10px 24px -12px rgba(0, 0, 0, 0.6);
   border-radius: 1.15rem;
 }
 
