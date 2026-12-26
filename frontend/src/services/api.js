@@ -246,6 +246,16 @@ export const api = {
     });
   },
 
+  adminGetUserTermsProof(userId) {
+    return request(`/admin/users/${userId}/terms-proof`);
+  },
+
+  adminDownloadUserTermsProofPdf(userId) {
+    return request(`/admin/users/${userId}/terms-proof/pdf`, {
+      responseType: 'blob',
+    });
+  },
+
   // Admin: Manajemen Pengguna (NP), Pembayar Terakhir & Live Chat
   adminGetUsersNotifications() {
     return request('/admin/users/notifications');

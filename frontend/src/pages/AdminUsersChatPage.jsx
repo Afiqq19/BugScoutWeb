@@ -22,9 +22,13 @@ import {
   Wallet,
   Bug,
   AlertTriangle,
+  FileCheck2,
+  Download,
+  Scale,
 } from 'lucide-react';
 import { api } from '../services/api.js';
 import { getSupportSocket } from '../services/socketClient.js';
+import { PRIVACY_SECTIONS, TERMS_SECTIONS } from '../utils/legalContent.js';
 
 function formatRupiah(amount) {
   return `Rp ${Number(amount || 0).toLocaleString('id-ID')}`;
@@ -127,6 +131,12 @@ export default function AdminUsersChatPage() {
     sendChatReceipt: true,
   });
   const [savingManual, setSavingManual] = useState(false);
+
+  // Modal Bukti Hukum Persetujuan S&K Pengguna
+  const [termsProofModal, setTermsProofModal] = useState(null); // { loading, data }
+  const [downloadingProofPdf, setDownloadingProofPdf] = useState(false);
+  const [copiedProofText, setCopiedProofText] = useState(false);
+  const [togglingSuspend, setTogglingSuspend] = useState(false);
 
   const selectedUserIdRef = useRef(selectedUserId);
   selectedUserIdRef.current = selectedUserId;
@@ -615,6 +625,91 @@ export default function AdminUsersChatPage() {
     setTab('payments');
   }
 
+  async function openTermsProofModal(userId) {
+    setTermsProofModal({ loading: true, data: null });
+    setCopiedProofText(false);
+    try {
+      const res = await api.adminGetUserTermsProof(userId);
+      setTermsProofModal({ loading: false, data: res });
+    } catch (ex) {
+      setTermsProofModal(null);
+      setErr(ex.message);
+    }
+  }
+
+  async function handleDownloadProofPdf(userObj) {
+    if (!userObj || downloadingProofPdf) return;
+    setDownloadingProofPdf(true);
+    try {
+      const blob = await api.adminDownloadUserTermsProofPdf(userObj.id);
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = `BugScoutWeb-Bukti-Persetujuan-NP-${userObj.user_code || userObj.id}.pdf`;
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      URL.revokeObjectURL(url);
+    } catch (ex) {
+      setErr(ex.message);
+    } finally {
+      setDownloadingProofPdf(false);
+    }
+  }
+
+  function handleCopyProofText(proofData) {
+    if (!proofData?.user) return;
+    const u = proofData.user;
+    const scansText = proofData.recentScans?.length
+      ? proofData.recentScans
+          .slice(0, 8)
+          .map((s) => `- ${s.domain_url} (${formatWib(s.created_at)})`)
+          .join('\n')
+      : '- Belum ada riwayat scan URL.';
+
+    const txt = `BUKTI PERSETUJUAN SYARAT & KETENTUAN LAYANAN — BUGSCOUTWEB
+=============================================================
+Nama Pengguna       : ${u.name}
+Nomor Pengguna (NP) : ${u.user_code || '-'}
+Email Google        : ${u.email}
+Status Akun         : ${u.is_suspended ? 'NONAKTIF / DIBLOKIR ADMIN' : 'AKTIF'}
+
+REKAM JEJAK DIGITAL PERSETUJUAN ELEKTRONIK:
+Status Persetujuan  : ${u.terms_accepted_at ? 'SAH & DISETUJUI SECARA ELEKTRONIK' : 'BELUM MENYETUJUI'}
+Versi Ketentuan     : ${u.terms_version || '-'}
+Waktu Persetujuan   : ${formatWib(u.terms_accepted_at)}
+Alamat IP Pengguna  : ${u.terms_accepted_ip || proofData.auditLog?.ip_address || '-'}
+Browser / Perangkat : ${u.terms_user_agent || '-'}
+ID Audit Log Server : ${proofData.auditLog?.id ? `#${proofData.auditLog.id}` : '-'}
+Hash Integritas     : ${proofData.proofHash || '-'}
+
+RIWAYAT TARGET YANG DIPINDAI AKUN INI:
+${scansText}
+
+RINGKASAN KLAUSUL YANG DISETUJUI:
+Pengguna menyatakan secara sadar bahwa pemindaian URL/SAST hanya boleh dilakukan pada aset milik sendiri atau dengan izin tertulis sah, dilarang melakukan serangan/DDoS/pemindaian tanpa izin, memikul tanggung jawab hukum pribadi (termasuk UU ITE), serta menyetujui penonaktifan akun permanen bila terbukti melanggar.`;
+
+    navigator.clipboard?.writeText(txt);
+    setCopiedProofText(true);
+    setTimeout(() => setCopiedProofText(false), 2200);
+  }
+
+  async function handleToggleSuspendFromProof(userObj) {
+    if (!userObj || togglingSuspend) return;
+    setTogglingSuspend(true);
+    setErr(null);
+    try {
+      const nextSuspended = !userObj.is_suspended;
+      const res = await api.adminUpdateUserCredits(userObj.id, { isSuspended: nextSuspended });
+      setMsg(res.message);
+      await Promise.all([loadOverview(true), openTermsProofModal(userObj.id)]);
+    } catch (ex) {
+      setErr(ex.message);
+    } finally {
+      setTogglingSuspend(false);
+    }
+  }
+
   return (
     <div className={tab === 'chat' ? 'flex-1 min-h-0 flex flex-col gap-3' : 'space-y-5'}>
       {/* Header */}
@@ -844,16 +939,30 @@ export default function AdminUsersChatPage() {
                     </div>
 
                     {u.terms_accepted_at ? (
-                      <div className="text-[10px] font-mono text-emerald-300/90 flex items-center gap-1.5 flex-wrap">
+                      <div className="text-[10px] font-mono text-emerald-300/90 flex items-center gap-2 flex-wrap">
                         <span>
                           ✓ Bukti S&amp;K Disetujui ({u.terms_version || 'v1'}) •{' '}
                           {formatWib(u.terms_accepted_at)}
                         </span>
                         {u.terms_accepted_ip && <span>• IP: {u.terms_accepted_ip}</span>}
+                        <button
+                          type="button"
+                          onClick={() => openTermsProofModal(u.id)}
+                          className="inline-flex items-center gap-1 px-2 py-0.5 rounded bg-emerald-500/15 border border-emerald-400/45 text-emerald-200 hover:bg-emerald-500/30 font-sans font-bold transition"
+                        >
+                          <FileCheck2 className="h-3 w-3" /> Lihat / Cetak Bukti S&amp;K
+                        </button>
                       </div>
                     ) : (
-                      <div className="text-[10px] font-mono text-amber-300/80">
-                        ⚠ Belum mencentang Syarat &amp; Ketentuan Layanan
+                      <div className="text-[10px] font-mono text-amber-300/80 flex items-center gap-2 flex-wrap">
+                        <span>⚠ Belum mencentang Syarat &amp; Ketentuan Layanan</span>
+                        <button
+                          type="button"
+                          onClick={() => openTermsProofModal(u.id)}
+                          className="inline-flex items-center gap-1 px-2 py-0.5 rounded bg-slate-800 border border-slate-700 text-slate-300 hover:border-cyan-400 font-sans font-bold transition"
+                        >
+                          <FileCheck2 className="h-3 w-3" /> Lihat Status S&amp;K
+                        </button>
                       </div>
                     )}
 
@@ -1830,6 +1939,252 @@ export default function AdminUsersChatPage() {
               </button>
             </div>
           </form>
+        </div>
+      )}
+
+      {/* MODAL BUKTI HUKUM PERSETUJUAN S&K PENGGUNA (UNTUK ADMIN) */}
+      {termsProofModal && (
+        <div
+          onClick={() => setTermsProofModal(null)}
+          className="fixed inset-0 z-[65] bg-slate-950/90 backdrop-blur-md flex items-center justify-center p-4"
+        >
+          <div
+            onClick={(e) => e.stopPropagation()}
+            className="glass-panel w-full max-w-3xl max-h-[92vh] border-cyan-500/45 shadow-2xl flex flex-col overflow-hidden"
+          >
+            <div className="px-5 py-4 bg-slate-900/95 border-b border-slate-800 flex items-center justify-between gap-3">
+              <div className="flex items-center gap-2.5 min-w-0">
+                <div className="p-2 rounded-xl bg-emerald-500/15 border border-emerald-400/40 text-emerald-300 shrink-0">
+                  <Scale className="h-5 w-5" />
+                </div>
+                <div className="min-w-0">
+                  <h3 className="text-base font-extrabold text-white truncate">
+                    Surat Bukti Persetujuan Syarat &amp; Ketentuan Layanan
+                  </h3>
+                  <p className="text-[11px] text-slate-400 truncate">
+                    Dokumen Audit Trail Resmi Pengelola BugScoutWeb (Penyesuaian Identitas Member)
+                  </p>
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={() => setTermsProofModal(null)}
+                className="btn-secondary text-xs py-1.5 px-3 shrink-0"
+              >
+                ✕ Tutup
+              </button>
+            </div>
+
+            {termsProofModal.loading ? (
+              <div className="p-12 flex items-center justify-center gap-2 text-xs text-slate-400">
+                <Loader2 className="h-5 w-5 animate-spin text-cyan-400" />
+                Memuat bukti persetujuan &amp; audit log pengguna...
+              </div>
+            ) : termsProofModal.data?.user ? (
+              <>
+                <div className="p-5 overflow-y-auto space-y-4 text-xs">
+                  {/* Identitas + Bukti Elektronik */}
+                  <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+                    <div className="rounded-xl bg-slate-950/85 border border-cyan-500/35 p-4 space-y-1.5">
+                      <div className="text-[11px] font-bold uppercase tracking-wider text-cyan-300">
+                        Identitas Akun Member
+                      </div>
+                      <div>
+                        <span className="text-slate-400">Nama:</span>{' '}
+                        <strong className="text-white">{termsProofModal.data.user.name}</strong>
+                      </div>
+                      <div>
+                        <span className="text-slate-400">Nomor Pengguna (NP):</span>{' '}
+                        <strong className="font-mono text-cyan-300">
+                          {termsProofModal.data.user.user_code || '-'}
+                        </strong>
+                      </div>
+                      <div>
+                        <span className="text-slate-400">Email Google:</span>{' '}
+                        <strong className="font-mono text-slate-200">
+                          {termsProofModal.data.user.email}
+                        </strong>
+                      </div>
+                      <div>
+                        <span className="text-slate-400">Status Akun:</span>{' '}
+                        <strong
+                          className={
+                            termsProofModal.data.user.is_suspended
+                              ? 'text-rose-300'
+                              : 'text-emerald-300'
+                          }
+                        >
+                          {termsProofModal.data.user.is_suspended ? 'NONAKTIF / DIBLOKIR' : 'AKTIF'}
+                        </strong>
+                      </div>
+                    </div>
+
+                    <div className="rounded-xl bg-slate-950/85 border border-emerald-500/35 p-4 space-y-1.5">
+                      <div className="text-[11px] font-bold uppercase tracking-wider text-emerald-300">
+                        Bukti Digital Persetujuan
+                      </div>
+                      <div>
+                        <span className="text-slate-400">Status:</span>{' '}
+                        <strong
+                          className={
+                            termsProofModal.data.user.terms_accepted_at
+                              ? 'text-emerald-300'
+                              : 'text-amber-300'
+                          }
+                        >
+                          {termsProofModal.data.user.terms_accepted_at
+                            ? '✓ DISETUJUI SECARA ELEKTRONIK'
+                            : 'BELUM MENYETUJUI'}
+                        </strong>
+                      </div>
+                      <div>
+                        <span className="text-slate-400">Waktu WIB:</span>{' '}
+                        <span className="font-mono text-slate-200">
+                          {formatWib(termsProofModal.data.user.terms_accepted_at)}
+                        </span>
+                      </div>
+                      <div>
+                        <span className="text-slate-400">Versi Ketentuan:</span>{' '}
+                        <span className="font-mono text-cyan-200">
+                          {termsProofModal.data.user.terms_version || '-'}
+                        </span>
+                      </div>
+                      <div>
+                        <span className="text-slate-400">IP Pengguna:</span>{' '}
+                        <span className="font-mono text-slate-200">
+                          {termsProofModal.data.user.terms_accepted_ip ||
+                            termsProofModal.data.auditLog?.ip_address ||
+                            '-'}
+                        </span>
+                      </div>
+                      <div>
+                        <span className="text-slate-400">Audit Log ID:</span>{' '}
+                        <span className="font-mono text-slate-200">
+                          {termsProofModal.data.auditLog?.id
+                            ? `#${termsProofModal.data.auditLog.id}`
+                            : '-'}
+                        </span>
+                      </div>
+                    </div>
+                  </div>
+
+                  {/* User Agent & SHA-256 Proof Hash */}
+                  <div className="rounded-xl bg-slate-950/75 border border-slate-800 p-3.5 space-y-1 font-mono text-[11px] text-slate-300 break-all">
+                    <div>
+                      <span className="text-slate-500">Perangkat / Browser:</span>{' '}
+                      {termsProofModal.data.user.terms_user_agent || '-'}
+                    </div>
+                    <div>
+                      <span className="text-slate-500">Checksum Integritas SHA-256:</span>{' '}
+                      <span className="text-cyan-300">{termsProofModal.data.proofHash}</span>
+                    </div>
+                  </div>
+
+                  {/* Riwayat Target Scan User Ini */}
+                  <div className="rounded-xl bg-slate-950/75 border border-slate-800 p-4 space-y-2">
+                    <div className="font-bold text-white">
+                      Riwayat Target URL yang Pernah Dipindai Akun Ini (
+                      {termsProofModal.data.recentScans?.length || 0})
+                    </div>
+                    {!termsProofModal.data.recentScans?.length ? (
+                      <div className="text-slate-400">
+                        Akun ini belum pernah menjalankan pemindaian website.
+                      </div>
+                    ) : (
+                      <div className="max-h-36 overflow-y-auto divide-y divide-slate-800/80 font-mono text-[11px]">
+                        {termsProofModal.data.recentScans.map((sc) => (
+                          <div
+                            key={sc.id}
+                            className="py-1.5 flex flex-wrap items-center justify-between gap-2"
+                          >
+                            <span className="text-cyan-300">{sc.domain_url}</span>
+                            <span className="text-slate-400">
+                              {String(sc.scan_mode || 'quick').toUpperCase()} • {sc.status} •{' '}
+                              {formatWib(sc.created_at)}
+                            </span>
+                          </div>
+                        ))}
+                      </div>
+                    )}
+                  </div>
+
+                  {/* Pasal Lengkap yang Disetujui */}
+                  <div className="rounded-xl bg-slate-900/70 border border-slate-800 p-4 space-y-2.5">
+                    <div className="font-bold text-emerald-300">
+                      Isi Syarat, Ketentuan Hukum &amp; Kebijakan Privasi yang Disetujui Akun Ini:
+                    </div>
+                    {TERMS_SECTIONS.map((sec) => (
+                      <div key={sec.id} className="space-y-1">
+                        <div className="font-semibold text-white">{sec.title}</div>
+                        <ul className="list-disc pl-5 space-y-0.5 text-slate-300">
+                          {sec.points.map((pt, i) => (
+                            <li key={i}>{pt}</li>
+                          ))}
+                        </ul>
+                      </div>
+                    ))}
+                    <div className="pt-2 border-t border-slate-800 space-y-1.5">
+                      <div className="font-semibold text-emerald-300">Kebijakan Privasi:</div>
+                      {PRIVACY_SECTIONS.map((ps) => (
+                        <div key={ps.id} className="text-slate-300">
+                          <strong>{ps.title}:</strong> {ps.points.join(' ')}
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+                </div>
+
+                {/* Action Bar */}
+                <div className="px-5 py-3.5 bg-slate-900/95 border-t border-slate-800 flex flex-wrap items-center justify-between gap-2">
+                  <button
+                    type="button"
+                    disabled={togglingSuspend}
+                    onClick={() => handleToggleSuspendFromProof(termsProofModal.data.user)}
+                    className={
+                      termsProofModal.data.user.is_suspended
+                        ? 'btn-primary text-xs py-2 px-3.5'
+                        : 'btn-danger text-xs py-2 px-3.5'
+                    }
+                  >
+                    <Ban className="h-3.5 w-3.5" />
+                    {togglingSuspend
+                      ? 'Memproses...'
+                      : termsProofModal.data.user.is_suspended
+                      ? 'Aktifkan Kembali Akun'
+                      : 'Nonaktifkan Akun Ini Sekarang'}
+                  </button>
+
+                  <div className="flex flex-wrap items-center gap-2">
+                    <button
+                      type="button"
+                      onClick={() => handleCopyProofText(termsProofModal.data)}
+                      className="btn-secondary text-xs py-2 px-3.5"
+                    >
+                      {copiedProofText ? (
+                        <>
+                          <Check className="h-3.5 w-3.5 text-emerald-300" /> Teks Bukti Disalin!
+                        </>
+                      ) : (
+                        <>
+                          <Copy className="h-3.5 w-3.5" /> Salin Teks Bukti (Kirim ke Pelapor)
+                        </>
+                      )}
+                    </button>
+
+                    <button
+                      type="button"
+                      disabled={downloadingProofPdf}
+                      onClick={() => handleDownloadProofPdf(termsProofModal.data.user)}
+                      className="btn-primary text-xs py-2 px-4"
+                    >
+                      <Download className="h-3.5 w-3.5" />
+                      {downloadingProofPdf ? 'Membuat PDF...' : 'Download PDF Bukti Resmi'}
+                    </button>
+                  </div>
+                </div>
+              </>
+            ) : null}
+          </div>
         </div>
       )}
 

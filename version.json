@@ -1,9 +1,18 @@
 {
-  "version": "8.7.3",
-  "codename": "Indonesian Chunk Reload & Stale Module Guard",
+  "version": "8.8.0",
+  "codename": "Admin Legal Consent Certificate & PDF Proof",
   "engine": "BugScout Engine v8.5 + Socket.IO Real-time + Gemini AI Support",
   "releasedAt": "2026-12-26",
   "changelog": [
+    {
+      "version": "8.8.0",
+      "date": "2026-12-26",
+      "codename": "Admin Legal Consent Certificate & PDF Proof",
+      "highlights": [
+        "Admin kini dapat melihat Surat Bukti Persetujuan Syarat & Ketentuan Layanan milik setiap pengguna secara lengkap (Nama, NP 5 Digit, Email Google, Waktu Persetujuan WIB, Alamat IP, Perangkat/Browser, ID Audit Log, Checksum SHA-256, serta daftar target URL yang pernah dipindai akun tersebut).",
+        "Menambahkan tombol Download PDF Bukti Resmi (pdfkit), Salin Teks Bukti siap kirim ke pihak pelapor, serta tombol 1-klik Nonaktifkan Akun Permanen langsung dari jendela bukti persetujuan."
+      ]
+    },
     {
       "version": "8.7.3",
       "date": "2026-12-26",

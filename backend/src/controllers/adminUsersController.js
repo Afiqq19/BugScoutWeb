@@ -22,6 +22,7 @@ import {
   setChatAiGloballyEnabled,
 } from '../services/chatSocketService.js';
 import { generateUniqueUserCode } from '../services/userCodeService.js';
+import { generateTermsProofPdfBuffer } from '../services/termsProofPdfService.js';
 
 // ================= ENDPOINT MEMBER (LIVE CHAT & NP) =================
 
@@ -130,7 +131,7 @@ export const adminGetUsersOverview = asyncHandler(async (req, res) => {
     query(
       `SELECT id, name, username, user_code, email, role, is_suspended, avatar_url,
               scan_credits, audit_credits, defense_access, active_plan, plan_expires_at,
-              terms_accepted_at, terms_version, terms_accepted_ip,
+              terms_accepted_at, terms_version, terms_accepted_ip, terms_user_agent,
               scan_quota_daily, created_at
        FROM users
        WHERE role != 'admin'
@@ -214,6 +215,7 @@ export const adminGetUsersOverview = asyncHandler(async (req, res) => {
         terms_accepted_at: synced.terms_accepted_at || null,
         terms_version: synced.terms_version || null,
         terms_accepted_ip: synced.terms_accepted_ip || null,
+        terms_user_agent: synced.terms_user_agent || null,
         scan_quota_daily: Number(synced.scan_quota_daily || 30),
         created_at: synced.created_at,
         unread_count: unreadMap.get(Number(u.id)) || 0,
@@ -806,4 +808,86 @@ export const adminUpdateBugReport = asyncHandler(async (req, res) => {
     message: `Laporan #${existing.report_code} diperbarui menjadi "${status.toUpperCase()}".`,
     report: updated,
   });
+});
+
+// ================= BUKTI HUKUM PERSETUJUAN S&K PENGGUNA (ADMIN AUDIT) =================
+
+async function fetchUserTermsProofData(targetUserId) {
+  const userRows = await query(
+    `SELECT id, name, user_code, email, role, is_suspended, google_sub,
+            terms_accepted_at, terms_version, terms_accepted_ip, terms_user_agent, created_at
+     FROM users
+     WHERE id = ? AND role != 'admin'
+     LIMIT 1`,
+    [Number(targetUserId)]
+  );
+  if (!userRows.length) {
+    throw new AppError('Pengguna tidak ditemukan.', 404, 'USER_NOT_FOUND');
+  }
+  const user = {
+    ...userRows[0],
+    is_suspended: Boolean(userRows[0].is_suspended),
+    has_google_sub: Boolean(userRows[0].google_sub),
+  };
+  delete user.google_sub;
+
+  const [auditRows, scanRows] = await Promise.all([
+    query(
+      `SELECT id, action, details_json, ip_address, created_at
+       FROM audit_logs
+       WHERE user_id = ? AND action = 'TERMS_PRIVACY_ACCEPTED'
+       ORDER BY id DESC
+       LIMIT 1`,
+      [user.id]
+    ),
+    query(
+      `SELECT sj.id, t.domain_url, sj.scan_mode, sj.status, sj.created_at
+       FROM scan_jobs sj
+       INNER JOIN targets t ON t.id = sj.target_id
+       WHERE t.user_id = ?
+       ORDER BY sj.id DESC
+       LIMIT 20`,
+      [user.id]
+    ).catch(() => []),
+  ]);
+
+  const auditLog = auditRows[0] || null;
+  const acceptedIso = user.terms_accepted_at
+    ? new Date(user.terms_accepted_at).toISOString()
+    : 'NOT_ACCEPTED';
+  const proofHash = crypto
+    .createHash('sha256')
+    .update(
+      `${user.id}|${user.user_code || ''}|${user.email}|${user.terms_version || ''}|${acceptedIso}|${
+        user.terms_accepted_ip || ''
+      }`
+    )
+    .digest('hex')
+    .toUpperCase();
+
+  return {
+    user,
+    auditLog,
+    recentScans: scanRows,
+    proofHash,
+  };
+}
+
+export const adminGetUserTermsProof = asyncHandler(async (req, res) => {
+  const data = await fetchUserTermsProofData(req.params.id);
+  res.json({
+    success: true,
+    ...data,
+  });
+});
+
+export const adminDownloadUserTermsProofPdf = asyncHandler(async (req, res) => {
+  const data = await fetchUserTermsProofData(req.params.id);
+  const pdfBuffer = await generateTermsProofPdfBuffer(data);
+  const fileCode = data.user.user_code || data.user.id;
+  const filename = `BugScoutWeb-Bukti-Persetujuan-NP-${fileCode}.pdf`;
+
+  res.setHeader('Content-Type', 'application/pdf');
+  res.setHeader('Content-Disposition', `attachment; filename="${filename}"`);
+  res.send(pdfBuffer);
 });
