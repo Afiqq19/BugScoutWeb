@@ -10,13 +10,14 @@ import {
   saveLocalCodeAudit,
   scanSourceCode,
 } from '../controllers/codeAuditController.js';
-import { requireAuth } from '../middleware/authMiddleware.js';
+import { requireAuth, requireRole } from '../middleware/authMiddleware.js';
 
 const router = Router();
 
 router.use(requireAuth);
-router.get('/workspaces', getWorkspaces);
-router.post('/scan', scanSourceCode);
+// Hanya Admin pemilik server MSS yang boleh mengakses /var/www server
+router.get('/workspaces', requireRole('admin'), getWorkspaces);
+router.post('/scan', requireRole('admin'), scanSourceCode);
 router.post('/check-cve', checkDependencyCves);
 router.post('/save-local', saveLocalCodeAudit);
 router.get('/history', listCodeAuditHistory);

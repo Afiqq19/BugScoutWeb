@@ -12,8 +12,10 @@ import {
   CalendarClock,
   FileCode2,
   ShieldCheck,
+  CreditCard,
 } from 'lucide-react';
 import { api } from '../services/api.js';
+import { useAuth } from '../context/AuthContext.jsx';
 import MetricCard from '../components/common/MetricCard.jsx';
 import GradeBadge from '../components/common/GradeBadge.jsx';
 import StatusBadge from '../components/common/StatusBadge.jsx';
@@ -22,11 +24,13 @@ import SecurityTrendChart from '../components/charts/SecurityTrendChart.jsx';
 import CyberGlobeCanvas from '../components/visuals/CyberGlobeCanvas.jsx';
 
 export default function DashboardPage() {
+  const { user, refreshProfile } = useAuth();
   const [data, setData] = useState(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
 
   useEffect(() => {
+    refreshProfile().catch(() => {});
     api
       .getDashboardOverview()
       .then(setData)
@@ -101,20 +105,61 @@ export default function DashboardPage() {
               </Link>
               <Link to="/defense-guide" className="btn-secondary border-emerald-500/35 text-emerald-200">
                 <ShieldCheck className="h-4 w-4 text-emerald-400" />
-                Cara Menangani Celah
+                Penanganan Celah
               </Link>
-              <Link to="/bot" className="btn-secondary">
-                <Bot className="h-4 w-4 text-emerald-400" />
-                Bot & Uji Login
-              </Link>
-              <Link to="/profile" className="btn-secondary">
-                <UserCog className="h-4 w-4 text-indigo-400" />
-                Keamanan Sistem
-              </Link>
+              {user?.role === 'admin' ? (
+                <>
+                  <Link to="/bot" className="btn-secondary">
+                    <Bot className="h-4 w-4 text-emerald-400" />
+                    Bot & Uji Login
+                  </Link>
+                  <Link to="/profile" className="btn-secondary">
+                    <UserCog className="h-4 w-4 text-indigo-400" />
+                    Keamanan &amp; QRIS
+                  </Link>
+                </>
+              ) : (
+                <Link to="/billing" className="btn-secondary border-amber-500/40 text-amber-200">
+                  <CreditCard className="h-4 w-4 text-amber-300" />
+                  Beli Paket / Bayar QRIS
+                </Link>
+              )}
             </div>
           </div>
         </div>
       </div>
+
+      {/* Banner Kuota Khusus Pengguna Google */}
+      {user?.role !== 'admin' && (
+        <div className="glass-panel p-4 sm:p-5 border-cyan-500/30 flex flex-col md:flex-row md:items-center justify-between gap-4">
+          <div className="space-y-1">
+            <div className="text-xs font-bold uppercase tracking-wider text-cyan-300 flex items-center gap-1.5">
+              <CreditCard className="h-3.5 w-3.5" />
+              Status Paket &amp; Kuota Akun Anda ({user?.email})
+            </div>
+            <div className="text-xs text-slate-300 flex flex-wrap items-center gap-3 pt-0.5">
+              <span>
+                Scan Website: <strong className="text-white">{user?.scan_credits ?? 0}x</strong>
+              </span>
+              <span>•</span>
+              <span>
+                Audit Kodingan: <strong className="text-white">{user?.audit_credits ?? 0}x</strong>
+              </span>
+              <span>•</span>
+              <span>
+                Penanganan Celah &amp; PDF Gabungan:{' '}
+                <strong className={user?.defense_access ? 'text-emerald-300' : 'text-amber-300'}>
+                  {user?.defense_access ? 'Aktif' : 'Belum Dibuka'}
+                </strong>
+              </span>
+            </div>
+          </div>
+          <Link to="/billing" className="btn-primary text-xs shrink-0">
+            <CreditCard className="h-4 w-4" />
+            Isi Kuota / Beli Paket QRIS
+          </Link>
+        </div>
+      )}
 
       {/* Kartu Metrik */}
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">

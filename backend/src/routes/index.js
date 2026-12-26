@@ -12,6 +12,7 @@ import aiRoutes from './aiRoutes.js';
 import scheduleRoutes from './scheduleRoutes.js';
 import auditRoutes from './auditRoutes.js';
 import codeAuditRoutes from './codeAuditRoutes.js';
+import billingRoutes from './billingRoutes.js';
 
 const router = Router();
 
@@ -67,5 +68,6 @@ router.use('/ai', aiRoutes);
 router.use('/schedules', scheduleRoutes);
 router.use('/audit', auditRoutes);
 router.use('/code-audit', codeAuditRoutes);
+router.use('/billing', billingRoutes);
 
 export default router;

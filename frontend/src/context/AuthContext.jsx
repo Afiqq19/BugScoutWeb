@@ -51,6 +51,15 @@ export function AuthProvider({ children }) {
     return res;
   }
 
+  async function loginWithGoogle(credential) {
+    clearAuthStorage();
+    const res = await api.loginWithGoogle(credential);
+    localStorage.setItem('bugscout_token', res.token);
+    setUser(res.user);
+    setQuota(res.quota || null);
+    return res;
+  }
+
   function logout() {
     clearAuthStorage();
     setUser(null);
@@ -66,7 +75,18 @@ export function AuthProvider({ children }) {
 
   return (
     <AuthContext.Provider
-      value={{ user, quota, loading, login, loginWithFace, logout, refreshProfile, setUser, setQuota }}
+      value={{
+        user,
+        quota,
+        loading,
+        login,
+        loginWithFace,
+        loginWithGoogle,
+        logout,
+        refreshProfile,
+        setUser,
+        setQuota,
+      }}
     >
       {children}
     </AuthContext.Provider>

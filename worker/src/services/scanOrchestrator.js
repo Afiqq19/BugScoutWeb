@@ -198,6 +198,7 @@ export async function executeScanJob({ scanJobId, notifyChannel = 'email' }) {
       try {
         const botResult = await runPlaywrightAuthenticatedCrawl({
           scanJobId,
+          userId: job.user_id,
           startUrl: finalUrl,
           allowedHost,
           credentials: decryptedCredentials,

@@ -83,6 +83,60 @@ export const api = {
     });
   },
 
+  loginWithGoogle(credential) {
+    return request('/auth/google', {
+      method: 'POST',
+      body: JSON.stringify({ credential }),
+    });
+  },
+
+  getPublicBillingConfig() {
+    return request('/billing/public-config');
+  },
+
+  getBillingOverview() {
+    return request('/billing/overview');
+  },
+
+  createPaymentOrder(planId) {
+    return request('/billing/orders', {
+      method: 'POST',
+      body: JSON.stringify({ planId }),
+    });
+  },
+
+  confirmPaymentOrder(orderId, payload) {
+    return request(`/billing/orders/${orderId}/confirm`, {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    });
+  },
+
+  adminGetBillingPanel() {
+    return request('/billing/admin/panel');
+  },
+
+  adminUpdateBillingSettings(payload) {
+    return request('/billing/admin/settings', {
+      method: 'PUT',
+      body: JSON.stringify(payload),
+    });
+  },
+
+  adminApproveOrder(orderId, adminNote = '') {
+    return request(`/billing/admin/orders/${orderId}/approve`, {
+      method: 'POST',
+      body: JSON.stringify({ adminNote }),
+    });
+  },
+
+  adminRejectOrder(orderId, adminNote = '') {
+    return request(`/billing/admin/orders/${orderId}/reject`, {
+      method: 'POST',
+      body: JSON.stringify({ adminNote }),
+    });
+  },
+
   getFaceStatus() {
     return request('/auth/face-status');
   },

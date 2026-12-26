@@ -31,6 +31,7 @@ import {
  */
 export async function runPlaywrightAuthenticatedCrawl({
   scanJobId,
+  userId = null,
   startUrl,
   allowedHost,
   credentials = null,
@@ -44,7 +45,10 @@ export async function runPlaywrightAuthenticatedCrawl({
 }) {
   const findings = [];
   const screenshots = [];
-  const screenshotDir = path.join(env.storageDir, 'screenshots', String(scanJobId));
+  const userBucket = userId ? `user_${userId}` : null;
+  const screenshotDir = userBucket
+    ? path.join(env.storageDir, 'screenshots', userBucket, String(scanJobId))
+    : path.join(env.storageDir, 'screenshots', String(scanJobId));
   await fs.mkdir(screenshotDir, { recursive: true });
 
   const deadline = Date.now() + maxTotalMs;
@@ -258,7 +262,9 @@ export async function runPlaywrightAuthenticatedCrawl({
         shotCounter += 1;
         const fileName = `page-${String(shotCounter).padStart(2, '0')}.png`;
         const absFilePath = path.join(screenshotDir, fileName);
-        const relFilePath = path.join('screenshots', String(scanJobId), fileName);
+        const relFilePath = userBucket
+          ? path.join('screenshots', userBucket, String(scanJobId), fileName)
+          : path.join('screenshots', String(scanJobId), fileName);
 
         const shotOk = await page
           .screenshot({ path: absFilePath, fullPage: false, animations: 'disabled', timeout: 7000 })

@@ -1,9 +1,20 @@
 {
-  "version": "7.0.3",
-  "codename": "Human-Friendly Scan Error Messages",
-  "engine": "BugScout Engine v7.0 + SAST v7 + Bot v6",
-  "releasedAt": "2026-12-25",
+  "version": "8.0.0",
+  "codename": "Multi-User Google & QRIS SaaS Suite",
+  "engine": "BugScout Engine v8.0 + Google OAuth + QRIS Billing",
+  "releasedAt": "2026-12-26",
   "changelog": [
+    {
+      "version": "8.0.0",
+      "date": "2026-12-26",
+      "codename": "Multi-User Google & QRIS SaaS Suite",
+      "highlights": [
+        "Portal Pengguna Umum via Akun Google (OAuth 2.0): setiap pengguna mendapat ruang data & folder screenshot pribadi terisolasi (storage/screenshots/user_<id>/).",
+        "Menu Khusus Pengguna (4 Menu Rapi): Dashboard, Scan Website (URL), Audit Kodingan Lokal (SAST tanpa akses /var/www server), & Penanganan Celah + Riwayat.",
+        "4 Paket Layanan Berbayar QRIS: Scan Website Rp 5.000/1x, Audit Kodingan Rp 10.000/1x, Paket Komplit Rp 15.000/1 proyek, & Paket Komplit Pro Rp 49.000/bulan.",
+        "Checkout QRIS Kode Unik + Upload Bukti Bayar + Panel Admin 'QRIS & Pembayaran' untuk upload QRIS, isi Google Client ID, & ACC 1-klik (siap Webhook Payment Gateway Midtrans/Tripay)."
+      ]
+    },
     {
       "version": "7.0.3",
       "date": "2026-12-25",

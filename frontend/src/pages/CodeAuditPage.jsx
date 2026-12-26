@@ -1,4 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
+import { Link } from 'react-router-dom';
 import {
   FileCode2,
   FolderOpen,
@@ -24,8 +25,10 @@ import {
   GitCompare,
   Copy,
   Check,
+  CreditCard,
 } from 'lucide-react';
 import { api } from '../services/api.js';
+import { useAuth } from '../context/AuthContext.jsx';
 import {
   LOCAL_SAST_RULES,
   buildLocalMasterPrompt,
@@ -43,7 +46,9 @@ import CodeSnippetBox from '../components/common/CodeSnippetBox.jsx';
 import AiFixPromptBox from '../components/scan/AiFixPromptBox.jsx';
 
 export default function CodeAuditPage() {
-  const [sourceMode, setSourceMode] = useState('server'); // 'server' | 'local' | 'history'
+  const { user, refreshProfile } = useAuth();
+  const isAdmin = user?.role === 'admin';
+  const [sourceMode, setSourceMode] = useState(isAdmin ? 'server' : 'local'); // 'server' | 'local' | 'history'
   const [workspaces, setWorkspaces] = useState([]);
   const [baseDir, setBaseDir] = useState('/var/www');
   const [projectPath, setProjectPath] = useState('');
@@ -86,16 +91,20 @@ export default function CodeAuditPage() {
   }
 
   useEffect(() => {
-    api
-      .getCodeAuditWorkspaces()
-      .then((res) => {
-        setWorkspaces(res.workspaces || []);
-        if (res.baseDir) setBaseDir(res.baseDir);
-        if (res.currentProject) setProjectPath(res.currentProject);
-      })
-      .catch(() => {});
+    if (isAdmin) {
+      api
+        .getCodeAuditWorkspaces()
+        .then((res) => {
+          setWorkspaces(res.workspaces || []);
+          if (res.baseDir) setBaseDir(res.baseDir);
+          if (res.currentProject) setProjectPath(res.currentProject);
+        })
+        .catch(() => {});
+    } else {
+      setSourceMode((m) => (m === 'server' ? 'local' : m));
+    }
     loadHistory();
-  }, []);
+  }, [isAdmin]);
 
   async function runWithDeepProgress(scanPromiseFn) {
     const startTs = Date.now();
@@ -202,13 +211,10 @@ export default function CodeAuditPage() {
     };
     delete enriched.extractedDependencies;
 
-    // 2. Simpan riwayat & hitung diff (Baru / Masih Ada / Diperbaiki) di MariaDB
-    try {
-      const saved = await api.saveLocalCodeAudit(enriched);
-      if (saved?.audit) return saved.audit;
-    } catch {
-      // tetap tampilkan hasil lokal jika gagal simpan riwayat
-    }
+    // 2. Simpan riwayat & hitung diff (Baru / Masih Ada / Diperbaiki) di MariaDB (sekaligus potong 1 kredit audit user berbayar)
+    const saved = await api.saveLocalCodeAudit(enriched);
+    refreshProfile().catch(() => {});
+    if (saved?.audit) return saved.audit;
     return enriched;
   }
 
@@ -227,6 +233,10 @@ export default function CodeAuditPage() {
 
   async function handlePickLocalFolder() {
     setError(null);
+    if (!isAdmin && Number(user?.audit_credits || 0) <= 0) {
+      setError('Kuota Audit Kodingan (SAST) Anda habis (0). Silakan beli Paket Audit Kodingan (Rp 10.000) atau Paket Komplit via QRIS terlebih dahulu.');
+      return;
+    }
 
     if (typeof window.showDirectoryPicker === 'function') {
       let dirHandle;
@@ -354,8 +364,17 @@ export default function CodeAuditPage() {
             Audit Kodingan &amp; CVE Paket (SAST Pro)
           </h1>
           <p className="text-sm text-slate-400 mt-1">
-            Pindai proyek di <strong>Server MSS (/var/www/)</strong> atau <strong>Folder Lokal Laptop</strong>,
-            cek <strong>CVE npm/Composer (OSV.dev)</strong>, dan simpan riwayat perbandingan otomatis di MariaDB.
+            {isAdmin ? (
+              <>
+                Pindai proyek di <strong>Server MSS (/var/www/)</strong> atau <strong>Folder Lokal Laptop</strong>,
+                cek <strong>CVE npm/Composer (OSV.dev)</strong>, dan simpan riwayat perbandingan otomatis di MariaDB.
+              </>
+            ) : (
+              <>
+                Pilih folder kode proyek langsung dari komputer Anda (100% privat di folder akun Anda), cek{' '}
+                <strong>CVE npm/Composer</strong>, dan simpan riwayat audit pribadi Anda.
+              </>
+            )}
           </p>
         </div>
 
@@ -365,36 +384,54 @@ export default function CodeAuditPage() {
         </div>
       </div>
 
-      {/* 3-Mode Selector: Server MSS | Lokal Laptop | Riwayat SAST MariaDB */}
-      <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-        <button
-          type="button"
-          onClick={() => setSourceMode('server')}
-          className={`flex items-start gap-3 p-4 rounded-2xl border text-left transition ${
-            sourceMode === 'server'
-              ? 'bg-cyan-500/12 border-cyan-400/70 ring-1 ring-cyan-400/30 shadow-lg shadow-cyan-950/40'
-              : 'bg-slate-900/70 border-slate-800 hover:border-slate-700'
-          }`}
-        >
-          <div
-            className={`p-2.5 rounded-xl shrink-0 ${
-              sourceMode === 'server' ? 'bg-cyan-400/20 text-cyan-300' : 'bg-slate-800 text-slate-400'
+      {!isAdmin && (
+        <div className="rounded-xl bg-slate-900/90 border border-emerald-500/35 px-4 py-3 flex flex-wrap items-center justify-between gap-3">
+          <div className="text-xs text-slate-200">
+            Sisa Kuota Audit Kodingan Anda:{' '}
+            <strong className={Number(user?.audit_credits || 0) > 0 ? 'text-emerald-300' : 'text-rose-300'}>
+              {user?.audit_credits ?? 0}x Audit
+            </strong>{' '}
+            {(user?.audit_credits ?? 0) === 0 && '• Wajib beli paket sebelum mengaudit folder kodingan.'}
+          </div>
+          <Link to="/billing" className="btn-primary text-xs py-1.5 px-3">
+            <CreditCard className="h-3.5 w-3.5" />
+            Beli Kuota (Mulai Rp 10.000)
+          </Link>
+        </div>
+      )}
+
+      {/* Mode Selector: Admin (Server MSS | Lokal | Riwayat) | User (Lokal | Riwayat) */}
+      <div className={`grid grid-cols-1 ${isAdmin ? 'sm:grid-cols-3' : 'sm:grid-cols-2'} gap-3`}>
+        {isAdmin && (
+          <button
+            type="button"
+            onClick={() => setSourceMode('server')}
+            className={`flex items-start gap-3 p-4 rounded-2xl border text-left transition ${
+              sourceMode === 'server'
+                ? 'bg-cyan-500/12 border-cyan-400/70 ring-1 ring-cyan-400/30 shadow-lg shadow-cyan-950/40'
+                : 'bg-slate-900/70 border-slate-800 hover:border-slate-700'
             }`}
           >
-            <Server className="h-5 w-5" />
-          </div>
-          <div className="min-w-0">
-            <div className="text-sm font-extrabold text-white flex items-center gap-1.5 flex-wrap">
-              <span>Server MSS (/var/www)</span>
-              <span className="px-1.5 py-0.5 rounded text-[10px] font-mono bg-cyan-500/20 text-cyan-200">
-                {workspaces.length}
-              </span>
+            <div
+              className={`p-2.5 rounded-xl shrink-0 ${
+                sourceMode === 'server' ? 'bg-cyan-400/20 text-cyan-300' : 'bg-slate-800 text-slate-400'
+              }`}
+            >
+              <Server className="h-5 w-5" />
             </div>
-            <p className="text-[11px] text-slate-400 mt-1">
-              Proyek yang ter-hosting di Server MSS
-            </p>
-          </div>
-        </button>
+            <div className="min-w-0">
+              <div className="text-sm font-extrabold text-white flex items-center gap-1.5 flex-wrap">
+                <span>Server MSS (/var/www)</span>
+                <span className="px-1.5 py-0.5 rounded text-[10px] font-mono bg-cyan-500/20 text-cyan-200">
+                  {workspaces.length}
+                </span>
+              </div>
+              <p className="text-[11px] text-slate-400 mt-1">
+                Proyek yang ter-hosting di Server MSS
+              </p>
+            </div>
+          </button>
+        )}
 
         <button
           type="button"

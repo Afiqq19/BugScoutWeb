@@ -77,6 +77,55 @@ export async function ensureAdminAccount() {
   await ensureUserColumn('face_failed_attempts', 'INT UNSIGNED NOT NULL DEFAULT 0', 'face_registered_at');
   await ensureUserColumn('face_locked_until', 'DATETIME NULL DEFAULT NULL', 'face_failed_attempts');
 
+  // Kolom Multi-User Google Login & Kuota Paket Berbayar (QRIS)
+  const addedGoogleSub = await ensureUserColumn('google_sub', 'VARCHAR(128) NULL DEFAULT NULL', 'face_locked_until');
+  if (addedGoogleSub) {
+    await query('ALTER TABLE `users` ADD UNIQUE KEY `uq_users_google_sub` (`google_sub`)').catch(() => {});
+  }
+  await ensureUserColumn('avatar_url', 'VARCHAR(512) NULL DEFAULT NULL', 'google_sub');
+  await ensureUserColumn('scan_credits', 'INT UNSIGNED NOT NULL DEFAULT 0', 'avatar_url');
+  await ensureUserColumn('audit_credits', 'INT UNSIGNED NOT NULL DEFAULT 0', 'scan_credits');
+  await ensureUserColumn('defense_access', 'TINYINT(1) NOT NULL DEFAULT 0', 'audit_credits');
+  await ensureUserColumn('active_plan', 'VARCHAR(64) NULL DEFAULT NULL', 'defense_access');
+  await ensureUserColumn('plan_expires_at', 'DATETIME NULL DEFAULT NULL', 'active_plan');
+
+  // Tabel konfigurasi aplikasi dinamis (QRIS Image, Merchant Info, Google Client ID)
+  await query(
+    `CREATE TABLE IF NOT EXISTS \`app_settings\` (
+      \`setting_key\` VARCHAR(100) NOT NULL,
+      \`setting_value\` MEDIUMTEXT NULL,
+      \`updated_at\` TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+      PRIMARY KEY (\`setting_key\`)
+    ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci`
+  );
+
+  // Tabel transaksi pembayaran QRIS pengguna
+  await query(
+    `CREATE TABLE IF NOT EXISTS \`payment_orders\` (
+      \`id\` BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
+      \`order_code\` VARCHAR(48) NOT NULL,
+      \`user_id\` BIGINT UNSIGNED NOT NULL,
+      \`plan_id\` VARCHAR(48) NOT NULL,
+      \`plan_name\` VARCHAR(120) NOT NULL,
+      \`base_amount\` INT UNSIGNED NOT NULL,
+      \`unique_code\` SMALLINT UNSIGNED NOT NULL DEFAULT 0,
+      \`total_amount\` INT UNSIGNED NOT NULL,
+      \`payment_method\` VARCHAR(32) NOT NULL DEFAULT 'qris_manual',
+      \`status\` ENUM('pending', 'waiting_verification', 'paid', 'rejected', 'expired') NOT NULL DEFAULT 'pending',
+      \`proof_image_data\` MEDIUMTEXT NULL,
+      \`payer_note\` VARCHAR(255) NULL DEFAULT NULL,
+      \`admin_note\` VARCHAR(255) NULL DEFAULT NULL,
+      \`approved_by\` BIGINT UNSIGNED NULL DEFAULT NULL,
+      \`paid_at\` DATETIME NULL DEFAULT NULL,
+      \`expires_at\` DATETIME NULL DEFAULT NULL,
+      \`created_at\` TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+      PRIMARY KEY (\`id\`),
+      UNIQUE KEY \`uq_payment_orders_code\` (\`order_code\`),
+      KEY \`idx_payment_orders_user\` (\`user_id\`, \`created_at\`),
+      KEY \`idx_payment_orders_status\` (\`status\`, \`created_at\`)
+    ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci`
+  );
+
   for (const [col, def, afterCol] of [
     ['progress_percent', 'TINYINT UNSIGNED NOT NULL DEFAULT 0', 'status'],
     ['progress_message', 'VARCHAR(255) NULL DEFAULT NULL', 'progress_percent'],

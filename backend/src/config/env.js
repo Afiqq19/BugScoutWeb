@@ -41,6 +41,9 @@ export const env = {
     expiresIn: process.env.JWT_EXPIRES_IN || '7d',
   },
 
+  googleClientId: (process.env.GOOGLE_CLIENT_ID || '').trim(),
+  paymentGatewayWebhookSecret: (process.env.PAYMENT_GATEWAY_WEBHOOK_SECRET || '').trim(),
+
   admin: {
     name: process.env.ADMIN_NAME || 'Admin BugScoutWeb',
     username: (process.env.ADMIN_USERNAME || 'admin').trim().toLowerCase(),

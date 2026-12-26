@@ -192,11 +192,20 @@ export const getVulnerabilitySummary = asyncHandler(async (req, res) => {
   const data = await buildVulnerabilitySummaryData(req.user.id);
   res.json({
     success: true,
+    defenseUnlocked: req.user.role === 'admin' || Boolean(req.user.defense_access),
     ...data,
   });
 });
 
 export const exportExecutiveSummaryPdf = asyncHandler(async (req, res) => {
+  if (req.user.role !== 'admin' && !req.user.defense_access) {
+    return res.status(402).json({
+      success: false,
+      code: 'PAYMENT_REQUIRED',
+      message:
+        'Akses Penanganan Celah & Export PDF Gabungan memerlukan Paket Komplit (Rp 15.000) atau Paket Komplit Pro Bulanan (Rp 49.000).',
+    });
+  }
   const data = await buildVulnerabilitySummaryData(req.user.id);
   const buffer = await generateExecutiveSummaryPdfBuffer(data);
 

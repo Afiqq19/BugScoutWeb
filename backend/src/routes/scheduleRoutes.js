@@ -5,11 +5,12 @@ import {
   listSchedules,
   updateSchedule,
 } from '../controllers/scheduleController.js';
-import { requireAuth } from '../middleware/authMiddleware.js';
+import { requireAuth, requireRole } from '../middleware/authMiddleware.js';
 
 const router = Router();
 
 router.use(requireAuth);
+router.use(requireRole('admin'));
 router.get('/', listSchedules);
 router.post('/', createSchedule);
 router.patch('/:id', updateSchedule);

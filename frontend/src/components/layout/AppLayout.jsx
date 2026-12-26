@@ -20,11 +20,24 @@ import {
   GitCommit,
   CheckCircle2,
   ShieldCheck,
+  CreditCard,
 } from 'lucide-react';
 import { useAuth } from '../../context/AuthContext.jsx';
 import { api } from '../../services/api.js';
 
-const NAV_GROUPS = [
+const USER_NAV_GROUPS = [
+  {
+    title: 'Menu Pengguna',
+    items: [
+      { to: '/dashboard', label: 'Dashboard', icon: LayoutDashboard },
+      { to: '/targets', label: 'Scan Website (URL)', icon: Crosshair },
+      { to: '/code-audit', label: 'Audit Kodingan (SAST)', icon: FileCode2 },
+      { to: '/defense-guide', label: 'Penanganan Celah', icon: ShieldCheck },
+    ],
+  },
+];
+
+const ADMIN_NAV_GROUPS = [
   {
     title: 'Utama',
     items: [
@@ -45,7 +58,7 @@ const NAV_GROUPS = [
     title: 'Laporan & Pengaturan',
     items: [
       { to: '/history', label: 'Riwayat & Audit', icon: History },
-      { to: '/profile', label: 'Pengaturan', icon: Settings },
+      { to: '/profile', label: 'Pengaturan & QRIS', icon: Settings },
     ],
   },
 ];
@@ -55,10 +68,11 @@ const PAGE_TITLES = {
   '/targets': 'Scan Keamanan Website (URL)',
   '/code-audit': 'Audit Celah Kodingan (SAST)',
   '/defense-guide': 'Pusat Penanganan Celah & Panduan',
+  '/billing': 'Paket Layanan & Pembayaran QRIS',
   '/bot': 'Bot Playwright & Uji Login',
   '/schedules': 'Jadwal & Notifikasi Alert',
   '/history': 'Riwayat Scan & Audit Log',
-  '/profile': 'Pengaturan (Profil, Keamanan & Deploy)',
+  '/profile': 'Pengaturan (Profil, Keamanan, QRIS & Deploy)',
 };
 
 export default function AppLayout({ children }) {
@@ -90,13 +104,18 @@ export default function AppLayout({ children }) {
 
   const pageTitle =
     location.pathname === '/profile'
-      ? location.search.includes('tab=deploy')
+      ? location.search.includes('tab=billing')
+        ? 'Pengaturan — QRIS & Verifikasi Pembayaran'
+        : location.search.includes('tab=deploy')
         ? 'Pengaturan — Deploy & Update Server'
         : location.search.includes('tab=security')
         ? 'Pengaturan — Keamanan & Face ID'
         : 'Pengaturan — Profil & Password'
       : PAGE_TITLES[location.pathname] ||
         (location.pathname.startsWith('/scans/') ? 'Laporan Detail Pemindaian' : 'BugScoutWeb Console');
+
+  const isAdmin = user?.role === 'admin';
+  const navGroups = isAdmin ? ADMIN_NAV_GROUPS : USER_NAV_GROUPS;
 
   function handleLogout() {
     logout();
@@ -151,7 +170,7 @@ export default function AppLayout({ children }) {
 
         {/* Navigation Groups */}
         <nav className="p-3.5 space-y-5 mt-1">
-          {NAV_GROUPS.map((group) => (
+          {navGroups.map((group) => (
             <div key={group.title} className="space-y-1">
               <div className="px-3 text-[10px] font-bold uppercase tracking-widest text-slate-500">
                 {group.title}
@@ -212,42 +231,64 @@ export default function AppLayout({ children }) {
           </span>
         </button>
 
-        {quota && (
-          <div className="rounded-xl bg-slate-950/80 border border-slate-800/90 p-3">
-            <div className="flex items-center justify-between text-xs text-slate-400 mb-1.5">
+        {isAdmin ? (
+          quota && (
+            <div className="rounded-xl bg-slate-950/80 border border-slate-800/90 p-3">
+              <div className="flex items-center justify-between text-xs text-slate-400 mb-1.5">
+                <span className="flex items-center gap-1.5">
+                  <Radar className="h-3.5 w-3.5 text-cyan-400" />
+                  Kuota Harian
+                </span>
+                <span className="font-mono font-semibold text-slate-200">
+                  {quota.usedToday}/{quota.limit}
+                </span>
+              </div>
+              <div className="h-1.5 w-full rounded-full bg-slate-800 overflow-hidden">
+                <div
+                  className="h-full bg-gradient-to-r from-cyan-400 to-emerald-400 rounded-full"
+                  style={{
+                    width: `${Math.min(
+                      100,
+                      Math.max(4, Math.round((quota.usedToday / Math.max(1, quota.limit)) * 100))
+                    )}%`,
+                  }}
+                />
+              </div>
+            </div>
+          )
+        ) : (
+          <Link
+            to="/billing"
+            onClick={() => setMobileOpen(false)}
+            className="block rounded-xl bg-gradient-to-r from-cyan-500/15 to-emerald-500/15 border border-cyan-500/35 hover:border-cyan-400 p-3 space-y-1.5 transition"
+          >
+            <div className="flex items-center justify-between text-xs font-bold text-cyan-200">
               <span className="flex items-center gap-1.5">
-                <Radar className="h-3.5 w-3.5 text-cyan-400" />
-                Kuota Harian
+                <CreditCard className="h-3.5 w-3.5 text-cyan-400" />
+                Paket &amp; QRIS
               </span>
-              <span className="font-mono font-semibold text-slate-200">
-                {quota.usedToday}/{quota.limit}
+              <span className="text-[10px] px-1.5 py-0.5 rounded bg-cyan-500/20 text-cyan-200">
+                Top-Up
               </span>
             </div>
-            <div className="h-1.5 w-full rounded-full bg-slate-800 overflow-hidden">
-              <div
-                className="h-full bg-gradient-to-r from-cyan-400 to-emerald-400 rounded-full"
-                style={{
-                  width: `${Math.min(
-                    100,
-                    Math.max(4, Math.round((quota.usedToday / Math.max(1, quota.limit)) * 100))
-                  )}%`,
-                }}
-              />
+            <div className="text-[11px] text-slate-300 font-mono">
+              Scan: <strong>{user?.scan_credits ?? 0}x</strong> • SAST:{' '}
+              <strong>{user?.audit_credits ?? 0}x</strong>
             </div>
-          </div>
+          </Link>
         )}
 
         <div className="flex items-center justify-between gap-2.5 rounded-xl bg-slate-950/60 border border-slate-800/80 p-2.5">
-          <Link to="/profile" className="flex items-center gap-2.5 min-w-0 group">
+          <Link to={isAdmin ? '/profile' : '/billing'} className="flex items-center gap-2.5 min-w-0 group">
             <div className="h-9 w-9 rounded-lg bg-gradient-to-br from-indigo-500 to-cyan-500 flex items-center justify-center text-xs font-extrabold text-white shrink-0 shadow">
               {initials}
             </div>
             <div className="min-w-0">
               <div className="text-xs font-bold text-white truncate group-hover:text-cyan-300 transition">
-                {user?.name || 'Admin'}
+                {user?.name || 'Pengguna'}
               </div>
               <div className="text-[11px] font-mono text-cyan-400/90 truncate">
-                @{user?.username || 'admin'}
+                {isAdmin ? `@${user?.username || 'admin'}` : user?.email}
               </div>
             </div>
           </Link>

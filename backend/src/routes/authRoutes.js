@@ -6,6 +6,7 @@ import {
   getFaceAuthStatus,
   getMe,
   getSystemSecurityStatus,
+  googleLogin,
   login,
   register,
   removeFace,
@@ -31,6 +32,7 @@ const strictAuthLimiter = rateLimit({
 
 router.post('/register', strictAuthLimiter, register);
 router.post('/login', strictAuthLimiter, login);
+router.post('/google', strictAuthLimiter, googleLogin);
 
 // Biometrik Wajah (Face ID) + Lockout 3x gagal = 5 menit + IP Rate Limit
 router.get('/face-status', getFaceAuthStatus);

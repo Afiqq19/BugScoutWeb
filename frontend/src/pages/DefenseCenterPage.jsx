@@ -20,8 +20,11 @@ import {
   Sparkles,
   Radar,
   Download,
+  Lock,
+  CreditCard,
 } from 'lucide-react';
 import { api } from '../services/api.js';
+import { useAuth } from '../context/AuthContext.jsx';
 import GradeBadge from '../components/common/GradeBadge.jsx';
 import { SeverityBadge } from '../components/common/SeverityBadge.jsx';
 
@@ -216,8 +219,11 @@ const PLAYBOOK_GUIDES = [
 const MASTERED_STORAGE_KEY = 'bugscout_defense_mastered_v1';
 
 export default function DefenseCenterPage() {
+  const { user } = useAuth();
+  const isAdmin = user?.role === 'admin';
   const [activeTab, setActiveTab] = useState('my_weaknesses'); // 'my_weaknesses' | 'playbook'
   const [loading, setLoading] = useState(true);
+  const [defenseUnlocked, setDefenseUnlocked] = useState(true);
   const [summary, setSummary] = useState({ websites: [], sastProjects: [] });
   const [selectedHostFilter, setSelectedHostFilter] = useState('all');
   const [expandedItems, setExpandedItems] = useState({});
@@ -240,6 +246,7 @@ export default function DefenseCenterPage() {
     api
       .getVulnerabilitySummary()
       .then((res) => {
+        setDefenseUnlocked(res.defenseUnlocked !== false);
         setSummary({
           websites: res.websites || [],
           sastProjects: res.sastProjects || [],
@@ -324,6 +331,12 @@ export default function DefenseCenterPage() {
         </div>
 
         <div className="flex flex-wrap items-center gap-2.5 self-start">
+          {!isAdmin && (
+            <Link to="/billing" className="btn-secondary text-xs py-2 border-cyan-500/35 text-cyan-200">
+              <CreditCard className="h-4 w-4 text-cyan-400" />
+              Riwayat Pembayaran &amp; Kuota
+            </Link>
+          )}
           <div className="inline-flex items-center gap-2 text-xs px-3.5 py-2 rounded-xl bg-emerald-500/10 border border-emerald-500/30 text-emerald-200">
             <Sparkles className="h-4 w-4 text-emerald-400" />
             <span>
@@ -331,24 +344,46 @@ export default function DefenseCenterPage() {
             </span>
           </div>
 
-          <button
-            type="button"
-            disabled={downloadingPdf || loading}
-            onClick={async () => {
-              setDownloadingPdf(true);
-              try {
-                await api.downloadExecutiveSummaryPdf();
-              } finally {
-                setDownloadingPdf(false);
-              }
-            }}
-            className="btn-primary text-xs py-2"
-          >
-            <Download className="h-4 w-4" />
-            {downloadingPdf ? 'Menyiapkan PDF...' : 'Download PDF Semua Website'}
-          </button>
+          {defenseUnlocked ? (
+            <button
+              type="button"
+              disabled={downloadingPdf || loading}
+              onClick={async () => {
+                setDownloadingPdf(true);
+                try {
+                  await api.downloadExecutiveSummaryPdf();
+                } finally {
+                  setDownloadingPdf(false);
+                }
+              }}
+              className="btn-primary text-xs py-2"
+            >
+              <Download className="h-4 w-4" />
+              {downloadingPdf ? 'Menyiapkan PDF...' : 'Download PDF Semua Website'}
+            </button>
+          ) : (
+            <Link to="/billing" className="btn-primary text-xs py-2">
+              <Lock className="h-4 w-4" />
+              Buka PDF Gabungan (Paket Komplit)
+            </Link>
+          )}
         </div>
       </div>
+
+      {!isAdmin && !defenseUnlocked && (
+        <div className="rounded-2xl bg-amber-500/10 border border-amber-500/35 p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+          <div className="flex items-start gap-2.5 text-xs text-amber-100">
+            <Lock className="h-4 w-4 text-amber-400 shrink-0 mt-0.5" />
+            <span>
+              Anda belum mengaktifkan <strong>Paket Komplit (Rp 15.000)</strong> atau{' '}
+              <strong>Paket Komplit Pro Bulanan (Rp 49.000)</strong>. Anda tetap bisa melihat riwayat scan pribadi di bawah, atau aktifkan Paket Komplit untuk membuka <strong>Download PDF Gabungan</strong> &amp; akses penuh.
+            </span>
+          </div>
+          <Link to="/billing" className="btn-primary text-xs py-2 shrink-0">
+            Aktifkan Paket Komplit
+          </Link>
+        </div>
+      )}
 
       {/* Main 2-Tab Navigation */}
       <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">

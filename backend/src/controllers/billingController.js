@@ -1,0 +1,318 @@
+import crypto from 'node:crypto';
+import { query } from '../config/database.js';
+import { env } from '../config/env.js';
+import { AppError, asyncHandler } from '../middleware/errorHandler.js';
+import { recordAuditLog } from '../services/auditService.js';
+import {
+  BILLING_PLANS,
+  activatePaidOrder,
+  generateOrderCode,
+  getActiveGoogleClientId,
+  getPlanById,
+  getPublicQrisConfig,
+  setAppSetting,
+} from '../services/billingService.js';
+
+async function notifyAdminViaTelegram(text) {
+  if (!env.telegram.botToken || !env.telegram.defaultChatId) return;
+  try {
+    await fetch(`https://api.telegram.org/bot${env.telegram.botToken}/sendMessage`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        chat_id: env.telegram.defaultChatId,
+        text,
+        parse_mode: 'Markdown',
+      }),
+    });
+  } catch {
+    // abaikan gagal kirim telegram
+  }
+}
+
+export const getPublicBillingConfig = asyncHandler(async (_req, res) => {
+  const [googleClientId, qris] = await Promise.all([
+    getActiveGoogleClientId(),
+    getPublicQrisConfig(),
+  ]);
+  res.json({
+    success: true,
+    plans: BILLING_PLANS,
+    googleClientId,
+    qrisConfigured: qris.configured,
+    gatewayConfigured: Boolean(env.paymentGatewayWebhookSecret),
+  });
+});
+
+export const getUserBillingOverview = asyncHandler(async (req, res) => {
+  const [orders, qris, userRows] = await Promise.all([
+    query(
+      `SELECT id, order_code, plan_id, plan_name, base_amount, unique_code, total_amount,
+              payment_method, status, payer_note, admin_note, paid_at, expires_at, created_at
+       FROM payment_orders
+       WHERE user_id = ?
+       ORDER BY id DESC
+       LIMIT 30`,
+      [req.user.id]
+    ),
+    getPublicQrisConfig(),
+    query(
+      `SELECT scan_credits, audit_credits, defense_access, active_plan, plan_expires_at
+       FROM users WHERE id = ? LIMIT 1`,
+      [req.user.id]
+    ),
+  ]);
+
+  const u = userRows[0] || {};
+  res.json({
+    success: true,
+    plans: BILLING_PLANS,
+    credits: {
+      scanCredits: Number(u.scan_credits || 0),
+      auditCredits: Number(u.audit_credits || 0),
+      defenseAccess: Boolean(u.defense_access) || req.user.role === 'admin',
+      activePlan: u.active_plan || null,
+      planExpiresAt: u.plan_expires_at || null,
+    },
+    qris,
+    orders,
+  });
+});
+
+export const createPaymentOrder = asyncHandler(async (req, res) => {
+  const { planId } = req.body || {};
+  const plan = getPlanById(planId);
+  if (!plan) {
+    throw new AppError('Paket yang dipilih tidak valid.', 400, 'INVALID_PLAN');
+  }
+
+  const uniqueCode = 101 + crypto.randomInt(0, 399); // 101..499
+  const totalAmount = plan.price + uniqueCode;
+  const orderCode = generateOrderCode();
+  const expiresAt = new Date(Date.now() + 24 * 60 * 60 * 1000);
+
+  const ins = await query(
+    `INSERT INTO payment_orders
+      (order_code, user_id, plan_id, plan_name, base_amount, unique_code, total_amount,
+       payment_method, status, expires_at)
+     VALUES (?, ?, ?, ?, ?, ?, ?, 'qris_manual', 'pending', ?)`,
+    [orderCode, req.user.id, plan.id, plan.name, plan.price, uniqueCode, totalAmount, expiresAt]
+  );
+
+  const [order] = await query('SELECT * FROM payment_orders WHERE id = ? LIMIT 1', [ins.insertId]);
+
+  await recordAuditLog({
+    userId: req.user.id,
+    action: 'PAYMENT_ORDER_CREATED',
+    details: { orderCode, planId: plan.id, totalAmount },
+    ipAddress: req.ip,
+  });
+
+  res.status(201).json({
+    success: true,
+    order,
+    qris: await getPublicQrisConfig(),
+  });
+});
+
+export const confirmPaymentOrder = asyncHandler(async (req, res) => {
+  const { proofImageData = '', payerNote = '' } = req.body || {};
+  const rows = await query(
+    'SELECT * FROM payment_orders WHERE id = ? AND user_id = ? LIMIT 1',
+    [Number(req.params.id), req.user.id]
+  );
+  if (!rows.length) {
+    throw new AppError('Tagihan pembayaran tidak ditemukan.', 404, 'ORDER_NOT_FOUND');
+  }
+  const order = rows[0];
+  if (order.status === 'paid') {
+    throw new AppError('Tagihan ini sudah lunas dan aktif.', 400, 'ALREADY_PAID');
+  }
+
+  const cleanProof = String(proofImageData || '').trim();
+  if (cleanProof && !/^data:image\/(?:png|jpeg|jpg|webp);base64,/i.test(cleanProof)) {
+    throw new AppError('Bukti transfer harus berupa file gambar PNG/JPG/WEBP.', 400, 'INVALID_PROOF');
+  }
+  if (cleanProof.length > 900000) {
+    throw new AppError('Ukuran gambar bukti transfer terlalu besar (maks ~650KB).', 400, 'PROOF_TOO_LARGE');
+  }
+
+  await query(
+    `UPDATE payment_orders
+     SET status = 'waiting_verification',
+         proof_image_data = COALESCE(NULLIF(?, ''), proof_image_data),
+         payer_note = ?
+     WHERE id = ?`,
+    [cleanProof, String(payerNote || '').slice(0, 240) || null, order.id]
+  );
+
+  await recordAuditLog({
+    userId: req.user.id,
+    action: 'PAYMENT_PROOF_SUBMITTED',
+    details: { orderCode: order.order_code, totalAmount: order.total_amount },
+    ipAddress: req.ip,
+  });
+
+  await notifyAdminViaTelegram(
+    `💳 *Konfirmasi Pembayaran QRIS Baru*\nOrder: \`${order.order_code}\`\nUser: ${req.user.name} (${req.user.email})\nPaket: ${order.plan_name}\nNominal: *Rp ${Number(order.total_amount).toLocaleString('id-ID')}*\n\nBuka BugScoutWeb → Pengaturan → QRIS & Pembayaran untuk ACC 1-klik.`
+  );
+
+  const [updated] = await query(
+    `SELECT id, order_code, plan_id, plan_name, base_amount, unique_code, total_amount,
+            payment_method, status, payer_note, admin_note, paid_at, expires_at, created_at
+     FROM payment_orders WHERE id = ? LIMIT 1`,
+    [order.id]
+  );
+
+  res.json({
+    success: true,
+    message: 'Konfirmasi pembayaran dikirim! Admin akan memverifikasi dan mengaktifkan paket Anda.',
+    order: updated,
+  });
+});
+
+// ================= ADMIN ENDPOINTS =================
+
+export const adminGetBillingPanel = asyncHandler(async (_req, res) => {
+  const [orders, qris, googleClientId] = await Promise.all([
+    query(
+      `SELECT po.*, u.name AS user_name, u.email AS user_email
+       FROM payment_orders po
+       INNER JOIN users u ON u.id = po.user_id
+       ORDER BY FIELD(po.status, 'waiting_verification', 'pending', 'paid', 'rejected', 'expired'), po.id DESC
+       LIMIT 60`
+    ),
+    getPublicQrisConfig(),
+    getActiveGoogleClientId(),
+  ]);
+
+  res.json({
+    success: true,
+    orders,
+    settings: {
+      qrisImage: qris.qrisImage,
+      merchantName: qris.merchantName,
+      instructions: qris.instructions,
+      googleClientId,
+      gatewayConfigured: Boolean(env.paymentGatewayWebhookSecret),
+    },
+  });
+});
+
+export const adminUpdateBillingSettings = asyncHandler(async (req, res) => {
+  const { qrisImage, merchantName, instructions, googleClientId } = req.body || {};
+
+  if (qrisImage !== undefined) {
+    const cleanImg = String(qrisImage || '').trim();
+    if (cleanImg && !/^data:image\/(?:png|jpeg|jpg|webp|svg\+xml);base64,/i.test(cleanImg)) {
+      throw new AppError('Gambar QRIS harus berupa PNG, JPG, atau WEBP yang valid.', 400, 'INVALID_QRIS');
+    }
+    if (cleanImg.length > 1500000) {
+      throw new AppError('Ukuran file gambar QRIS maksimal 1MB.', 400, 'QRIS_TOO_LARGE');
+    }
+    await setAppSetting('qris_image_data', cleanImg);
+  }
+  if (merchantName !== undefined) {
+    await setAppSetting('qris_merchant_name', String(merchantName).trim().slice(0, 120));
+  }
+  if (instructions !== undefined) {
+    await setAppSetting('qris_instructions', String(instructions).trim().slice(0, 600));
+  }
+  if (googleClientId !== undefined) {
+    await setAppSetting('google_client_id', String(googleClientId).trim().slice(0, 240));
+  }
+
+  await recordAuditLog({
+    userId: req.user.id,
+    action: 'BILLING_SETTINGS_UPDATED',
+    details: { hasQrisImage: Boolean(qrisImage), hasGoogleClientId: Boolean(googleClientId) },
+    ipAddress: req.ip,
+  });
+
+  res.json({
+    success: true,
+    message: 'Pengaturan QRIS & Google Login berhasil disimpan!',
+  });
+});
+
+export const adminApproveOrder = asyncHandler(async (req, res) => {
+  const { adminNote = 'Pembayaran QRIS terverifikasi Admin' } = req.body || {};
+  const updated = await activatePaidOrder(req.params.id, req.user.id, adminNote);
+
+  await recordAuditLog({
+    userId: req.user.id,
+    action: 'PAYMENT_ORDER_APPROVED',
+    details: { orderId: updated.id, orderCode: updated.order_code, targetUserId: updated.user_id },
+    ipAddress: req.ip,
+  });
+
+  res.json({
+    success: true,
+    message: `Order ${updated.order_code} disetujui! Paket & kuota user langsung aktif.`,
+    order: updated,
+  });
+});
+
+export const adminRejectOrder = asyncHandler(async (req, res) => {
+  const { adminNote = 'Bukti pembayaran tidak valid atau nominal tidak sesuai.' } = req.body || {};
+  const rows = await query('SELECT * FROM payment_orders WHERE id = ? LIMIT 1', [
+    Number(req.params.id),
+  ]);
+  if (!rows.length) {
+    throw new AppError('Order tidak ditemukan.', 404, 'ORDER_NOT_FOUND');
+  }
+  if (rows[0].status === 'paid') {
+    throw new AppError('Order yang sudah lunas tidak dapat ditolak.', 400, 'ALREADY_PAID');
+  }
+
+  await query("UPDATE payment_orders SET status = 'rejected', admin_note = ? WHERE id = ?", [
+    String(adminNote).slice(0, 250),
+    rows[0].id,
+  ]);
+
+  res.json({ success: true, message: `Order ${rows[0].order_code} ditolak.` });
+});
+
+/**
+ * POST /api/billing/webhook/gateway
+ * Endpoint webhook otomatis untuk Payment Gateway QRIS Dinamis (Midtrans / Tripay / Duitku)
+ * apabila PAYMENT_GATEWAY_WEBHOOK_SECRET sudah diatur di .env.
+ */
+export const handleGatewayWebhook = asyncHandler(async (req, res) => {
+  if (!env.paymentGatewayWebhookSecret) {
+    return res.status(503).json({
+      success: false,
+      message: 'Payment Gateway webhook belum dikonfigurasi pada server.',
+    });
+  }
+
+  const providedSig = String(
+    req.headers['x-callback-signature'] || req.headers['x-signature'] || ''
+  );
+  const expectedSig = crypto
+    .createHmac('sha256', env.paymentGatewayWebhookSecret)
+    .update(JSON.stringify(req.body || {}))
+    .digest('hex');
+
+  const a = Buffer.from(providedSig, 'utf8');
+  const b = Buffer.from(expectedSig, 'utf8');
+  if (!providedSig || a.length !== b.length || !crypto.timingSafeEqual(a, b)) {
+    return res.status(403).json({ success: false, message: 'Invalid webhook signature' });
+  }
+
+  const orderCode = String(req.body?.order_code || req.body?.merchant_ref || '').trim();
+  const txStatus = String(req.body?.status || req.body?.transaction_status || '').toUpperCase();
+  if (!orderCode || !['PAID', 'SETTLEMENT', 'CAPTURE'].includes(txStatus)) {
+    return res.json({ success: true, ignored: true });
+  }
+
+  const rows = await query('SELECT id FROM payment_orders WHERE order_code = ? LIMIT 1', [
+    orderCode,
+  ]);
+  if (!rows.length) {
+    return res.status(404).json({ success: false, message: 'Order not found' });
+  }
+
+  const updated = await activatePaidOrder(rows[0].id, null, 'Otomatis lunas via Payment Gateway Webhook');
+  res.json({ success: true, order: updated });
+});

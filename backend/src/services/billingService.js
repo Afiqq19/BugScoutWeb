@@ -1,0 +1,197 @@
+import crypto from 'node:crypto';
+import { query } from '../config/database.js';
+import { env } from '../config/env.js';
+
+export const BILLING_PLANS = [
+  {
+    id: 'scan_single',
+    name: 'Paket Scan Website (1x)',
+    shortName: 'Scan Website 1x',
+    badge: 'Eceran',
+    billingType: 'one_time',
+    price: 5000,
+    scanCredits: 1,
+    auditCredits: 0,
+    unlockDefense: false,
+    durationDays: 0,
+    description: '1x Scan Website lengkap (Quick/Deep Scan + Peta Pintu Masuk + Download PDF & Prompt AI scan tersebut).',
+    features: [
+      '1x Kuota Scan Keamanan Website (URL)',
+      'Cek Header, SSL/TLS, Cookie, CORS & Peta Pintu Masuk',
+      'Download Laporan PDF & Prompt AI Perbaikan',
+    ],
+  },
+  {
+    id: 'sast_single',
+    name: 'Paket Audit Kodingan (1x)',
+    shortName: 'Audit Kodingan 1x',
+    badge: 'Eceran',
+    billingType: 'one_time',
+    price: 10000,
+    scanCredits: 0,
+    auditCredits: 1,
+    unlockDefense: false,
+    durationDays: 0,
+    description: '1x Audit Celah Kodingan (SAST 44 aturan OWASP) langsung dari folder laptop Anda + cek CVE resmi OSV.dev.',
+    features: [
+      '1x Kuota Audit Kodingan Lokal (SAST 44 Aturan)',
+      'Deteksi Paket Rentan CVE (npm & Composer OSV.dev)',
+      'Laporan Baris Kode + Download PDF & Master Prompt AI',
+    ],
+  },
+  {
+    id: 'complete_single',
+    name: 'Paket Komplit (Sekali Pakai)',
+    shortName: 'Komplit 1 Proyek',
+    badge: 'Best Value',
+    billingType: 'one_time',
+    price: 15000,
+    scanCredits: 1,
+    auditCredits: 1,
+    unlockDefense: true,
+    durationDays: 0,
+    description: 'Paket lengkap 1 proyek: 1x Scan Website + 1x Audit Kodingan + Akses Penuh Penanganan Celah & PDF Gabungan.',
+    features: [
+      '1x Scan Website (URL) + 1x Audit Kodingan SAST & CVE',
+      'Akses Penuh Menu Penanganan Celah (11 Panduan & Kode Aman)',
+      'Download PDF Ringkasan Semua Website + Prompt AI Gabungan',
+    ],
+  },
+  {
+    id: 'complete_monthly',
+    name: 'Paket Komplit Pro (Bulanan)',
+    shortName: 'Komplit Pro 30 Hari',
+    badge: 'Paling Hemat',
+    billingType: 'monthly',
+    price: 49000,
+    scanCredits: 30,
+    auditCredits: 30,
+    unlockDefense: true,
+    durationDays: 30,
+    description: 'Untuk developer & agensi: hingga 30x Scan Website + 30x Audit Kodingan + Unlimited Penanganan Celah selama 30 hari.',
+    features: [
+      '30x Scan Website (URL) & 30x Audit Kodingan SAST/CVE',
+      'Unlimited Akses Penanganan Celah & PDF Eksekutif (30 Hari)',
+      'Riwayat Perbandingan Scan (Baru / Masih Ada / Diperbaiki)',
+    ],
+  },
+];
+
+export function getPlanById(planId) {
+  return BILLING_PLANS.find((p) => p.id === planId) || null;
+}
+
+export async function getAppSetting(key, fallback = '') {
+  try {
+    const rows = await query(
+      'SELECT setting_value FROM app_settings WHERE setting_key = ? LIMIT 1',
+      [key]
+    );
+    return rows.length && rows[0].setting_value !== null ? rows[0].setting_value : fallback;
+  } catch {
+    return fallback;
+  }
+}
+
+export async function setAppSetting(key, value) {
+  await query(
+    `INSERT INTO app_settings (setting_key, setting_value)
+     VALUES (?, ?)
+     ON DUPLICATE KEY UPDATE setting_value = VALUES(setting_value)`,
+    [key, value ?? '']
+  );
+}
+
+export async function getActiveGoogleClientId() {
+  const fromDb = String((await getAppSetting('google_client_id', '')) || '').trim();
+  return fromDb || env.googleClientId || '';
+}
+
+export async function getPublicQrisConfig() {
+  const [qrisImage, merchantName, instructions] = await Promise.all([
+    getAppSetting('qris_image_data', ''),
+    getAppSetting('qris_merchant_name', 'BugScoutWeb Official'),
+    getAppSetting(
+      'qris_instructions',
+      'Scan kode QRIS di atas dengan DANA / GoPay / OVO / ShopeePay / Mobile Banking sesuai TOTAL NOMINAL PERSIS (termasuk 3 digit kode unik), lalu unggah bukti bayar.'
+    ),
+  ]);
+  return {
+    configured: Boolean(qrisImage),
+    qrisImage,
+    merchantName: merchantName || 'BugScoutWeb Official',
+    instructions,
+  };
+}
+
+export function generateOrderCode() {
+  const now = new Date();
+  const y = now.getFullYear();
+  const m = String(now.getMonth() + 1).padStart(2, '0');
+  const d = String(now.getDate()).padStart(2, '0');
+  const rnd = crypto.randomBytes(2).toString('hex').toUpperCase();
+  return `BSW-${y}${m}${d}-${rnd}`;
+}
+
+/**
+ * Mengaktifkan paket yang telah dibayar (dipanggil oleh ACC Admin atau Webhook Payment Gateway)
+ */
+export async function activatePaidOrder(orderId, approvedByUserId = null, adminNote = '') {
+  const rows = await query('SELECT * FROM payment_orders WHERE id = ? LIMIT 1', [Number(orderId)]);
+  if (!rows.length) {
+    throw new Error('Order pembayaran tidak ditemukan.');
+  }
+  const order = rows[0];
+  if (order.status === 'paid') {
+    return order;
+  }
+
+  const plan = getPlanById(order.plan_id);
+  if (!plan) {
+    throw new Error('Paket pada order tidak valid.');
+  }
+
+  const [userRow] = await query(
+    'SELECT id, scan_credits, audit_credits, defense_access, plan_expires_at FROM users WHERE id = ? LIMIT 1',
+    [order.user_id]
+  );
+  if (!userRow) {
+    throw new Error('Akun pengguna pemilik order tidak ditemukan.');
+  }
+
+  const nextScanCredits = Number(userRow.scan_credits || 0) + Number(plan.scanCredits || 0);
+  const nextAuditCredits = Number(userRow.audit_credits || 0) + Number(plan.auditCredits || 0);
+  const nextDefense = userRow.defense_access || plan.unlockDefense ? 1 : 0;
+
+  let nextExpiresAt = userRow.plan_expires_at ? new Date(userRow.plan_expires_at) : null;
+  if (plan.durationDays > 0) {
+    const baseTime =
+      nextExpiresAt && nextExpiresAt.getTime() > Date.now() ? nextExpiresAt.getTime() : Date.now();
+    nextExpiresAt = new Date(baseTime + plan.durationDays * 24 * 60 * 60 * 1000);
+  }
+
+  await query(
+    `UPDATE users
+     SET scan_credits = ?, audit_credits = ?, defense_access = ?,
+         active_plan = ?, plan_expires_at = ?, scan_quota_daily = GREATEST(scan_quota_daily, 30)
+     WHERE id = ?`,
+    [
+      nextScanCredits,
+      nextAuditCredits,
+      nextDefense,
+      plan.id,
+      nextExpiresAt,
+      userRow.id,
+    ]
+  );
+
+  await query(
+    `UPDATE payment_orders
+     SET status = 'paid', paid_at = NOW(), approved_by = ?, admin_note = ?
+     WHERE id = ?`,
+    [approvedByUserId, String(adminNote || '').slice(0, 250) || null, order.id]
+  );
+
+  const [updated] = await query('SELECT * FROM payment_orders WHERE id = ? LIMIT 1', [order.id]);
+  return updated;
+}

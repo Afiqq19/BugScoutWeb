@@ -238,6 +238,14 @@ export const scanSourceCode = asyncHandler(async (req, res) => {
  * Mengecek daftar dependensi npm/Composer dari folder lokal laptop ke OSV.dev (tanpa upload kode!)
  */
 export const checkDependencyCves = asyncHandler(async (req, res) => {
+  if (req.user.role !== 'admin' && Number(req.user.audit_credits || 0) <= 0) {
+    throw new AppError(
+      'Kuota Audit Kodingan (SAST) Anda habis (0). Silakan beli Paket Audit Kodingan (Rp 10.000) atau Paket Komplit via QRIS terlebih dahulu.',
+      402,
+      'PAYMENT_REQUIRED',
+      { requiredCredits: 'audit_credits' }
+    );
+  }
   const { dependencies = [] } = req.body || {};
   const cveAudit = await checkDependenciesWithOsv(Array.isArray(dependencies) ? dependencies : []);
   res.json({
@@ -252,6 +260,21 @@ export const checkDependencyCves = asyncHandler(async (req, res) => {
  * agar tercatat di Riwayat SAST & mendapatkan Perbandingan (Baru / Masih Ada / Diperbaiki).
  */
 export const saveLocalCodeAudit = asyncHandler(async (req, res) => {
+  if (req.user.role !== 'admin') {
+    const deduct = await query(
+      'UPDATE users SET audit_credits = audit_credits - 1 WHERE id = ? AND audit_credits > 0',
+      [req.user.id]
+    );
+    if (!deduct?.affectedRows) {
+      throw new AppError(
+        'Kuota Audit Kodingan (SAST) Anda habis (0). Silakan beli Paket Audit Kodingan (Rp 10.000) atau Paket Komplit via QRIS terlebih dahulu.',
+        402,
+        'PAYMENT_REQUIRED',
+        { requiredCredits: 'audit_credits' }
+      );
+    }
+  }
+
   const { auditData } = req.body || {};
   if (!auditData || typeof auditData !== 'object' || !auditData.summary) {
     throw new AppError('Data hasil audit lokal tidak valid.', 400, 'VALIDATION_ERROR');

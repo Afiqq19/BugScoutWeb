@@ -1,8 +1,7 @@
-import React, { Suspense, lazy, useEffect, useState } from 'react';
+import React, { Suspense, lazy, useEffect, useRef, useState } from 'react';
 import { Navigate, useNavigate } from 'react-router-dom';
 import { motion } from 'framer-motion';
 import {
-  Shield,
   Lock,
   Eye,
   EyeOff,
@@ -12,6 +11,8 @@ import {
   Clock,
   CheckCircle2,
   Loader2,
+  UserCheck,
+  QrCode,
 } from 'lucide-react';
 import { useAuth } from '../context/AuthContext.jsx';
 import { api } from '../services/api.js';
@@ -20,7 +21,7 @@ import FaceScanner from '../components/auth/FaceScanner.jsx';
 const BugScoutThreeIntro = lazy(() => import('../components/visuals/BugScoutThreeIntro.jsx'));
 
 export default function AuthPage() {
-  const { user, login, loginWithFace, refreshProfile } = useAuth();
+  const { user, login, loginWithFace, loginWithGoogle, refreshProfile } = useAuth();
   const navigate = useNavigate();
 
   // Tampilkan animasi 3D Three.js bugscout-icon.svg 1x per sesi saat pertama masuk (~2.6 detik)
@@ -31,6 +32,11 @@ export default function AuthPage() {
       return false;
     }
   });
+
+  const [portalMode, setPortalMode] = useState('admin'); // 'admin' | 'google_user'
+  const [googleClientId, setGoogleClientId] = useState('');
+  const [publicPlans, setPublicPlans] = useState([]);
+  const googleBtnRef = useRef(null);
 
   // Status dari server: faceEnrolled, lockout 5 menit, sisa percobaan
   const [statusLoading, setStatusLoading] = useState(true);
@@ -80,7 +86,68 @@ export default function AuthPage() {
 
   useEffect(() => {
     fetchFaceStatus();
+    api
+      .getPublicBillingConfig()
+      .then((res) => {
+        setGoogleClientId(res.googleClientId || '');
+        setPublicPlans(res.plans || []);
+      })
+      .catch(() => {});
   }, []);
+
+  // Muat & render tombol Google Identity Services saat tab Pengguna dipilih
+  useEffect(() => {
+    if (portalMode !== 'google_user' || !googleClientId || !googleBtnRef.current) return;
+    let cancelled = false;
+
+    const initGoogleButton = () => {
+      if (cancelled || !window.google?.accounts?.id || !googleBtnRef.current) return;
+      window.google.accounts.id.initialize({
+        client_id: googleClientId,
+        callback: async (response) => {
+          if (!response?.credential) return;
+          setBusy(true);
+          setError('');
+          try {
+            await loginWithGoogle(response.credential);
+            navigate('/dashboard', { replace: true });
+          } catch (err) {
+            setError(err.message || 'Gagal masuk dengan akun Google.');
+          } finally {
+            setBusy(false);
+          }
+        },
+      });
+      googleBtnRef.current.replaceChildren();
+      window.google.accounts.id.renderButton(googleBtnRef.current, {
+        theme: 'filled_black',
+        size: 'large',
+        width: 320,
+        text: 'signin_with',
+        shape: 'pill',
+      });
+    };
+
+    if (window.google?.accounts?.id) {
+      initGoogleButton();
+    } else {
+      const existingScript = document.querySelector('script[src="https://accounts.google.com/gsi/client"]');
+      if (existingScript) {
+        existingScript.addEventListener('load', initGoogleButton);
+      } else {
+        const s = document.createElement('script');
+        s.src = 'https://accounts.google.com/gsi/client';
+        s.async = true;
+        s.defer = true;
+        s.onload = initGoogleButton;
+        document.head.appendChild(s);
+      }
+    }
+
+    return () => {
+      cancelled = true;
+    };
+  }, [portalMode, googleClientId]);
 
   // Countdown timer untuk lockout 5 menit
   useEffect(() => {
@@ -214,10 +281,12 @@ export default function AuthPage() {
               <img
                 src="/assets/branding/bugscout-logo.svg"
                 alt="BugScout Web Vulnerability Scanner"
-                className="w-full max-w-[260px] h-auto rounded-2xl border border-cyan-500/25 shadow-xl shadow-cyan-950/60"
+                className="w-full max-w-[240px] h-auto rounded-2xl border border-cyan-500/25 shadow-xl shadow-cyan-950/60"
               />
               <p className="text-xs text-slate-400">
-                {step === 'face_verify'
+                {portalMode === 'google_user'
+                  ? 'Masuk Akun Pengguna (Google) — Scan & Audit Berbayar QRIS'
+                  : step === 'face_verify'
                   ? 'Verifikasi Wajah Biometrik untuk Masuk Beranda'
                   : step === 'face_enroll'
                   ? 'Langkah Wajib: Daftarkan Wajah Admin Anda'
@@ -225,7 +294,94 @@ export default function AuthPage() {
               </p>
             </div>
 
-            {statusLoading ? (
+            {/* Pemilih Portal Login: Pengguna (Google) | Admin (Face ID) */}
+            {step !== 'face_enroll' && (
+              <div className="grid grid-cols-2 gap-2 p-1 rounded-xl bg-slate-900 border border-slate-800">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setError('');
+                    setPortalMode('google_user');
+                  }}
+                  className={`py-2 px-3 rounded-lg text-xs font-bold flex items-center justify-center gap-1.5 transition ${
+                    portalMode === 'google_user'
+                      ? 'bg-gradient-to-r from-cyan-500 to-emerald-500 text-slate-950 shadow'
+                      : 'text-slate-400 hover:text-white'
+                  }`}
+                >
+                  <UserCheck className="h-3.5 w-3.5" />
+                  Pengguna (Google)
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setError('');
+                    setPortalMode('admin');
+                  }}
+                  className={`py-2 px-3 rounded-lg text-xs font-bold flex items-center justify-center gap-1.5 transition ${
+                    portalMode === 'admin'
+                      ? 'bg-slate-800 text-cyan-200 border border-cyan-500/40 shadow'
+                      : 'text-slate-400 hover:text-white'
+                  }`}
+                >
+                  <ScanFace className="h-3.5 w-3.5" />
+                  Admin (Face ID)
+                </button>
+              </div>
+            )}
+
+            {portalMode === 'google_user' ? (
+              <div className="space-y-4">
+                {error && (
+                  <div className="rounded-xl bg-rose-500/15 border border-rose-500/40 px-3.5 py-2.5 text-xs text-rose-200">
+                    {error}
+                  </div>
+                )}
+
+                <div className="rounded-2xl bg-slate-900/90 border border-cyan-500/25 p-5 text-center space-y-4">
+                  <div className="text-xs text-slate-300 leading-relaxed">
+                    Masuk langsung dengan <strong>Akun Google</strong> Anda untuk mendapatkan ruang
+                    kerja &amp; riwayat pribadi (Scan Website, Audit Kodingan Lokal, &amp; Penanganan Celah).
+                  </div>
+
+                  {googleClientId ? (
+                    <div className="flex flex-col items-center justify-center gap-2 min-h-[46px]">
+                      <div ref={googleBtnRef} />
+                      {busy && (
+                        <div className="text-xs text-cyan-300 flex items-center gap-1.5">
+                          <Loader2 className="h-3.5 w-3.5 animate-spin" /> Memverifikasi akun Google...
+                        </div>
+                      )}
+                    </div>
+                  ) : (
+                    <div className="rounded-xl bg-amber-500/10 border border-amber-500/35 p-3 text-[11px] text-amber-200 leading-relaxed">
+                      <strong>Google Client ID belum diatur Admin.</strong> Admin dapat mengisi{' '}
+                      <code>Google Client ID</code> melalui menu <strong>Pengaturan → QRIS &amp; Pembayaran</strong>.
+                    </div>
+                  )}
+                </div>
+
+                {/* Info Ringkas Paket QRIS */}
+                {publicPlans.length > 0 && (
+                  <div className="rounded-2xl bg-slate-900/70 border border-slate-800 p-4 space-y-2">
+                    <div className="text-[11px] font-bold uppercase tracking-wider text-cyan-300 flex items-center gap-1.5">
+                      <QrCode className="h-3.5 w-3.5" /> Daftar Paket Bayar via QRIS
+                    </div>
+                    <div className="grid grid-cols-2 gap-2 text-[11px]">
+                      {publicPlans.map((p) => (
+                        <div key={p.id} className="rounded-lg bg-slate-950/90 border border-slate-800 p-2">
+                          <div className="font-bold text-white truncate">{p.shortName}</div>
+                          <div className="text-emerald-300 font-mono font-bold">
+                            Rp {Number(p.price).toLocaleString('id-ID')}
+                            {p.billingType === 'monthly' ? '/bln' : ''}
+                          </div>
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+                )}
+              </div>
+            ) : statusLoading ? (
               <div className="py-12 flex flex-col items-center gap-3 text-xs text-slate-400">
                 <Loader2 className="h-7 w-7 text-cyan-400 animate-spin" />
                 Memeriksa status keamanan biometrik...

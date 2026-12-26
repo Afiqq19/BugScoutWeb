@@ -127,6 +127,21 @@ export const createScan = asyncHandler(async (req, res) => {
     }
   }
 
+  const isAdmin = req.user.role === 'admin';
+  const effectiveUseAuthBot = isAdmin ? Boolean(useAuthBot) : false;
+
+  // Wajib bayar per scan untuk pengguna biasa (role === 'user')
+  if (!isAdmin) {
+    if (Number(req.user.scan_credits || 0) <= 0) {
+      throw new AppError(
+        'Kuota Scan Website Anda habis (0). Silakan beli Paket Scan Website (Rp 5.000) atau Paket Komplit via QRIS terlebih dahulu.',
+        402,
+        'PAYMENT_REQUIRED',
+        { requiredCredits: 'scan_credits' }
+      );
+    }
+  }
+
   // Proteksi SSRF wajib sebelum setiap scan
   try {
     await assertSafeTargetUrl(target.domain_url);
@@ -134,7 +149,7 @@ export const createScan = asyncHandler(async (req, res) => {
     throw new AppError(err.message, 400, 'SSRF_BLOCKED');
   }
 
-  if (useAuthBot && !target.auth_credentials_encrypted) {
+  if (effectiveUseAuthBot && !target.auth_credentials_encrypted) {
     throw new AppError(
       'Mode bot terautentikasi dipilih, namun kredensial akun uji coba belum disimpan untuk website ini.',
       400,
@@ -142,12 +157,27 @@ export const createScan = asyncHandler(async (req, res) => {
     );
   }
 
+  // Potong 1 kredit scan secara atomik untuk user berbayar (sebelum insert scan_jobs)
+  if (!isAdmin) {
+    const deduct = await query(
+      'UPDATE users SET scan_credits = scan_credits - 1 WHERE id = ? AND scan_credits > 0',
+      [req.user.id]
+    );
+    if (!deduct?.affectedRows) {
+      throw new AppError(
+        'Kuota Scan Website Anda habis. Silakan lakukan top-up paket via QRIS.',
+        402,
+        'PAYMENT_REQUIRED'
+      );
+    }
+  }
+
   // Batas aman rate limit & timeout agar aman bagi website legacy
   const safeRateLimit = Math.max(200, Math.min(5000, Number(rateLimitMs) || env.defaultRateLimitMs));
   const safeTimeout = Math.max(3000, Math.min(30000, Number(timeoutMs) || env.defaultRequestTimeoutMs));
   const safeMaxPages =
     scanMode === 'deep'
-      ? Math.max(2, Math.min(50, Number(maxPages) || env.deepScanMaxPages))
+      ? Math.max(2, Math.min(isAdmin ? 50 : 12, Number(maxPages) || env.deepScanMaxPages))
       : 1;
 
   const estimatedSeconds =
@@ -164,7 +194,7 @@ export const createScan = asyncHandler(async (req, res) => {
       target.id,
       scanMode,
       estimatedSeconds,
-      useAuthBot ? 1 : 0,
+      effectiveUseAuthBot ? 1 : 0,
       safeRateLimit,
       safeTimeout,
       safeMaxPages,
@@ -187,7 +217,7 @@ export const createScan = asyncHandler(async (req, res) => {
     details: {
       domainUrl: target.domain_url,
       scanMode,
-      useAuthBot: Boolean(useAuthBot),
+      useAuthBot: effectiveUseAuthBot,
       rateLimitMs: safeRateLimit,
       timeoutMs: safeTimeout,
       executionMode: dispatchResult.mode,
@@ -453,13 +483,17 @@ export const exportScanPdf = asyncHandler(async (req, res) => {
   res.send(buffer);
 });
 
-async function removeScanScreenshotDir(scanJobId) {
-  const dir = path.join(env.storageDir, 'screenshots', String(scanJobId));
-  await fs.rm(dir, { recursive: true, force: true }).catch(() => {});
+async function removeScanScreenshotDir(scanJobId, userId = null) {
+  const legacyDir = path.join(env.storageDir, 'screenshots', String(scanJobId));
+  await fs.rm(legacyDir, { recursive: true, force: true }).catch(() => {});
+  if (userId) {
+    const userDir = path.join(env.storageDir, 'screenshots', `user_${userId}`, String(scanJobId));
+    await fs.rm(userDir, { recursive: true, force: true }).catch(() => {});
+  }
 }
 
 /**
- * Bersihkan folder screenshot yatim (orphan) di storage/screenshots yang sudah tidak ada di database scan_jobs
+ * Bersihkan folder screenshot yatim (orphan) di storage/screenshots (baik format lama maupun user_<id>/<scanId>)
  */
 async function pruneOrphanScreenshotDirs() {
   const baseDir = path.join(env.storageDir, 'screenshots');
@@ -472,7 +506,17 @@ async function pruneOrphanScreenshotDirs() {
 
     let removed = 0;
     for (const entry of entries) {
-      if (entry.isDirectory() && !validIds.has(entry.name)) {
+      if (!entry.isDirectory()) continue;
+      if (entry.name.startsWith('user_')) {
+        const userBase = path.join(baseDir, entry.name);
+        const subEntries = await fs.readdir(userBase, { withFileTypes: true }).catch(() => []);
+        for (const sub of subEntries) {
+          if (sub.isDirectory() && !validIds.has(sub.name)) {
+            await fs.rm(path.join(userBase, sub.name), { recursive: true, force: true }).catch(() => {});
+            removed += 1;
+          }
+        }
+      } else if (!validIds.has(entry.name)) {
         await fs.rm(path.join(baseDir, entry.name), { recursive: true, force: true }).catch(() => {});
         removed += 1;
       }
@@ -507,7 +551,7 @@ export const deleteScan = asyncHandler(async (req, res) => {
   }
 
   await query('DELETE FROM scan_jobs WHERE id = ?', [scans[0].id]);
-  await removeScanScreenshotDir(scans[0].id);
+  await removeScanScreenshotDir(scans[0].id, req.user.id);
 
   res.json({
     success: true,
@@ -541,7 +585,7 @@ export const cleanupScans = asyncHandler(async (req, res) => {
   const ids = rows.map((r) => Number(r.id)).filter((id) => Number.isInteger(id) && id > 0);
   for (const id of ids) {
     await query('DELETE FROM scan_jobs WHERE id = ?', [id]);
-    await removeScanScreenshotDir(id);
+    await removeScanScreenshotDir(id, req.user.id);
   }
 
   // Sekalian sapu bersih folder screenshot yatim (orphan) yang mungkin tersisa di disk server

@@ -1,6 +1,6 @@
 {
   "name": "bugscoutweb-frontend",
-  "version": "7.0.3",
+  "version": "8.0.0",
   "private": true,
   "type": "module",
   "scripts": {

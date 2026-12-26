@@ -6,6 +6,7 @@ import { env } from '../config/env.js';
 import { AppError, asyncHandler } from '../middleware/errorHandler.js';
 import { getUserDailyQuotaStatus } from '../middleware/quotaMiddleware.js';
 import { recordAuditLog } from '../services/auditService.js';
+import { getActiveGoogleClientId } from '../services/billingService.js';
 import { decryptSecret, encryptSecret } from '../utils/crypto.js';
 import {
   LOCKOUT_DURATION_MS,
@@ -107,10 +108,125 @@ async function checkPlaywrightChromiumReady() {
 
 export const register = asyncHandler(async (_req, _res) => {
   throw new AppError(
-    'Pendaftaran akun publik dinonaktifkan. Aplikasi ini khusus untuk akun Admin pribadi.',
+    'Pendaftaran akun biasa dinonaktifkan. Pengguna baru silakan langsung masuk dengan Akun Google.',
     403,
     'REGISTRATION_DISABLED'
   );
+});
+
+/**
+ * Login Pengguna Publik via Akun Google (Google Identity Services ID Token)
+ * - Akun Google otomatis mendapat role 'user' dan ruang folder & kuota terisolasi per user_id.
+ * - Akun baru wajib membeli paket via QRIS sebelum menjalankan scan/audit.
+ */
+export const googleLogin = asyncHandler(async (req, res) => {
+  const { credential } = req.body || {};
+  if (!credential || typeof credential !== 'string') {
+    throw new AppError('Token Google Sign-In wajib dikirim.', 400, 'VALIDATION_ERROR');
+  }
+
+  const configuredClientId = await getActiveGoogleClientId();
+  if (!configuredClientId) {
+    throw new AppError(
+      'Login Google belum dikonfigurasi oleh Admin (GOOGLE_CLIENT_ID kosong).',
+      503,
+      'GOOGLE_OAUTH_NOT_CONFIGURED'
+    );
+  }
+
+  let tokenInfo;
+  try {
+    const verifyRes = await fetch(
+      `https://oauth2.googleapis.com/tokeninfo?id_token=${encodeURIComponent(credential)}`
+    );
+    if (!verifyRes.ok) {
+      throw new Error('Token Google ditolak.');
+    }
+    tokenInfo = await verifyRes.json();
+  } catch {
+    throw new AppError('Gagal memverifikasi token akun Google Anda. Coba masuk ulang.', 401, 'INVALID_GOOGLE_TOKEN');
+  }
+
+  if (
+    !tokenInfo?.sub ||
+    !tokenInfo?.email ||
+    String(tokenInfo.email_verified) !== 'true' ||
+    tokenInfo.aud !== configuredClientId
+  ) {
+    throw new AppError('Token Google tidak valid atau bukan untuk aplikasi ini.', 401, 'INVALID_GOOGLE_AUDIENCE');
+  }
+
+  const googleSub = String(tokenInfo.sub);
+  const email = String(tokenInfo.email).trim().toLowerCase();
+  const displayName = String(tokenInfo.name || email.split('@')[0] || 'Pengguna').slice(0, 110);
+  const avatarUrl = tokenInfo.picture ? String(tokenInfo.picture).slice(0, 500) : null;
+
+  const existing = await query(
+    `SELECT * FROM users WHERE google_sub = ? OR LOWER(email) = ? LIMIT 1`,
+    [googleSub, email]
+  );
+
+  let userRecord = existing[0] || null;
+  if (userRecord && userRecord.role === 'admin') {
+    throw new AppError(
+      'Email ini adalah akun Admin utama. Silakan masuk lewat tab Admin (Face ID / Password).',
+      403,
+      'ADMIN_GOOGLE_BLOCKED'
+    );
+  }
+
+  if (!userRecord) {
+    const randomPwdHash = await bcrypt.hash(googleSub + Date.now(), 10);
+    const ins = await query(
+      `INSERT INTO users
+        (name, username, email, password_hash, role, scan_quota_daily, google_sub, avatar_url, scan_credits, audit_credits, defense_access)
+       VALUES (?, NULL, ?, ?, 'user', 30, ?, ?, 0, 0, 0)`,
+      [displayName, email, randomPwdHash, googleSub, avatarUrl]
+    );
+    const created = await query('SELECT * FROM users WHERE id = ? LIMIT 1', [ins.insertId]);
+    userRecord = created[0];
+  } else {
+    await query(
+      `UPDATE users SET google_sub = COALESCE(google_sub, ?), avatar_url = ?, name = ? WHERE id = ?`,
+      [googleSub, avatarUrl, displayName, userRecord.id]
+    );
+    const refreshed = await query('SELECT * FROM users WHERE id = ? LIMIT 1', [userRecord.id]);
+    userRecord = refreshed[0];
+  }
+
+  const user = {
+    id: userRecord.id,
+    name: userRecord.name,
+    username: userRecord.username,
+    email: userRecord.email,
+    role: userRecord.role,
+    scan_quota_daily: userRecord.scan_quota_daily,
+    avatar_url: userRecord.avatar_url,
+    scan_credits: Number(userRecord.scan_credits || 0),
+    audit_credits: Number(userRecord.audit_credits || 0),
+    defense_access: Boolean(userRecord.defense_access),
+    active_plan: userRecord.active_plan || null,
+    plan_expires_at: userRecord.plan_expires_at || null,
+    face_enrolled: false,
+    created_at: userRecord.created_at,
+  };
+
+  const token = signToken(user);
+  const quota = await getUserDailyQuotaStatus(user.id, user.scan_quota_daily);
+
+  await recordAuditLog({
+    userId: user.id,
+    action: 'USER_GOOGLE_LOGIN',
+    details: { email: user.email },
+    ipAddress: req.ip,
+  });
+
+  res.json({
+    success: true,
+    token,
+    user,
+    quota,
+  });
 });
 
 /**
@@ -284,6 +400,9 @@ export const verifyFaceLogin = asyncHandler(async (req, res) => {
     telegram_chat_id: admin.telegram_chat_id,
     face_enrolled: true,
     face_registered_at: admin.face_registered_at,
+    scan_credits: Number(admin.scan_credits || 999),
+    audit_credits: Number(admin.audit_credits || 999),
+    defense_access: true,
     created_at: admin.created_at,
   };
 
@@ -372,6 +491,11 @@ export const login = asyncHandler(async (req, res) => {
     telegram_chat_id: userRecord.telegram_chat_id,
     face_enrolled: faceEnrolled,
     face_registered_at: userRecord.face_registered_at,
+    scan_credits: Number(userRecord.scan_credits || 0),
+    audit_credits: Number(userRecord.audit_credits || 0),
+    defense_access: userRecord.role === 'admin' ? true : Boolean(userRecord.defense_access),
+    active_plan: userRecord.active_plan || null,
+    plan_expires_at: userRecord.plan_expires_at || null,
     created_at: userRecord.created_at,
   };
 

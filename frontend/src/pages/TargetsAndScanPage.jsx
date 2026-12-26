@@ -15,11 +15,15 @@ import {
   ArrowUpRight,
   ShieldCheck,
   Camera,
+  CreditCard,
 } from 'lucide-react';
 import { api } from '../services/api.js';
+import { useAuth } from '../context/AuthContext.jsx';
 import GradeBadge from '../components/common/GradeBadge.jsx';
 
 export default function TargetsAndScanPage() {
+  const { user, refreshProfile } = useAuth();
+  const isAdmin = user?.role === 'admin';
   const navigate = useNavigate();
   const [targets, setTargets] = useState([]);
   const [loading, setLoading] = useState(true);
@@ -72,8 +76,9 @@ export default function TargetsAndScanPage() {
         maxPages: Number(maxPages),
       });
       navigate(`/scans/${res.scan.id}`);
+      refreshProfile().catch(() => {});
     } catch (err) {
-      setFeedback({ type: 'error', text: err.message });
+      setFeedback({ type: 'error', text: err.message, code: err.code });
     } finally {
       setStartingScan(false);
     }
@@ -92,8 +97,9 @@ export default function TargetsAndScanPage() {
         maxPages: mode === 'deep' ? 10 : 1,
       });
       navigate(`/scans/${res.scan.id}`);
+      refreshProfile().catch(() => {});
     } catch (err) {
-      setFeedback({ type: 'error', text: err.message });
+      setFeedback({ type: 'error', text: err.message, code: err.code });
       setStartingScan(false);
     }
   }
@@ -122,15 +128,36 @@ export default function TargetsAndScanPage() {
         </div>
       </div>
 
+      {!isAdmin && (
+        <div className="rounded-xl bg-slate-900/90 border border-cyan-500/35 px-4 py-3 flex flex-wrap items-center justify-between gap-3">
+          <div className="text-xs text-slate-200">
+            Sisa Kuota Scan Website Anda:{' '}
+            <strong className={Number(user?.scan_credits || 0) > 0 ? 'text-emerald-300' : 'text-rose-300'}>
+              {user?.scan_credits ?? 0}x Scan
+            </strong>{' '}
+            {(user?.scan_credits ?? 0) === 0 && '• Wajib beli paket sebelum memindai link website.'}
+          </div>
+          <Link to="/billing" className="btn-primary text-xs py-1.5 px-3">
+            <CreditCard className="h-3.5 w-3.5" />
+            Beli Kuota (Mulai Rp 5.000)
+          </Link>
+        </div>
+      )}
+
       {feedback && (
         <div
-          className={`rounded-xl px-4 py-3 text-xs border ${
+          className={`rounded-xl px-4 py-3 text-xs border flex flex-wrap items-center justify-between gap-2 ${
             feedback.type === 'success'
               ? 'bg-emerald-500/15 border-emerald-500/40 text-emerald-300'
               : 'bg-rose-500/15 border-rose-500/40 text-rose-300'
           }`}
         >
-          {feedback.text}
+          <span>{feedback.text}</span>
+          {feedback.code === 'PAYMENT_REQUIRED' && (
+            <Link to="/billing" className="btn-primary text-xs py-1 px-3 shrink-0">
+              Bayar QRIS Sekarang
+            </Link>
+          )}
         </div>
       )}
 

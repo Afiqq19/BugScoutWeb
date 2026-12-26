@@ -25,6 +25,10 @@ import {
   Clock,
   Sparkles,
   Loader2,
+  QrCode,
+  Upload,
+  XCircle,
+  CreditCard,
 } from 'lucide-react';
 import { api } from '../services/api.js';
 import { useAuth } from '../context/AuthContext.jsx';
@@ -45,11 +49,23 @@ export default function ProfileSecurityPage() {
   const [searchParams, setSearchParams] = useSearchParams();
 
   const tabParam = searchParams.get('tab');
-  const activeTab = ['profile', 'security', 'deploy'].includes(tabParam) ? tabParam : 'profile';
+  const activeTab = ['profile', 'security', 'billing', 'deploy'].includes(tabParam)
+    ? tabParam
+    : 'profile';
 
   function selectTab(nextTab) {
     setSearchParams(nextTab === 'profile' ? {} : { tab: nextTab }, { replace: true });
   }
+
+  // Admin QRIS & Google Login Billing Panel State
+  const [billingPanel, setBillingPanel] = useState(null);
+  const [qrisImageInput, setQrisImageInput] = useState('');
+  const [merchantNameInput, setMerchantNameInput] = useState('BugScoutWeb Official');
+  const [qrisInstructionsInput, setQrisInstructionsInput] = useState('');
+  const [googleClientIdInput, setGoogleClientIdInput] = useState('');
+  const [savingBillingSettings, setSavingBillingSettings] = useState(false);
+  const [billingMsg, setBillingMsg] = useState(null);
+  const [processingOrderId, setProcessingOrderId] = useState(null);
 
   // Face ID management
   const [showFaceEnroll, setShowFaceEnroll] = useState(false);
@@ -120,10 +136,84 @@ export default function ProfileSecurityPage() {
     }
   }
 
+  async function loadBillingPanel() {
+    try {
+      const res = await api.adminGetBillingPanel();
+      setBillingPanel(res);
+      setQrisImageInput(res.settings?.qrisImage || '');
+      setMerchantNameInput(res.settings?.merchantName || 'BugScoutWeb Official');
+      setQrisInstructionsInput(res.settings?.instructions || '');
+      setGoogleClientIdInput(res.settings?.googleClientId || '');
+    } catch {
+      // ignore
+    }
+  }
+
   useEffect(() => {
     loadSecurityStatus();
     loadDeployInfo();
+    loadBillingPanel();
   }, []);
+
+  async function handleUploadQrisFile(e) {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    const reader = new FileReader();
+    reader.onload = () => {
+      setQrisImageInput(String(reader.result || ''));
+    };
+    reader.readAsDataURL(file);
+  }
+
+  async function handleSaveBillingSettings(e) {
+    e.preventDefault();
+    setSavingBillingSettings(true);
+    setBillingMsg(null);
+    try {
+      const res = await api.adminUpdateBillingSettings({
+        qrisImage: qrisImageInput,
+        merchantName: merchantNameInput,
+        instructions: qrisInstructionsInput,
+        googleClientId: googleClientIdInput,
+      });
+      setBillingMsg({ type: 'success', text: res.message });
+      await loadBillingPanel();
+    } catch (err) {
+      setBillingMsg({ type: 'error', text: err.message });
+    } finally {
+      setSavingBillingSettings(false);
+    }
+  }
+
+  async function handleApproveOrder(orderId) {
+    setProcessingOrderId(orderId);
+    setBillingMsg(null);
+    try {
+      const res = await api.adminApproveOrder(orderId, 'Disetujui Admin via Panel QRIS');
+      setBillingMsg({ type: 'success', text: res.message });
+      await loadBillingPanel();
+    } catch (err) {
+      setBillingMsg({ type: 'error', text: err.message });
+    } finally {
+      setProcessingOrderId(null);
+    }
+  }
+
+  async function handleRejectOrder(orderId) {
+    const note = window.prompt('Alasan penolakan (opsional):', 'Bukti transfer tidak sesuai / belum masuk.');
+    if (note === null) return;
+    setProcessingOrderId(orderId);
+    setBillingMsg(null);
+    try {
+      const res = await api.adminRejectOrder(orderId, note);
+      setBillingMsg({ type: 'success', text: res.message });
+      await loadBillingPanel();
+    } catch (err) {
+      setBillingMsg({ type: 'error', text: err.message });
+    } finally {
+      setProcessingOrderId(null);
+    }
+  }
 
   async function handleSaveProfile(e) {
     e.preventDefault();
@@ -363,11 +453,20 @@ export default function ProfileSecurityPage() {
           </div>
         </div>
 
-        {/* Clean 3-Tab Switcher */}
+        {/* Clean 4-Tab Switcher */}
         <div className="flex flex-wrap items-center gap-2 bg-slate-950/80 p-1.5 rounded-2xl border border-slate-800/90 self-start lg:self-center">
           {[
             { id: 'profile', label: 'Profil & Password', icon: UserCog },
             { id: 'security', label: 'Keamanan & Face ID', icon: ShieldCheck },
+            {
+              id: 'billing',
+              label: `QRIS & Pembayaran${
+                billingPanel?.orders?.filter((o) => o.status === 'waiting_verification').length
+                  ? ` (${billingPanel.orders.filter((o) => o.status === 'waiting_verification').length})`
+                  : ''
+              }`,
+              icon: QrCode,
+            },
             { id: 'deploy', label: 'Deploy & Update', icon: Rocket },
           ].map(({ id, label, icon: Icon }) => (
             <button
@@ -761,7 +860,204 @@ export default function ProfileSecurityPage() {
       )}
 
       {/* ================================================================= */}
-      {/* TAB 3: DEPLOY & UPDATE SERVER MSS                                 */}
+      {/* TAB 3: QRIS, GOOGLE LOGIN & VERIFIKASI PEMBAYARAN USER            */}
+      {/* ================================================================= */}
+      {activeTab === 'billing' && (
+        <div className="space-y-6">
+          {billingMsg && (
+            <div
+              className={`rounded-xl px-4 py-3 text-xs border ${
+                billingMsg.type === 'success'
+                  ? 'bg-emerald-500/15 border-emerald-500/40 text-emerald-200'
+                  : 'bg-rose-500/15 border-rose-500/40 text-rose-200'
+              }`}
+            >
+              {billingMsg.text}
+            </div>
+          )}
+
+          <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
+            {/* Pengaturan QRIS & Google Client ID */}
+            <form onSubmit={handleSaveBillingSettings} className="lg:col-span-5 glass-panel p-6 space-y-4">
+              <div className="flex items-center gap-2 text-base font-bold text-white">
+                <QrCode className="h-5 w-5 text-cyan-400" />
+                Pengaturan QRIS &amp; Login Google
+              </div>
+
+              <div>
+                <label className="block text-xs font-semibold text-slate-300 mb-1.5">
+                  Upload Gambar QRIS Bapak (PNG / JPG)
+                </label>
+                <label className="flex items-center justify-center gap-2 rounded-xl border border-dashed border-slate-700 hover:border-cyan-400 bg-slate-950/70 px-4 py-3 text-xs text-slate-300 cursor-pointer transition">
+                  <Upload className="h-4 w-4 text-cyan-400" />
+                  <span>{qrisImageInput ? 'Ganti Gambar QRIS' : 'Pilih Gambar QRIS dari Perangkat'}</span>
+                  <input type="file" accept="image/*" className="hidden" onChange={handleUploadQrisFile} />
+                </label>
+                {qrisImageInput && (
+                  <div className="mt-3 p-3 rounded-xl bg-white inline-block">
+                    <img src={qrisImageInput} alt="QRIS Preview" className="max-h-44 rounded" />
+                  </div>
+                )}
+              </div>
+
+              <div>
+                <label className="block text-xs font-semibold text-slate-300 mb-1.5">
+                  Nama Merchant QRIS
+                </label>
+                <input
+                  type="text"
+                  value={merchantNameInput}
+                  onChange={(e) => setMerchantNameInput(e.target.value)}
+                  className="input-field py-2.5 text-xs"
+                />
+              </div>
+
+              <div>
+                <label className="block text-xs font-semibold text-slate-300 mb-1.5">
+                  Instruksi Pembayaran User
+                </label>
+                <textarea
+                  rows={2}
+                  value={qrisInstructionsInput}
+                  onChange={(e) => setQrisInstructionsInput(e.target.value)}
+                  className="input-field py-2 text-xs"
+                />
+              </div>
+
+              <div>
+                <label className="block text-xs font-semibold text-slate-300 mb-1.5">
+                  Google OAuth Client ID (untuk tombol Masuk dengan Google)
+                </label>
+                <input
+                  type="text"
+                  value={googleClientIdInput}
+                  onChange={(e) => setGoogleClientIdInput(e.target.value)}
+                  placeholder="xxxxxx.apps.googleusercontent.com"
+                  className="input-field py-2.5 text-xs font-mono"
+                />
+                <p className="text-[11px] text-slate-400 mt-1">
+                  Gratis dari Google Cloud Console (APIs &amp; Services → Credentials → OAuth Client ID).
+                </p>
+              </div>
+
+              <button type="submit" disabled={savingBillingSettings} className="btn-primary w-full py-2.5 text-xs">
+                <Save className="h-4 w-4" />
+                {savingBillingSettings ? 'Menyimpan...' : 'Simpan Pengaturan QRIS & Google'}
+              </button>
+            </form>
+
+            {/* Daftar Order Masuk & ACC 1-Klik */}
+            <div className="lg:col-span-7 glass-panel p-6 space-y-4">
+              <div className="flex items-center justify-between gap-2">
+                <h3 className="text-base font-bold text-white flex items-center gap-2">
+                  <CreditCard className="h-5 w-5 text-emerald-400" />
+                  Antrean Verifikasi &amp; Riwayat Bayar ({billingPanel?.orders?.length || 0})
+                </h3>
+                <button
+                  type="button"
+                  onClick={loadBillingPanel}
+                  className="btn-secondary text-xs py-1.5 px-3"
+                >
+                  <RefreshCw className="h-3.5 w-3.5" /> Refresh
+                </button>
+              </div>
+
+              {!(billingPanel?.orders || []).length ? (
+                <div className="py-8 text-center text-xs text-slate-400">
+                  Belum ada pesanan paket dari pengguna Google.
+                </div>
+              ) : (
+                <div className="space-y-3 max-h-[580px] overflow-y-auto pr-1">
+                  {billingPanel.orders.map((ord) => (
+                    <div
+                      key={ord.id}
+                      className={`rounded-xl border p-4 space-y-3 ${
+                        ord.status === 'waiting_verification'
+                          ? 'bg-amber-950/25 border-amber-500/45'
+                          : 'bg-slate-950/80 border-slate-800'
+                      }`}
+                    >
+                      <div className="flex flex-wrap items-start justify-between gap-2">
+                        <div>
+                          <div className="flex items-center gap-2 flex-wrap">
+                            <span className="font-mono text-xs font-bold text-cyan-300">
+                              {ord.order_code}
+                            </span>
+                            <span className="text-sm font-bold text-white">{ord.plan_name}</span>
+                            <span
+                              className={`px-2 py-0.5 rounded-full text-[10px] font-bold uppercase ${
+                                ord.status === 'paid'
+                                  ? 'bg-emerald-500/20 text-emerald-300'
+                                  : ord.status === 'waiting_verification'
+                                  ? 'bg-amber-500/20 text-amber-200'
+                                  : ord.status === 'rejected'
+                                  ? 'bg-rose-500/20 text-rose-300'
+                                  : 'bg-slate-800 text-slate-300'
+                              }`}
+                            >
+                              {ord.status}
+                            </span>
+                          </div>
+                          <div className="text-xs text-slate-300 mt-1">
+                            User: <strong>{ord.user_name}</strong> ({ord.user_email})
+                          </div>
+                          <div className="text-xs text-cyan-300 font-mono font-bold mt-0.5">
+                            Nominal: Rp {Number(ord.total_amount).toLocaleString('id-ID')} (Kode Unik +{ord.unique_code})
+                          </div>
+                          {ord.payer_note && (
+                            <div className="text-[11px] text-slate-400 mt-0.5">
+                              Catatan pengirim: {ord.payer_note}
+                            </div>
+                          )}
+                        </div>
+
+                        {ord.status !== 'paid' && ord.status !== 'rejected' && (
+                          <div className="flex items-center gap-2 shrink-0">
+                            <button
+                              type="button"
+                              disabled={processingOrderId === ord.id}
+                              onClick={() => handleApproveOrder(ord.id)}
+                              className="btn-primary text-xs py-1.5 px-3"
+                            >
+                              <CheckCircle2 className="h-3.5 w-3.5" />
+                              ACC &amp; Aktifkan
+                            </button>
+                            <button
+                              type="button"
+                              disabled={processingOrderId === ord.id}
+                              onClick={() => handleRejectOrder(ord.id)}
+                              className="btn-danger text-xs py-1.5 px-3"
+                            >
+                              <XCircle className="h-3.5 w-3.5" />
+                              Tolak
+                            </button>
+                          </div>
+                        )}
+                      </div>
+
+                      {ord.proof_image_data && (
+                        <div>
+                          <div className="text-[10px] font-bold uppercase text-slate-400 mb-1">
+                            Bukti Pembayaran QRIS:
+                          </div>
+                          <img
+                            src={ord.proof_image_data}
+                            alt={`Bukti ${ord.order_code}`}
+                            className="max-h-52 rounded-lg border border-slate-700"
+                          />
+                        </div>
+                      )}
+                    </div>
+                  ))}
+                </div>
+              )}
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* ================================================================= */}
+      {/* TAB 4: DEPLOY & UPDATE SERVER MSS                                 */}
       {/* ================================================================= */}
       {activeTab === 'deploy' && (
         <div className="space-y-6">

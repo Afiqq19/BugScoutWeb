@@ -67,6 +67,7 @@ const ScanDetailPage = lazyWithRetry(() => import('./pages/ScanDetailPage.jsx'),
 const HistoryAuditPage = lazyWithRetry(() => import('./pages/HistoryAuditPage.jsx'), 'history');
 const ProfileSecurityPage = lazyWithRetry(() => import('./pages/ProfileSecurityPage.jsx'), 'profile');
 const DefenseCenterPage = lazyWithRetry(() => import('./pages/DefenseCenterPage.jsx'), 'defense');
+const BillingPage = lazyWithRetry(() => import('./pages/BillingPage.jsx'), 'billing');
 
 class AppErrorBoundary extends Component {
   constructor(props) {
@@ -149,6 +150,18 @@ function ProtectedRoute({ children }) {
   );
 }
 
+function AdminRoute({ children }) {
+  const { user, loading } = useAuth();
+  if (loading) return <PageLoader fullScreen />;
+  if (!user) return <Navigate to="/" replace />;
+  if (user.role !== 'admin') return <Navigate to="/dashboard" replace />;
+  return (
+    <AppLayout>
+      <Suspense fallback={<PageLoader />}>{children}</Suspense>
+    </AppLayout>
+  );
+}
+
 export default function App() {
   return (
     <AppErrorBoundary>
@@ -186,17 +199,17 @@ export default function App() {
               <Route
                 path="/bot"
                 element={
-                  <ProtectedRoute>
+                  <AdminRoute>
                     <BotCredentialsPage />
-                  </ProtectedRoute>
+                  </AdminRoute>
                 }
               />
               <Route
                 path="/schedules"
                 element={
-                  <ProtectedRoute>
+                  <AdminRoute>
                     <SchedulesPage />
-                  </ProtectedRoute>
+                  </AdminRoute>
                 }
               />
               <Route
@@ -210,9 +223,9 @@ export default function App() {
               <Route
                 path="/history"
                 element={
-                  <ProtectedRoute>
+                  <AdminRoute>
                     <HistoryAuditPage />
-                  </ProtectedRoute>
+                  </AdminRoute>
                 }
               />
               <Route
@@ -224,11 +237,19 @@ export default function App() {
                 }
               />
               <Route
-                path="/profile"
+                path="/billing"
                 element={
                   <ProtectedRoute>
-                    <ProfileSecurityPage />
+                    <BillingPage />
                   </ProtectedRoute>
+                }
+              />
+              <Route
+                path="/profile"
+                element={
+                  <AdminRoute>
+                    <ProfileSecurityPage />
+                  </AdminRoute>
                 }
               />
               <Route path="*" element={<Navigate to="/" replace />} />

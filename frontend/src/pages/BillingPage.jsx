@@ -1,0 +1,500 @@
+import React, { useEffect, useState } from 'react';
+import {
+  CreditCard,
+  QrCode,
+  CheckCircle2,
+  Clock,
+  XCircle,
+  Upload,
+  Copy,
+  Check,
+  Sparkles,
+  ShieldCheck,
+  Crosshair,
+  FileCode2,
+  Loader2,
+  AlertTriangle,
+} from 'lucide-react';
+import { api } from '../services/api.js';
+import { useAuth } from '../context/AuthContext.jsx';
+
+function formatRupiah(amount) {
+  return `Rp ${Number(amount || 0).toLocaleString('id-ID')}`;
+}
+
+async function compressProofImage(file) {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () => {
+      const img = new Image();
+      img.onload = () => {
+        const maxDim = 1080;
+        let w = img.width;
+        let h = img.height;
+        if (w > maxDim || h > maxDim) {
+          const ratio = Math.min(maxDim / w, maxDim / h);
+          w = Math.round(w * ratio);
+          h = Math.round(h * ratio);
+        }
+        const canvas = document.createElement('canvas');
+        canvas.width = w;
+        canvas.height = h;
+        const ctx = canvas.getContext('2d');
+        ctx.drawImage(img, 0, 0, w, h);
+        resolve(canvas.toDataURL('image/jpeg', 0.8));
+      };
+      img.onerror = () => reject(new Error('File gambar tidak valid.'));
+      img.src = reader.result;
+    };
+    reader.onerror = () => reject(new Error('Gagal membaca file bukti transfer.'));
+    reader.readAsDataURL(file);
+  });
+}
+
+export default function BillingPage() {
+  const { refreshProfile } = useAuth();
+  const [data, setData] = useState(null);
+  const [loading, setLoading] = useState(true);
+  const [activeOrder, setActiveOrder] = useState(null);
+  const [creatingPlan, setCreatingPlan] = useState(null);
+  const [proofDataUrl, setProofDataUrl] = useState('');
+  const [payerNote, setPayerNote] = useState('');
+  const [submittingProof, setSubmittingProof] = useState(false);
+  const [copiedNominal, setCopiedNominal] = useState(false);
+  const [msg, setMsg] = useState(null);
+  const [err, setErr] = useState(null);
+
+  async function loadBilling() {
+    setLoading(true);
+    try {
+      const res = await api.getBillingOverview();
+      setData(res);
+      await refreshProfile().catch(() => {});
+    } catch (e) {
+      setErr(e.message);
+    } finally {
+      setLoading(false);
+    }
+  }
+
+  useEffect(() => {
+    loadBilling();
+  }, []);
+
+  async function handleSelectPlan(planId) {
+    setCreatingPlan(planId);
+    setErr(null);
+    setMsg(null);
+    try {
+      const res = await api.createPaymentOrder(planId);
+      setActiveOrder(res.order);
+      setProofDataUrl('');
+      setPayerNote('');
+      await loadBilling();
+    } catch (e) {
+      setErr(e.message);
+    } finally {
+      setCreatingPlan(null);
+    }
+  }
+
+  async function handleFileChange(e) {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    setErr(null);
+    try {
+      const compressed = await compressProofImage(file);
+      setProofDataUrl(compressed);
+    } catch (ex) {
+      setErr(ex.message);
+    }
+  }
+
+  async function handleSubmitProof(e) {
+    e.preventDefault();
+    if (!activeOrder) return;
+    setSubmittingProof(true);
+    setErr(null);
+    setMsg(null);
+    try {
+      const res = await api.confirmPaymentOrder(activeOrder.id, {
+        proofImageData: proofDataUrl,
+        payerNote,
+      });
+      setMsg(res.message);
+      setActiveOrder(null);
+      setProofDataUrl('');
+      setPayerNote('');
+      await loadBilling();
+    } catch (ex) {
+      setErr(ex.message);
+    } finally {
+      setSubmittingProof(false);
+    }
+  }
+
+  if (loading && !data) {
+    return (
+      <div className="glass-panel p-10 text-center text-xs text-slate-400">
+        Memuat paket &amp; status pembayaran QRIS...
+      </div>
+    );
+  }
+
+  const plans = data?.plans || [];
+  const credits = data?.credits || {};
+  const qris = data?.qris || {};
+  const orders = data?.orders || [];
+
+  return (
+    <div className="space-y-6">
+      {/* Header */}
+      <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-3">
+        <div>
+          <h1 className="text-2xl sm:text-3xl font-extrabold text-white flex items-center gap-2.5">
+            <CreditCard className="h-7 w-7 text-cyan-400" />
+            Paket Layanan &amp; Pembayaran QRIS
+          </h1>
+          <p className="text-sm text-slate-400 mt-1">
+            Pilih paket sekali pakai atau bulanan, scan QRIS sesuai nominal kode unik, dan pantau riwayat aktivasi akun Anda.
+          </p>
+        </div>
+      </div>
+
+      {/* Ringkasan Saldo Kuota User */}
+      <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+        <div className="glass-panel p-4 flex items-center gap-3.5 border-cyan-500/30">
+          <div className="p-3 rounded-xl bg-cyan-500/15 text-cyan-300">
+            <Crosshair className="h-5 w-5" />
+          </div>
+          <div>
+            <div className="text-xs text-slate-400">Sisa Kuota Scan Website</div>
+            <div className="text-2xl font-black text-white">{credits.scanCredits ?? 0}x</div>
+          </div>
+        </div>
+
+        <div className="glass-panel p-4 flex items-center gap-3.5 border-emerald-500/30">
+          <div className="p-3 rounded-xl bg-emerald-500/15 text-emerald-300">
+            <FileCode2 className="h-5 w-5" />
+          </div>
+          <div>
+            <div className="text-xs text-slate-400">Sisa Kuota Audit Kodingan</div>
+            <div className="text-2xl font-black text-white">{credits.auditCredits ?? 0}x</div>
+          </div>
+        </div>
+
+        <div className="glass-panel p-4 flex items-center gap-3.5 border-indigo-500/30">
+          <div className="p-3 rounded-xl bg-indigo-500/15 text-indigo-300">
+            <ShieldCheck className="h-5 w-5" />
+          </div>
+          <div>
+            <div className="text-xs text-slate-400">Penanganan Celah &amp; PDF</div>
+            <div className="text-sm font-extrabold text-white mt-0.5">
+              {credits.defenseAccess ? (
+                <span className="text-emerald-300">✓ Aktif Penuh</span>
+              ) : (
+                <span className="text-amber-300">Belum Dibuka (Perlu Komplit)</span>
+              )}
+            </div>
+            {credits.planExpiresAt && (
+              <div className="text-[10px] text-slate-400 font-mono mt-0.5">
+                Aktif s/d {new Date(credits.planExpiresAt).toLocaleDateString('id-ID')}
+              </div>
+            )}
+          </div>
+        </div>
+      </div>
+
+      {msg && (
+        <div className="rounded-xl bg-emerald-500/15 border border-emerald-500/40 px-4 py-3 text-xs text-emerald-200 flex items-center gap-2">
+          <CheckCircle2 className="h-4 w-4 text-emerald-400 shrink-0" />
+          <span>{msg}</span>
+        </div>
+      )}
+
+      {err && (
+        <div className="rounded-xl bg-rose-500/15 border border-rose-500/40 px-4 py-3 text-xs text-rose-200 flex items-center gap-2">
+          <AlertTriangle className="h-4 w-4 text-rose-400 shrink-0" />
+          <span>{err}</span>
+        </div>
+      )}
+
+      {/* CHECKOUT QRIS AKTIF */}
+      {activeOrder && (
+        <div className="neon-frame">
+          <div className="rounded-[1.2rem] bg-slate-900/95 p-6 space-y-5">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div>
+                <div className="text-xs font-mono text-cyan-300">ORDER #{activeOrder.order_code}</div>
+                <h2 className="text-lg font-extrabold text-white mt-0.5">
+                  Pembayaran QRIS — {activeOrder.plan_name}
+                </h2>
+              </div>
+              <button
+                type="button"
+                onClick={() => setActiveOrder(null)}
+                className="text-xs text-slate-400 hover:text-white underline"
+              >
+                Tutup Checkout
+              </button>
+            </div>
+
+            <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+              {/* Kolom Kiri: Gambar QRIS */}
+              <div className="lg:col-span-5 rounded-2xl bg-white p-4 text-center space-y-2.5 text-slate-900">
+                <div className="text-xs font-extrabold uppercase tracking-wider text-slate-700">
+                  {qris.merchantName || 'BugScoutWeb Official'}
+                </div>
+                {qris.configured && qris.qrisImage ? (
+                  <img
+                    src={qris.qrisImage}
+                    alt="QRIS Pembayaran BugScoutWeb"
+                    className="w-full max-w-[260px] mx-auto rounded-xl border border-slate-200"
+                  />
+                ) : (
+                  <div className="py-12 px-4 rounded-xl bg-slate-100 border border-dashed border-slate-300 text-xs text-slate-600 space-y-2">
+                    <QrCode className="h-10 w-10 mx-auto text-slate-400" />
+                    <div className="font-bold">Gambar QRIS belum diunggah Admin</div>
+                    <p>Hubungi Admin untuk mengunggah gambar QRIS di Pengaturan.</p>
+                  </div>
+                )}
+                <div className="text-[11px] font-mono text-slate-500">
+                  Mendukung DANA • GoPay • OVO • ShopeePay • BCA/BRI/Mandiri
+                </div>
+              </div>
+
+              {/* Kolom Kanan: Total Kode Unik & Upload Bukti */}
+              <div className="lg:col-span-7 space-y-4">
+                <div className="rounded-2xl bg-slate-950 border border-cyan-500/35 p-4 space-y-2">
+                  <div className="text-xs text-slate-400">
+                    Transfer <strong>TEPAT SAMPAI 3 DIGIT TERAKHIR</strong> agar mudah diverifikasi:
+                  </div>
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <div className="text-2xl sm:text-3xl font-black text-cyan-300 font-mono">
+                      {formatRupiah(activeOrder.total_amount)}
+                    </div>
+                    <button
+                      type="button"
+                      onClick={async () => {
+                        await navigator.clipboard.writeText(String(activeOrder.total_amount));
+                        setCopiedNominal(true);
+                        setTimeout(() => setCopiedNominal(false), 2000);
+                      }}
+                      className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-bold bg-cyan-500/15 text-cyan-200 border border-cyan-500/35"
+                    >
+                      {copiedNominal ? (
+                        <>
+                          <Check className="h-3.5 w-3.5 text-emerald-300" /> Nominal Disalin
+                        </>
+                      ) : (
+                        <>
+                          <Copy className="h-3.5 w-3.5" /> Salin Nominal
+                        </>
+                      )}
+                    </button>
+                  </div>
+                  <div className="text-[11px] text-slate-400">
+                    Harga Paket {formatRupiah(activeOrder.base_amount)} + Kode Unik{' '}
+                    <strong className="text-amber-300">+{activeOrder.unique_code}</strong>
+                  </div>
+                </div>
+
+                <p className="text-xs text-slate-300 leading-relaxed">{qris.instructions}</p>
+
+                <form onSubmit={handleSubmitProof} className="space-y-3">
+                  <div>
+                    <label className="block text-xs font-semibold text-slate-300 mb-1.5">
+                      Upload Screenshot Bukti Bayar QRIS
+                    </label>
+                    <label className="flex items-center justify-center gap-2 rounded-xl border border-dashed border-slate-700 hover:border-cyan-400 bg-slate-950/70 px-4 py-3 text-xs text-slate-300 cursor-pointer transition">
+                      <Upload className="h-4 w-4 text-cyan-400" />
+                      <span>{proofDataUrl ? 'Ganti Gambar Bukti Bayar' : 'Pilih Foto / Screenshot Bukti Bayar'}</span>
+                      <input type="file" accept="image/*" className="hidden" onChange={handleFileChange} />
+                    </label>
+                    {proofDataUrl && (
+                      <img
+                        src={proofDataUrl}
+                        alt="Pratinjau Bukti"
+                        className="mt-2 max-h-36 rounded-xl border border-slate-700"
+                      />
+                    )}
+                  </div>
+
+                  <div>
+                    <label className="block text-xs font-semibold text-slate-300 mb-1.5">
+                      Catatan / Nama Pengirim (Opsional)
+                    </label>
+                    <input
+                      type="text"
+                      value={payerNote}
+                      onChange={(e) => setPayerNote(e.target.value)}
+                      placeholder="Mis. Transfer via DANA a.n. Budi"
+                      className="input-field py-2.5 text-xs"
+                    />
+                  </div>
+
+                  <button
+                    type="submit"
+                    disabled={submittingProof}
+                    className="btn-primary w-full py-3"
+                  >
+                    {submittingProof ? (
+                      <>
+                        <Loader2 className="h-4 w-4 animate-spin" /> Mengirim Konfirmasi...
+                      </>
+                    ) : (
+                      <>
+                        <CheckCircle2 className="h-4 w-4" /> Saya Sudah Bayar — Kirim Konfirmasi
+                      </>
+                    )}
+                  </button>
+                </form>
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* 4 KARTU PAKET */}
+      <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-4 gap-4">
+        {plans.map((p) => {
+          const isBest = p.id === 'complete_single' || p.id === 'complete_monthly';
+          return (
+            <div
+              key={p.id}
+              className={`rounded-2xl border p-5 flex flex-col justify-between gap-4 transition ${
+                p.id === 'complete_monthly'
+                  ? 'bg-gradient-to-b from-cyan-950/50 to-slate-900 border-cyan-400/60 shadow-lg shadow-cyan-950/40'
+                  : p.id === 'complete_single'
+                  ? 'bg-gradient-to-b from-emerald-950/35 to-slate-900 border-emerald-400/50'
+                  : 'bg-slate-900/80 border-slate-800'
+              }`}
+            >
+              <div className="space-y-3">
+                <div className="flex items-center justify-between gap-2">
+                  <span
+                    className={`px-2.5 py-0.5 rounded-full text-[10px] font-extrabold uppercase tracking-wider border ${
+                      isBest
+                        ? 'bg-cyan-500/20 text-cyan-200 border-cyan-400/50'
+                        : 'bg-slate-800 text-slate-300 border-slate-700'
+                    }`}
+                  >
+                    {p.badge}
+                  </span>
+                  <span className="text-[10px] font-mono text-slate-400">
+                    {p.billingType === 'monthly' ? 'PER BULAN' : 'SEKALI PAKAI'}
+                  </span>
+                </div>
+
+                <div>
+                  <h3 className="text-base font-extrabold text-white">{p.name}</h3>
+                  <div className="text-2xl font-black text-cyan-300 mt-1">
+                    {formatRupiah(p.price)}
+                    {p.billingType === 'monthly' && (
+                      <span className="text-xs font-normal text-slate-400"> / 30 hari</span>
+                    )}
+                  </div>
+                </div>
+
+                <p className="text-xs text-slate-400 leading-relaxed">{p.description}</p>
+
+                <ul className="space-y-1.5 text-xs text-slate-200 pt-1">
+                  {p.features.map((feat, i) => (
+                    <li key={i} className="flex items-start gap-2">
+                      <CheckCircle2 className="h-3.5 w-3.5 text-emerald-400 shrink-0 mt-0.5" />
+                      <span>{feat}</span>
+                    </li>
+                  ))}
+                </ul>
+              </div>
+
+              <button
+                type="button"
+                disabled={creatingPlan === p.id}
+                onClick={() => handleSelectPlan(p.id)}
+                className={`${isBest ? 'btn-primary' : 'btn-secondary'} w-full py-2.5 text-xs`}
+              >
+                {creatingPlan === p.id ? (
+                  <>
+                    <Loader2 className="h-3.5 w-3.5 animate-spin" /> Membuat Tagihan...
+                  </>
+                ) : (
+                  <>
+                    <QrCode className="h-3.5 w-3.5" /> Pilih &amp; Bayar QRIS
+                  </>
+                )}
+              </button>
+            </div>
+          );
+        })}
+      </div>
+
+      {/* RIWAYAT PEMBAYARAN USER */}
+      <div className="glass-panel p-6 space-y-4">
+        <h2 className="text-base font-bold text-white flex items-center gap-2">
+          <Sparkles className="h-4 w-4 text-cyan-400" />
+          Riwayat Pembelian &amp; Pembayaran Anda ({orders.length})
+        </h2>
+
+        {!orders.length ? (
+          <div className="text-xs text-slate-400 py-4">
+            Belum ada transaksi pembayaran. Pilih salah satu paket di atas untuk mulai menggunakan fitur scan &amp; audit.
+          </div>
+        ) : (
+          <div className="space-y-2.5">
+            {orders.map((ord) => {
+              const stMap = {
+                paid: { label: '✓ Lunas & Aktif', cls: 'bg-emerald-500/15 text-emerald-300 border-emerald-500/40', Icon: CheckCircle2 },
+                waiting_verification: { label: 'Menunggu ACC Admin', cls: 'bg-amber-500/15 text-amber-200 border-amber-500/40', Icon: Clock },
+                pending: { label: 'Belum Dibayar', cls: 'bg-cyan-500/15 text-cyan-200 border-cyan-500/40', Icon: QrCode },
+                rejected: { label: 'Ditolak', cls: 'bg-rose-500/15 text-rose-300 border-rose-500/40', Icon: XCircle },
+                expired: { label: 'Kedaluwarsa', cls: 'bg-slate-800 text-slate-400 border-slate-700', Icon: Clock },
+              };
+              const st = stMap[ord.status] || stMap.pending;
+              const StIcon = st.Icon;
+
+              return (
+                <div
+                  key={ord.id}
+                  className="rounded-xl bg-slate-950/75 border border-slate-800 p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3"
+                >
+                  <div className="space-y-1">
+                    <div className="flex items-center gap-2 flex-wrap">
+                      <span className="font-mono text-xs font-bold text-cyan-300">
+                        {ord.order_code}
+                      </span>
+                      <span className="text-sm font-bold text-white">{ord.plan_name}</span>
+                    </div>
+                    <div className="text-xs text-slate-400">
+                      Total: <strong className="text-slate-200">{formatRupiah(ord.total_amount)}</strong> •{' '}
+                      {new Date(ord.created_at).toLocaleString('id-ID')}
+                    </div>
+                    {ord.admin_note && (
+                      <div className="text-[11px] text-slate-300">Catatan Admin: {ord.admin_note}</div>
+                    )}
+                  </div>
+
+                  <div className="flex items-center gap-2 shrink-0">
+                    <span className={`inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-[11px] font-bold border ${st.cls}`}>
+                      <StIcon className="h-3.5 w-3.5" />
+                      {st.label}
+                    </span>
+                    {ord.status === 'pending' && (
+                      <button
+                        type="button"
+                        onClick={() => setActiveOrder(ord)}
+                        className="btn-primary text-xs py-1.5 px-3"
+                      >
+                        Bayar Sekarang
+                      </button>
+                    )}
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+        )}
+      </div>
+    </div>
+  );
+}
