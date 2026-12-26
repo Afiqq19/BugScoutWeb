@@ -177,6 +177,12 @@ export const api = {
     });
   },
 
+  adminClearExpiredOrders() {
+    return request('/billing/admin/orders/expired', {
+      method: 'DELETE',
+    });
+  },
+
   getFaceStatus() {
     return request('/auth/face-status');
   },

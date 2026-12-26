@@ -2,6 +2,7 @@ import { Router } from 'express';
 import { requireAuth, requireRole } from '../middleware/authMiddleware.js';
 import {
   adminApproveOrder,
+  adminClearExpiredOrders,
   adminGetBillingPanel,
   adminRejectOrder,
   adminReverifyOrderWithAi,
@@ -34,6 +35,7 @@ router.delete('/orders/expired', clearExpiredOrders);
 // Endpoint khusus Admin (ACC QRIS & pengaturan QRIS/Google)
 router.get('/admin/panel', requireRole('admin'), adminGetBillingPanel);
 router.put('/admin/settings', requireRole('admin'), adminUpdateBillingSettings);
+router.delete('/admin/orders/expired', requireRole('admin'), adminClearExpiredOrders);
 router.post('/admin/orders/:id/approve', requireRole('admin'), adminApproveOrder);
 router.post('/admin/orders/:id/reject', requireRole('admin'), adminRejectOrder);
 router.post('/admin/orders/:id/ai-verify', requireRole('admin'), adminReverifyOrderWithAi);

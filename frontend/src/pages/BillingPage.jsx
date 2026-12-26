@@ -217,6 +217,8 @@ export default function BillingPage() {
   const credits = data?.credits || {};
   const qris = data?.qris || {};
   const orders = data?.orders || [];
+  const activePendingOrder = orders.find((o) => o.status === 'pending') || null;
+  const waitingVerificationOrder = orders.find((o) => o.status === 'waiting_verification') || null;
 
   return (
     <div className="space-y-6">
@@ -532,14 +534,38 @@ export default function BillingPage() {
 
               <button
                 type="button"
-                disabled={creatingPlan === p.id}
-                onClick={() => handleSelectPlan(p.id)}
-                className={`${isBest ? 'btn-primary' : 'btn-secondary'} w-full py-2.5 text-xs`}
+                disabled={
+                  creatingPlan === p.id ||
+                  Boolean(waitingVerificationOrder) ||
+                  Boolean(activePendingOrder && activePendingOrder.plan_id !== p.id)
+                }
+                onClick={() => {
+                  if (activePendingOrder && activePendingOrder.plan_id === p.id) {
+                    openCheckoutOrder(activePendingOrder);
+                  } else {
+                    handleSelectPlan(p.id);
+                  }
+                }}
+                className={`${isBest ? 'btn-primary' : 'btn-secondary'} w-full py-2.5 text-xs disabled:opacity-50`}
               >
                 {creatingPlan === p.id ? (
                   <>
-                    <Loader2 className="h-3.5 w-3.5 animate-spin" /> Membuat Tagihan...
+                    <Loader2 className="h-3.5 w-3.5 animate-spin" /> Memproses Tagihan...
                   </>
+                ) : waitingVerificationOrder ? (
+                  <>
+                    <Clock className="h-3.5 w-3.5" /> Tunggu Verifikasi #{waitingVerificationOrder.order_code}
+                  </>
+                ) : activePendingOrder ? (
+                  activePendingOrder.plan_id === p.id ? (
+                    <>
+                      <QrCode className="h-3.5 w-3.5" /> Lanjutkan Bayar QRIS Ini
+                    </>
+                  ) : (
+                    <>
+                      <Clock className="h-3.5 w-3.5" /> Selesaikan / Batalkan Tagihan Aktif
+                    </>
+                  )
                 ) : (
                   <>
                     <QrCode className="h-3.5 w-3.5" /> Pilih &amp; Bayar QRIS

@@ -118,13 +118,68 @@ export const createPaymentOrder = asyncHandler(async (req, res) => {
     throw new AppError('Paket yang dipilih tidak valid.', 400, 'INVALID_PLAN');
   }
 
-  // Tutup tagihan pending sebelumnya milik user agar tidak menumpuk lebih dari 1 tagihan aktif
-  await query(
-    `UPDATE payment_orders
-     SET status = 'expired', admin_note = COALESCE(admin_note, 'Digantikan tagihan baru')
-     WHERE user_id = ? AND status = 'pending'`,
+  await expireStalePendingOrders(req.user.id);
+
+  // 1. Jika ada pembayaran yang sudah diupload & sedang menunggu ACC Admin -> tahan dulu
+  const waitingRows = await query(
+    `SELECT id, order_code, plan_name
+     FROM payment_orders
+     WHERE user_id = ? AND status = 'waiting_verification'
+     ORDER BY id DESC
+     LIMIT 1`,
     [req.user.id]
   );
+  if (waitingRows.length) {
+    throw new AppError(
+      `Pembayaran Anda (#${waitingRows[0].order_code} - ${waitingRows[0].plan_name}) sedang diverifikasi Admin. Tunggu verifikasi selesai sebelum memesan lagi.`,
+      409,
+      'ORDER_IN_VERIFICATION'
+    );
+  }
+
+  // 2. Jika masih ada tagihan pending yang belum kedaluwarsa (< 5 menit)
+  const pendingRows = await query(
+    `SELECT *
+     FROM payment_orders
+     WHERE user_id = ? AND status = 'pending'
+     ORDER BY id DESC
+     LIMIT 1`,
+    [req.user.id]
+  );
+  if (pendingRows.length) {
+    const activePending = pendingRows[0];
+    if (activePending.plan_id === plan.id) {
+      const reusedOrder = await attachDynamicQrToOrder(activePending);
+      return res.json({
+        success: true,
+        reused: true,
+        message: `Melanjutkan tagihan QRIS Anda yang sedang berlangsung (#${activePending.order_code}).`,
+        order: reusedOrder,
+        qris: await getPublicQrisConfig(),
+      });
+    }
+    throw new AppError(
+      `Anda masih memiliki tagihan aktif #${activePending.order_code} (${activePending.plan_name}). Selesaikan pembayarannya atau klik "Batalkan Tagihan" terlebih dahulu untuk memilih paket lain.`,
+      409,
+      'ACTIVE_ORDER_EXISTS',
+      { activeOrderId: activePending.id }
+    );
+  }
+
+  // 3. Anti-spam klik berlebihan: maksimal 3 tagihan baru dalam 10 menit per akun
+  const recentCountRows = await query(
+    `SELECT COUNT(*) AS cnt
+     FROM payment_orders
+     WHERE user_id = ? AND created_at >= DATE_SUB(NOW(), INTERVAL 10 MINUTE)`,
+    [req.user.id]
+  );
+  if (Number(recentCountRows?.[0]?.cnt || 0) >= 3) {
+    throw new AppError(
+      'Terlalu banyak membuat tagihan baru dalam 10 menit terakhir. Mohon tunggu beberapa menit sebelum membuat tagihan QRIS lagi.',
+      429,
+      'ORDER_RATE_LIMITED'
+    );
+  }
 
   // Harga persis (tanpa tambahan kode unik) agar saat discan QRIS Dinamis langsung terkunci persis!
   const uniqueCode = 0;
@@ -521,6 +576,18 @@ export const adminReverifyOrderWithAi = asyncHandler(async (req, res) => {
     success: true,
     message: aiResult.summary,
     aiVerification: aiResult,
+  });
+});
+
+export const adminClearExpiredOrders = asyncHandler(async (_req, res) => {
+  const result = await query(
+    `DELETE FROM payment_orders
+     WHERE status = 'expired'`
+  );
+  res.json({
+    success: true,
+    deleted: Number(result.affectedRows || 0),
+    message: `${Number(result.affectedRows || 0)} tagihan kedaluwarsa (expired) berhasil dibersihkan dari antrean Admin.`,
   });
 });
 

@@ -71,6 +71,7 @@ export default function ProfileSecurityPage() {
   const [savingBillingSettings, setSavingBillingSettings] = useState(false);
   const [billingMsg, setBillingMsg] = useState(null);
   const [processingOrderId, setProcessingOrderId] = useState(null);
+  const [adminOrderFilter, setAdminOrderFilter] = useState('all'); // 'actionable' | 'paid' | 'expired' | 'all'
   const [rejectModalOrder, setRejectModalOrder] = useState(null);
   const [rejectReasonInput, setRejectReasonInput] = useState(
     'Bukti transfer tidak sesuai / belum masuk.'
@@ -269,6 +270,17 @@ export default function ProfileSecurityPage() {
       setBillingMsg({ type: 'error', text: err.message });
     } finally {
       setProcessingOrderId(null);
+    }
+  }
+
+  async function handleClearExpiredAdminOrders() {
+    setBillingMsg(null);
+    try {
+      const res = await api.adminClearExpiredOrders();
+      setBillingMsg({ type: 'success', text: res.message });
+      await loadBillingPanel();
+    } catch (err) {
+      setBillingMsg({ type: 'error', text: err.message });
     }
   }
 
@@ -1333,19 +1345,71 @@ export default function ProfileSecurityPage() {
 
             {/* Daftar Order Masuk & ACC 1-Klik */}
             <div className="lg:col-span-7 glass-panel p-6 space-y-4">
-              <div className="flex items-center justify-between gap-2">
+              <div className="flex flex-wrap items-center justify-between gap-2">
                 <h3 className="text-base font-bold text-white flex items-center gap-2">
                   <CreditCard className="h-5 w-5 text-emerald-400" />
                   Antrean Verifikasi &amp; Riwayat Bayar ({billingPanel?.orders?.length || 0})
                 </h3>
-                <button
-                  type="button"
-                  onClick={loadBillingPanel}
-                  className="btn-secondary text-xs py-1.5 px-3"
-                >
-                  <RefreshCw className="h-3.5 w-3.5" /> Refresh
-                </button>
+                <div className="flex items-center gap-2">
+                  {(billingPanel?.orders || []).some((o) => o.status === 'expired') && (
+                    <button
+                      type="button"
+                      onClick={handleClearExpiredAdminOrders}
+                      className="btn-secondary text-xs py-1.5 px-2.5 text-rose-300"
+                    >
+                      <Trash2 className="h-3.5 w-3.5" /> Bersihkan Expired
+                    </button>
+                  )}
+                  <button
+                    type="button"
+                    onClick={loadBillingPanel}
+                    className="btn-secondary text-xs py-1.5 px-3"
+                  >
+                    <RefreshCw className="h-3.5 w-3.5" /> Refresh
+                  </button>
+                </div>
               </div>
+
+              {(billingPanel?.orders || []).length > 0 && (
+                <div className="flex flex-wrap gap-1.5 text-[11px]">
+                  {[
+                    { id: 'all', label: `Semua (${billingPanel.orders.length})` },
+                    {
+                      id: 'actionable',
+                      label: `Perlu Cek (${
+                        billingPanel.orders.filter(
+                          (o) => o.status === 'waiting_verification' || o.status === 'pending'
+                        ).length
+                      })`,
+                    },
+                    {
+                      id: 'paid',
+                      label: `Lunas (${billingPanel.orders.filter((o) => o.status === 'paid').length})`,
+                    },
+                    {
+                      id: 'expired',
+                      label: `Expired/Tolak (${
+                        billingPanel.orders.filter(
+                          (o) => o.status === 'expired' || o.status === 'rejected'
+                        ).length
+                      })`,
+                    },
+                  ].map((tab) => (
+                    <button
+                      key={tab.id}
+                      type="button"
+                      onClick={() => setAdminOrderFilter(tab.id)}
+                      className={`px-2.5 py-1 rounded-lg border transition font-semibold ${
+                        adminOrderFilter === tab.id
+                          ? 'bg-cyan-500/20 border-cyan-400/60 text-cyan-200'
+                          : 'bg-slate-900 border-slate-800 text-slate-400 hover:text-white'
+                      }`}
+                    >
+                      {tab.label}
+                    </button>
+                  ))}
+                </div>
+              )}
 
               {!(billingPanel?.orders || []).length ? (
                 <div className="py-8 text-center text-xs text-slate-400">
@@ -1353,7 +1417,18 @@ export default function ProfileSecurityPage() {
                 </div>
               ) : (
                 <div className="space-y-3 max-h-[580px] overflow-y-auto pr-1">
-                  {billingPanel.orders.map((ord) => {
+                  {billingPanel.orders
+                    .filter((ord) => {
+                      if (adminOrderFilter === 'actionable') {
+                        return ord.status === 'waiting_verification' || ord.status === 'pending';
+                      }
+                      if (adminOrderFilter === 'paid') return ord.status === 'paid';
+                      if (adminOrderFilter === 'expired') {
+                        return ord.status === 'expired' || ord.status === 'rejected';
+                      }
+                      return true;
+                    })
+                    .map((ord) => {
                     let aiChecks = [];
                     try {
                       const parsedDetails = ord.ai_details_json ? JSON.parse(ord.ai_details_json) : null;
@@ -1419,7 +1494,10 @@ export default function ProfileSecurityPage() {
                               Member: <strong>{ord.user_name}</strong> ({ord.user_email})
                             </div>
                             <div className="text-xs text-cyan-300 font-mono font-bold mt-0.5">
-                              Nominal: Rp {Number(ord.total_amount).toLocaleString('id-ID')} (Kode Unik +{ord.unique_code})
+                              Nominal: Rp {Number(ord.total_amount).toLocaleString('id-ID')}
+                              {Number(ord.unique_code || 0) > 0
+                                ? ` (Kode Unik +${ord.unique_code})`
+                                : ''}
                             </div>
                             {ord.payer_note && (
                               <div className="text-[11px] text-slate-400 mt-0.5">
@@ -1428,7 +1506,7 @@ export default function ProfileSecurityPage() {
                             )}
                           </div>
 
-                          {ord.status !== 'paid' && ord.status !== 'rejected' && (
+                          {(ord.status === 'waiting_verification' || ord.status === 'pending') && (
                             <div className="flex items-center gap-2 flex-wrap shrink-0">
                               {ord.proof_image_data && (
                                 <button

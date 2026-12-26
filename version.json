@@ -1,9 +1,19 @@
 {
-  "version": "8.3.4",
-  "codename": "QRIS Quiet Zone & 3-Mode Compatibility",
+  "version": "8.3.5",
+  "codename": "Order Anti-Spam Lock & Clean Admin Queue",
   "engine": "BugScout Engine v8.3 + Dynamic QRIS + AI Verifier",
   "releasedAt": "2026-12-26",
   "changelog": [
+    {
+      "version": "8.3.5",
+      "date": "2026-12-26",
+      "codename": "Order Anti-Spam Lock & Clean Admin Queue",
+      "highlights": [
+        "Kunci 1 Tagihan Aktif per Akun: pengguna wajib menyelesaikan pembayaran 5 menit atau menekan 'Batalkan Tagihan' sebelum bisa memilih paket lain (tidak bisa spam buat tagihan ganda).",
+        "Rate-limit anti-spam tagihan QRIS (maksimal 3 tagihan baru per 10 menit per akun).",
+        "Antrean Verifikasi Admin lebih bersih: tombol ACC & Tolak hanya tampil untuk transaksi aktif/menunggu verifikasi (bukan yang sudah expired), dilengkapi filter status & tombol Bersihkan Expired."
+      ]
+    },
     {
       "version": "8.3.4",
       "date": "2026-12-26",
