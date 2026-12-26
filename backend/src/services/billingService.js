@@ -1,6 +1,12 @@
 import crypto from 'node:crypto';
 import { query } from '../config/database.js';
 import { env } from '../config/env.js';
+import {
+  decodeQrisFromDataUrl,
+  generateDynamicQrisBarcode,
+  isValidQrisPayload,
+  renderQrBarcodeDataUrl,
+} from '../utils/qrisDynamic.js';
 
 export const BILLING_PLANS = [
   {
@@ -10,6 +16,8 @@ export const BILLING_PLANS = [
     badge: 'Eceran',
     billingType: 'one_time',
     price: 5000,
+    originalPrice: 15000,
+    promoLabel: 'Promo Launching',
     scanCredits: 1,
     auditCredits: 0,
     unlockDefense: false,
@@ -28,6 +36,8 @@ export const BILLING_PLANS = [
     badge: 'Eceran',
     billingType: 'one_time',
     price: 10000,
+    originalPrice: 25000,
+    promoLabel: 'Hemat 60%',
     scanCredits: 0,
     auditCredits: 1,
     unlockDefense: false,
@@ -46,6 +56,8 @@ export const BILLING_PLANS = [
     badge: 'Best Value',
     billingType: 'one_time',
     price: 15000,
+    originalPrice: 39000,
+    promoLabel: 'Paket Hemat',
     scanCredits: 1,
     auditCredits: 1,
     unlockDefense: true,
@@ -61,9 +73,11 @@ export const BILLING_PLANS = [
     id: 'complete_monthly',
     name: 'Paket Komplit Pro (Bulanan)',
     shortName: 'Komplit Pro 30 Hari',
-    badge: 'Paling Hemat',
+    badge: 'Member Pro',
     billingType: 'monthly',
     price: 49000,
+    originalPrice: 99000,
+    promoLabel: 'Diskon 51%',
     scanCredits: 30,
     auditCredits: 30,
     unlockDefense: true,
@@ -76,6 +90,44 @@ export const BILLING_PLANS = [
     ],
   },
 ];
+
+export async function getEffectivePlans() {
+  let overrides = {};
+  try {
+    const raw = await getAppSetting('billing_plans_override', '');
+    if (raw) {
+      const parsed = JSON.parse(raw);
+      if (parsed && typeof parsed === 'object') overrides = parsed;
+    }
+  } catch {
+    overrides = {};
+  }
+
+  return BILLING_PLANS.map((plan) => {
+    const ov = overrides[plan.id] || {};
+    const price = Math.max(1000, Math.round(Number(ov.price ?? plan.price)));
+    const rawOriginal = ov.originalPrice !== undefined ? Number(ov.originalPrice) : plan.originalPrice;
+    const originalPrice =
+      Number.isFinite(rawOriginal) && rawOriginal > price ? Math.round(rawOriginal) : 0;
+    const discountPercent =
+      originalPrice > price ? Math.round(((originalPrice - price) / originalPrice) * 100) : 0;
+    const promoLabel =
+      ov.promoLabel !== undefined ? String(ov.promoLabel).trim() : plan.promoLabel;
+
+    return {
+      ...plan,
+      price,
+      originalPrice,
+      discountPercent,
+      promoLabel,
+    };
+  });
+}
+
+export async function getEffectivePlanById(planId) {
+  const plans = await getEffectivePlans();
+  return plans.find((p) => p.id === planId) || null;
+}
 
 export function getPlanById(planId) {
   return BILLING_PLANS.find((p) => p.id === planId) || null;
@@ -107,22 +159,66 @@ export async function getActiveGoogleClientId() {
   return fromDb || env.googleClientId || '';
 }
 
+export async function getActiveStaticQrisPayload() {
+  const savedPayload = String((await getAppSetting('qris_static_payload', '')) || '').trim();
+  if (savedPayload && isValidQrisPayload(savedPayload)) {
+    return savedPayload;
+  }
+  const rawImg = await getAppSetting('qris_image_data', '');
+  if (!rawImg) return '';
+  const decoded = decodeQrisFromDataUrl(rawImg);
+  if (decoded) {
+    await setAppSetting('qris_static_payload', decoded).catch(() => {});
+    return decoded;
+  }
+  return '';
+}
+
 export async function getPublicQrisConfig() {
-  const [qrisImage, merchantName, instructions, verificationMode] = await Promise.all([
+  const [qrisImage, merchantName, instructions, verificationMode, staticPayload] = await Promise.all([
     getAppSetting('qris_image_data', ''),
     getAppSetting('qris_merchant_name', 'BugScoutWeb Official'),
     getAppSetting(
       'qris_instructions',
-      'Scan kode QRIS di atas dengan DANA / GoPay / OVO / ShopeePay / Mobile Banking sesuai TOTAL NOMINAL PERSIS (termasuk 3 digit kode unik), lalu unggah bukti bayar.'
+      'Scan barcode QRIS di atas dengan DANA / GoPay / OVO / ShopeePay / Mobile Banking (nominal otomatis terisi pas sesuai harga paket), lalu unggah screenshot bukti bayar.'
     ),
     getAppSetting('qris_verification_mode', 'ai_assist'),
+    getActiveStaticQrisPayload(),
   ]);
+
+  let cleanBarcodeImage = qrisImage;
+  if (staticPayload) {
+    cleanBarcodeImage = await renderQrBarcodeDataUrl(staticPayload).catch(() => qrisImage);
+  }
+
   return {
-    configured: Boolean(qrisImage),
-    qrisImage,
+    configured: Boolean(qrisImage || staticPayload),
+    dynamicQrisSupported: Boolean(staticPayload),
+    qrisImage: cleanBarcodeImage,
     merchantName: merchantName || 'BugScoutWeb Official',
     instructions,
     verificationMode: verificationMode === 'ai_auto' ? 'ai_auto' : 'ai_assist',
+  };
+}
+
+export async function attachDynamicQrToOrder(order) {
+  if (!order) return order;
+  if (order.status === 'paid' || order.status === 'rejected' || order.status === 'expired') {
+    return order;
+  }
+  const [staticPayload, rawImg] = await Promise.all([
+    getActiveStaticQrisPayload(),
+    getAppSetting('qris_image_data', ''),
+  ]);
+  const res = await generateDynamicQrisBarcode({
+    staticPayload,
+    rawQrisImageDataUrl: rawImg,
+    amount: order.total_amount,
+  });
+  return {
+    ...order,
+    qr_barcode_image: res.barcodeImage,
+    is_dynamic_qris: res.isDynamic,
   };
 }
 
@@ -205,7 +301,7 @@ export async function activatePaidOrder(orderId, approvedByUserId = null, adminN
     return order;
   }
 
-  const plan = getPlanById(order.plan_id);
+  const plan = await getEffectivePlanById(order.plan_id);
   if (!plan) {
     throw new Error('Paket pada order tidak valid.');
   }

@@ -244,34 +244,55 @@ export default function BillingPage() {
             </div>
 
             <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
-              {/* Kolom Kiri: Gambar QRIS */}
-              <div className="lg:col-span-5 rounded-2xl bg-white p-4 text-center space-y-2.5 text-slate-900">
-                <div className="text-xs font-extrabold uppercase tracking-wider text-slate-700">
-                  {qris.merchantName || 'BugScoutWeb Official'}
+              {/* Kolom Kiri: Barcode QRIS Bersih (Nominal Otomatis) */}
+              <div className="lg:col-span-5 rounded-2xl bg-white p-5 text-center space-y-3 text-slate-900 shadow-xl">
+                <div className="flex items-center justify-center gap-2">
+                  <span className="text-xs font-extrabold uppercase tracking-wider text-slate-800">
+                    {qris.merchantName || 'BugScoutWeb Official'}
+                  </span>
                 </div>
-                {qris.configured && qris.qrisImage ? (
-                  <img
-                    src={qris.qrisImage}
-                    alt="QRIS Pembayaran BugScoutWeb"
-                    className="w-full max-w-[260px] mx-auto rounded-xl border border-slate-200"
-                  />
+                {activeOrder.qr_barcode_image || (qris.configured && qris.qrisImage) ? (
+                  <div className="bg-white p-2 rounded-xl border border-slate-200 inline-block">
+                    <img
+                      src={activeOrder.qr_barcode_image || qris.qrisImage}
+                      alt="Barcode QRIS BugScoutWeb"
+                      className="w-56 h-56 sm:w-64 sm:h-64 object-contain mx-auto"
+                    />
+                  </div>
                 ) : (
                   <div className="py-12 px-4 rounded-xl bg-slate-100 border border-dashed border-slate-300 text-xs text-slate-600 space-y-2">
                     <QrCode className="h-10 w-10 mx-auto text-slate-400" />
-                    <div className="font-bold">Gambar QRIS belum diunggah Admin</div>
-                    <p>Hubungi Admin untuk mengunggah gambar QRIS di Pengaturan.</p>
+                    <div className="font-bold">Barcode QRIS belum diunggah Admin</div>
+                    <p>Hubungi Admin untuk mengunggah QRIS di Pengaturan.</p>
                   </div>
                 )}
+                <div
+                  className={`inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-[11px] font-bold ${
+                    activeOrder.is_dynamic_qris
+                      ? 'bg-emerald-100 text-emerald-800 border border-emerald-300'
+                      : 'bg-slate-100 text-slate-700'
+                  }`}
+                >
+                  {activeOrder.is_dynamic_qris
+                    ? `✓ Nominal Otomatis ${formatRupiah(activeOrder.total_amount)}`
+                    : `Scan dengan Aplikasi QRIS`}
+                </div>
                 <div className="text-[11px] font-mono text-slate-500">
-                  Mendukung DANA • GoPay • OVO • ShopeePay • BCA/BRI/Mandiri
+                  DANA • GoPay • OVO • ShopeePay • BCA/BRI/Mandiri
                 </div>
               </div>
 
-              {/* Kolom Kanan: Total Kode Unik & Upload Bukti */}
+              {/* Kolom Kanan: Total Nominal & Upload Bukti */}
               <div className="lg:col-span-7 space-y-4">
                 <div className="rounded-2xl bg-slate-950 border border-cyan-500/35 p-4 space-y-2">
                   <div className="text-xs text-slate-400">
-                    Transfer <strong>TEPAT SAMPAI 3 DIGIT TERAKHIR</strong> agar mudah diverifikasi:
+                    {activeOrder.is_dynamic_qris ? (
+                      <>
+                        <strong>Nominal sudah terkunci otomatis</strong> saat Anda scan barcode QRIS di samping:
+                      </>
+                    ) : (
+                      <>Nominal Pembayaran Paket:</>
+                    )}
                   </div>
                   <div className="flex flex-wrap items-center justify-between gap-2">
                     <div className="text-2xl sm:text-3xl font-black text-cyan-300 font-mono">
@@ -298,8 +319,11 @@ export default function BillingPage() {
                     </button>
                   </div>
                   <div className="text-[11px] text-slate-400">
-                    Harga Paket {formatRupiah(activeOrder.base_amount)} + Kode Unik{' '}
-                    <strong className="text-amber-300">+{activeOrder.unique_code}</strong>
+                    {Number(activeOrder.unique_code || 0) > 0
+                      ? `Harga Paket ${formatRupiah(activeOrder.base_amount)} + Kode Unik +${activeOrder.unique_code}`
+                      : activeOrder.is_dynamic_qris
+                      ? 'Tidak perlu ketik nominal manual di aplikasi e-wallet/m-banking — langsung klik Bayar!'
+                      : `Harga persis sesuai paket (${formatRupiah(activeOrder.base_amount)})`}
                   </div>
                 </div>
 
@@ -401,6 +425,16 @@ export default function BillingPage() {
 
                 <div>
                   <h3 className="text-base font-extrabold text-white">{p.name}</h3>
+                  {p.originalPrice > p.price && (
+                    <div className="flex items-center gap-2 mt-1.5">
+                      <span className="text-xs text-slate-500 line-through font-mono">
+                        {formatRupiah(p.originalPrice)}
+                      </span>
+                      <span className="px-2 py-0.5 rounded-full text-[10px] font-extrabold bg-rose-500/20 text-rose-300 border border-rose-500/40">
+                        {p.promoLabel || `DISKON ${p.discountPercent}%`}
+                      </span>
+                    </div>
+                  )}
                   <div className="text-2xl font-black text-cyan-300 mt-1">
                     {formatRupiah(p.price)}
                     {p.billingType === 'monthly' && (

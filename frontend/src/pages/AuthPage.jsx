@@ -347,8 +347,20 @@ export default function AuthPage({ portal = 'user' }) {
                     </div>
                     <div className="grid grid-cols-2 gap-2 text-[11px]">
                       {publicPlans.map((p) => (
-                        <div key={p.id} className="rounded-lg bg-slate-950/90 border border-slate-800 p-2">
-                          <div className="font-bold text-white truncate">{p.shortName}</div>
+                        <div key={p.id} className="rounded-lg bg-slate-950/90 border border-slate-800 p-2.5 space-y-0.5">
+                          <div className="flex items-center justify-between gap-1">
+                            <span className="font-bold text-white truncate">{p.shortName}</span>
+                            {p.discountPercent > 0 && (
+                              <span className="px-1.5 py-0.5 rounded bg-rose-500/20 text-rose-300 font-extrabold text-[9px] shrink-0">
+                                -{p.discountPercent}%
+                              </span>
+                            )}
+                          </div>
+                          {p.originalPrice > p.price && (
+                            <div className="text-[10px] text-slate-500 line-through font-mono">
+                              Rp {Number(p.originalPrice).toLocaleString('id-ID')}
+                            </div>
+                          )}
                           <div className="text-emerald-300 font-mono font-bold">
                             Rp {Number(p.price).toLocaleString('id-ID')}
                             {p.billingType === 'monthly' ? '/bln' : ''}

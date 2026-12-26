@@ -1,6 +1,6 @@
 {
   "name": "bugscoutweb-backend",
-  "version": "8.2.1",
+  "version": "8.3.0",
   "description": "BugScoutWeb REST API Server (Express + MariaDB + Redis/BullMQ + AI + PDF)",
   "type": "module",
   "main": "src/index.js",
@@ -23,10 +23,14 @@
     "express-rate-limit": "^7.5.0",
     "helmet": "^8.0.0",
     "ioredis": "^5.4.2",
+    "jpeg-js": "^0.4.4",
     "jsonwebtoken": "^9.0.2",
+    "jsqr": "^1.4.0",
     "mysql2": "^3.12.0",
     "node-cron": "^3.0.3",
     "nodemailer": "^6.10.0",
-    "pdfkit": "^0.16.0"
+    "pdfkit": "^0.16.0",
+    "pngjs": "^7.0.0",
+    "qrcode": "^1.5.4"
   }
 }

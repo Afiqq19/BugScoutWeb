@@ -65,6 +65,7 @@ export default function ProfileSecurityPage() {
   const [googleClientIdInput, setGoogleClientIdInput] = useState('');
   const [verificationModeInput, setVerificationModeInput] = useState('ai_assist');
   const [geminiApiKeyInput, setGeminiApiKeyInput] = useState('');
+  const [planPricingInput, setPlanPricingInput] = useState({});
   const [showGoogleGuide, setShowGoogleGuide] = useState(false);
   const [savingBillingSettings, setSavingBillingSettings] = useState(false);
   const [billingMsg, setBillingMsg] = useState(null);
@@ -148,6 +149,18 @@ export default function ProfileSecurityPage() {
       setQrisInstructionsInput(res.settings?.instructions || '');
       setGoogleClientIdInput(res.settings?.googleClientId || '');
       setVerificationModeInput(res.settings?.verificationMode || 'ai_assist');
+      if (Array.isArray(res.plans)) {
+        const pricingMap = {};
+        for (const p of res.plans) {
+          pricingMap[p.id] = {
+            name: p.shortName || p.name,
+            price: Number(p.price || 0),
+            originalPrice: Number(p.originalPrice || 0),
+            promoLabel: p.promoLabel || '',
+          };
+        }
+        setPlanPricingInput(pricingMap);
+      }
     } catch {
       // ignore
     }
@@ -208,6 +221,7 @@ export default function ProfileSecurityPage() {
         instructions: qrisInstructionsInput,
         googleClientId: googleClientIdInput,
         verificationMode: verificationModeInput,
+        planPricing: planPricingInput,
         ...(geminiApiKeyInput.trim() ? { geminiApiKey: geminiApiKeyInput.trim() } : {}),
       });
       setGeminiApiKeyInput('');
@@ -988,8 +1002,15 @@ export default function ProfileSecurityPage() {
                   <input type="file" accept="image/*" className="hidden" onChange={handleUploadQrisFile} />
                 </label>
                 {qrisImageInput && (
-                  <div className="mt-3 p-3 rounded-xl bg-white inline-block">
-                    <img src={qrisImageInput} alt="QRIS Preview" className="max-h-44 rounded" />
+                  <div className="mt-3 space-y-2">
+                    <div className="p-3 rounded-xl bg-white inline-block">
+                      <img src={qrisImageInput} alt="QRIS Barcode Preview" className="h-44 w-44 object-contain rounded" />
+                    </div>
+                    {billingPanel?.settings?.dynamicQrisSupported && (
+                      <div className="text-[11px] font-bold text-emerald-300">
+                        ✓ QRIS Dinamis Aktif: nominal harga otomatis terisi saat pembeli scan barcode!
+                      </div>
+                    )}
                   </div>
                 )}
               </div>
@@ -1159,6 +1180,90 @@ export default function ProfileSecurityPage() {
                   className="input-field py-2.5 text-xs font-mono"
                 />
               </div>
+
+              {/* Atur Harga Paket & Diskon Marketing */}
+              {Object.keys(planPricingInput).length > 0 && (
+                <div className="pt-3 border-t border-slate-800 space-y-3">
+                  <div className="flex items-center justify-between gap-2">
+                    <label className="text-xs font-bold text-cyan-300">
+                      Atur Harga Paket &amp; Diskon Promo (Marketing)
+                    </label>
+                    <span className="text-[10px] text-slate-400">Bisa dinaikkan kapan saja</span>
+                  </div>
+                  <div className="space-y-2.5">
+                    {Object.entries(planPricingInput).map(([pid, cfg]) => {
+                      const disc =
+                        Number(cfg.originalPrice) > Number(cfg.price)
+                          ? Math.round(((cfg.originalPrice - cfg.price) / cfg.originalPrice) * 100)
+                          : 0;
+                      return (
+                        <div
+                          key={pid}
+                          className="rounded-xl bg-slate-950/80 border border-slate-800 p-3 space-y-2"
+                        >
+                          <div className="flex items-center justify-between gap-2 text-xs font-bold text-white">
+                            <span>{cfg.name}</span>
+                            {disc > 0 && (
+                              <span className="px-2 py-0.5 rounded-full text-[10px] bg-rose-500/20 text-rose-300 border border-rose-500/40">
+                                Diskon -{disc}%
+                              </span>
+                            )}
+                          </div>
+                          <div className="grid grid-cols-3 gap-2 text-[11px]">
+                            <div>
+                              <span className="block text-slate-400 mb-1">Harga Jual (Rp)</span>
+                              <input
+                                type="number"
+                                min={1000}
+                                step={500}
+                                value={cfg.price}
+                                onChange={(e) =>
+                                  setPlanPricingInput((prev) => ({
+                                    ...prev,
+                                    [pid]: { ...prev[pid], price: Number(e.target.value || 0) },
+                                  }))
+                                }
+                                className="input-field py-1.5 px-2 text-xs font-mono"
+                              />
+                            </div>
+                            <div>
+                              <span className="block text-slate-400 mb-1">Harga Coret (Rp)</span>
+                              <input
+                                type="number"
+                                min={0}
+                                step={500}
+                                value={cfg.originalPrice}
+                                onChange={(e) =>
+                                  setPlanPricingInput((prev) => ({
+                                    ...prev,
+                                    [pid]: { ...prev[pid], originalPrice: Number(e.target.value || 0) },
+                                  }))
+                                }
+                                className="input-field py-1.5 px-2 text-xs font-mono"
+                              />
+                            </div>
+                            <div>
+                              <span className="block text-slate-400 mb-1">Label Promo</span>
+                              <input
+                                type="text"
+                                value={cfg.promoLabel}
+                                onChange={(e) =>
+                                  setPlanPricingInput((prev) => ({
+                                    ...prev,
+                                    [pid]: { ...prev[pid], promoLabel: e.target.value },
+                                  }))
+                                }
+                                placeholder="Promo 50%"
+                                className="input-field py-1.5 px-2 text-xs"
+                              />
+                            </div>
+                          </div>
+                        </div>
+                      );
+                    })}
+                  </div>
+                </div>
+              )}
 
               <button type="submit" disabled={savingBillingSettings} className="btn-primary w-full py-2.5 text-xs">
                 <Save className="h-4 w-4" />

@@ -1,9 +1,19 @@
 {
-  "version": "8.2.1",
-  "codename": "Google Button Fix & Strict 30-Day Member Pro",
-  "engine": "BugScout Engine v8.2 + AI QRIS Verifier",
+  "version": "8.3.0",
+  "codename": "Dynamic QRIS Auto-Amount & Promo Pricing",
+  "engine": "BugScout Engine v8.3 + Dynamic QRIS + AI Verifier",
   "releasedAt": "2026-12-26",
   "changelog": [
+    {
+      "version": "8.3.0",
+      "date": "2026-12-26",
+      "codename": "Dynamic QRIS Auto-Amount & Promo Pricing",
+      "highlights": [
+        "Konversi QRIS Statis ke QRIS Dinamis EMVCo (CRC-16): menampilkan BARCODE-ONLY bersih dan langsung mengunci nominal persis harga paket (tanpa tambah kode unik +351) saat discan e-wallet/m-banking.",
+        "Pengaturan Harga & Diskon Marketing di Panel Admin: Admin dapat mengatur Harga Jual, Harga Coret (Normal), & Label Promo untuk setiap paket dan menaikkan harga sewaktu-waktu.",
+        "Etalase Harga Diskon di Halaman Login & Pembayaran: menampilkan harga coret dan persentase diskon secara otomatis."
+      ]
+    },
     {
       "version": "8.2.1",
       "date": "2026-12-26",

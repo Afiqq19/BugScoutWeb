@@ -4,16 +4,18 @@ import { env } from '../config/env.js';
 import { AppError, asyncHandler } from '../middleware/errorHandler.js';
 import { recordAuditLog } from '../services/auditService.js';
 import {
-  BILLING_PLANS,
   activatePaidOrder,
+  attachDynamicQrToOrder,
   generateOrderCode,
   getActiveGoogleClientId,
   getAiVerificationSettings,
-  getPlanById,
+  getEffectivePlanById,
+  getEffectivePlans,
   getPublicQrisConfig,
   setAppSetting,
 } from '../services/billingService.js';
 import { verifyQrisProof } from '../services/qrisAiVerifierService.js';
+import { decodeQrisFromDataUrl } from '../utils/qrisDynamic.js';
 
 async function notifyAdminViaTelegram(text) {
   if (!env.telegram.botToken || !env.telegram.defaultChatId) return;
@@ -33,21 +35,23 @@ async function notifyAdminViaTelegram(text) {
 }
 
 export const getPublicBillingConfig = asyncHandler(async (_req, res) => {
-  const [googleClientId, qris] = await Promise.all([
+  const [googleClientId, qris, plans] = await Promise.all([
     getActiveGoogleClientId(),
     getPublicQrisConfig(),
+    getEffectivePlans(),
   ]);
   res.json({
     success: true,
-    plans: BILLING_PLANS,
+    plans,
     googleClientId,
     qrisConfigured: qris.configured,
+    dynamicQrisSupported: qris.dynamicQrisSupported,
     gatewayConfigured: Boolean(env.paymentGatewayWebhookSecret),
   });
 });
 
 export const getUserBillingOverview = asyncHandler(async (req, res) => {
-  const [orders, qris, userRows] = await Promise.all([
+  const [rawOrders, qris, plans, userRows] = await Promise.all([
     query(
       `SELECT id, order_code, plan_id, plan_name, base_amount, unique_code, total_amount,
               payment_method, status, payer_note, admin_note, ai_verdict, ai_score, ai_summary,
@@ -59,6 +63,7 @@ export const getUserBillingOverview = asyncHandler(async (req, res) => {
       [req.user.id]
     ),
     getPublicQrisConfig(),
+    getEffectivePlans(),
     query(
       `SELECT scan_credits, audit_credits, defense_access, active_plan, plan_expires_at
        FROM users WHERE id = ? LIMIT 1`,
@@ -66,10 +71,14 @@ export const getUserBillingOverview = asyncHandler(async (req, res) => {
     ),
   ]);
 
+  const orders = await Promise.all(
+    rawOrders.map((ord) => (ord.status === 'pending' ? attachDynamicQrToOrder(ord) : ord))
+  );
+
   const u = userRows[0] || {};
   res.json({
     success: true,
-    plans: BILLING_PLANS,
+    plans,
     credits: {
       scanCredits: Number(u.scan_credits || 0),
       auditCredits: Number(u.audit_credits || 0),
@@ -84,13 +93,14 @@ export const getUserBillingOverview = asyncHandler(async (req, res) => {
 
 export const createPaymentOrder = asyncHandler(async (req, res) => {
   const { planId } = req.body || {};
-  const plan = getPlanById(planId);
+  const plan = await getEffectivePlanById(planId);
   if (!plan) {
     throw new AppError('Paket yang dipilih tidak valid.', 400, 'INVALID_PLAN');
   }
 
-  const uniqueCode = 101 + crypto.randomInt(0, 399); // 101..499
-  const totalAmount = plan.price + uniqueCode;
+  // Harga persis (tanpa tambahan kode unik) agar saat discan QRIS Dinamis langsung terkunci persis!
+  const uniqueCode = 0;
+  const totalAmount = plan.price;
   const orderCode = generateOrderCode();
   const expiresAt = new Date(Date.now() + 24 * 60 * 60 * 1000);
 
@@ -98,16 +108,17 @@ export const createPaymentOrder = asyncHandler(async (req, res) => {
     `INSERT INTO payment_orders
       (order_code, user_id, plan_id, plan_name, base_amount, unique_code, total_amount,
        payment_method, status, expires_at)
-     VALUES (?, ?, ?, ?, ?, ?, ?, 'qris_manual', 'pending', ?)`,
+     VALUES (?, ?, ?, ?, ?, ?, ?, 'qris_dynamic', 'pending', ?)`,
     [orderCode, req.user.id, plan.id, plan.name, plan.price, uniqueCode, totalAmount, expiresAt]
   );
 
-  const [order] = await query('SELECT * FROM payment_orders WHERE id = ? LIMIT 1', [ins.insertId]);
+  const [rawOrder] = await query('SELECT * FROM payment_orders WHERE id = ? LIMIT 1', [ins.insertId]);
+  const order = await attachDynamicQrToOrder(rawOrder);
 
   await recordAuditLog({
     userId: req.user.id,
     action: 'PAYMENT_ORDER_CREATED',
-    details: { orderCode, planId: plan.id, totalAmount },
+    details: { orderCode, planId: plan.id, totalAmount, isDynamicQris: Boolean(order?.is_dynamic_qris) },
     ipAddress: req.ip,
   });
 
@@ -276,7 +287,7 @@ export const confirmPaymentOrder = asyncHandler(async (req, res) => {
 // ================= ADMIN ENDPOINTS =================
 
 export const adminGetBillingPanel = asyncHandler(async (_req, res) => {
-  const [orders, qris, googleClientId, aiCfg] = await Promise.all([
+  const [orders, qris, googleClientId, aiCfg, plans] = await Promise.all([
     query(
       `SELECT po.*, u.name AS user_name, u.email AS user_email
        FROM payment_orders po
@@ -287,13 +298,16 @@ export const adminGetBillingPanel = asyncHandler(async (_req, res) => {
     getPublicQrisConfig(),
     getActiveGoogleClientId(),
     getAiVerificationSettings(),
+    getEffectivePlans(),
   ]);
 
   res.json({
     success: true,
     orders,
+    plans,
     settings: {
       qrisImage: qris.qrisImage,
+      dynamicQrisSupported: qris.dynamicQrisSupported,
       merchantName: qris.merchantName,
       instructions: qris.instructions,
       googleClientId,
@@ -314,8 +328,10 @@ export const adminUpdateBillingSettings = asyncHandler(async (req, res) => {
     verificationMode,
     geminiApiKey,
     clearGeminiApiKey,
+    planPricing,
   } = req.body || {};
 
+  let decodedStaticPayload = null;
   if (qrisImage !== undefined) {
     const cleanImg = String(qrisImage || '').trim();
     if (cleanImg && !/^data:image\/(?:png|jpeg|jpg|webp|svg\+xml);base64,/i.test(cleanImg)) {
@@ -325,6 +341,12 @@ export const adminUpdateBillingSettings = asyncHandler(async (req, res) => {
       throw new AppError('Ukuran file gambar QRIS maksimal 1MB.', 400, 'QRIS_TOO_LARGE');
     }
     await setAppSetting('qris_image_data', cleanImg);
+    if (cleanImg) {
+      decodedStaticPayload = decodeQrisFromDataUrl(cleanImg);
+      await setAppSetting('qris_static_payload', decodedStaticPayload || '');
+    } else {
+      await setAppSetting('qris_static_payload', '');
+    }
   }
   if (merchantName !== undefined) {
     await setAppSetting('qris_merchant_name', String(merchantName).trim().slice(0, 120));
@@ -347,12 +369,29 @@ export const adminUpdateBillingSettings = asyncHandler(async (req, res) => {
     await setAppSetting('ai_gemini_api_key', geminiApiKey.trim().slice(0, 240));
   }
 
+  if (planPricing && typeof planPricing === 'object') {
+    const sanitized = {};
+    for (const [planId, cfg] of Object.entries(planPricing)) {
+      if (!cfg || typeof cfg !== 'object') continue;
+      const price = Math.max(1000, Math.round(Number(cfg.price || 0)));
+      const orig = cfg.originalPrice !== undefined ? Math.round(Number(cfg.originalPrice || 0)) : 0;
+      sanitized[planId] = {
+        price,
+        originalPrice: orig > price ? orig : 0,
+        promoLabel: String(cfg.promoLabel || '').trim().slice(0, 40),
+      };
+    }
+    await setAppSetting('billing_plans_override', JSON.stringify(sanitized));
+  }
+
   await recordAuditLog({
     userId: req.user.id,
     action: 'BILLING_SETTINGS_UPDATED',
     details: {
       hasQrisImage: Boolean(qrisImage),
+      decodedDynamicQris: Boolean(decodedStaticPayload),
       hasGoogleClientId: Boolean(googleClientId),
+      hasPlanPricing: Boolean(planPricing),
       verificationMode,
     },
     ipAddress: req.ip,
@@ -360,7 +399,10 @@ export const adminUpdateBillingSettings = asyncHandler(async (req, res) => {
 
   res.json({
     success: true,
-    message: 'Pengaturan QRIS, Mode Verifikasi AI & Google Login berhasil disimpan!',
+    dynamicQrisDetected: decodedStaticPayload ? true : undefined,
+    message: decodedStaticPayload
+      ? 'Pengaturan disimpan! Barcode QRIS terdeteksi — nominal otomatis aktif untuk tiap transaksi.'
+      : 'Pengaturan QRIS, Harga Paket, AI & Google Login berhasil disimpan!',
   });
 });
 
