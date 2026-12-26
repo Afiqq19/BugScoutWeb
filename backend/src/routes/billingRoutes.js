@@ -6,6 +6,8 @@ import {
   adminRejectOrder,
   adminReverifyOrderWithAi,
   adminUpdateBillingSettings,
+  cancelPendingOrder,
+  clearExpiredOrders,
   confirmPaymentOrder,
   createPaymentOrder,
   getPublicBillingConfig,
@@ -26,6 +28,8 @@ router.use(requireAuth);
 router.get('/overview', getUserBillingOverview);
 router.post('/orders', createPaymentOrder);
 router.post('/orders/:id/confirm', confirmPaymentOrder);
+router.post('/orders/:id/cancel', cancelPendingOrder);
+router.delete('/orders/expired', clearExpiredOrders);
 
 // Endpoint khusus Admin (ACC QRIS & pengaturan QRIS/Google)
 router.get('/admin/panel', requireRole('admin'), adminGetBillingPanel);

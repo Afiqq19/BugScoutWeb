@@ -1,9 +1,19 @@
 {
-  "version": "8.3.0",
-  "codename": "Dynamic QRIS Auto-Amount & Promo Pricing",
+  "version": "8.3.1",
+  "codename": "5-Minute QRIS Expiry & Auto-Scroll Checkout",
   "engine": "BugScout Engine v8.3 + Dynamic QRIS + AI Verifier",
   "releasedAt": "2026-12-26",
   "changelog": [
+    {
+      "version": "8.3.1",
+      "date": "2026-12-26",
+      "codename": "5-Minute QRIS Expiry & Auto-Scroll Checkout",
+      "highlights": [
+        "Batas waktu pembayaran QRIS ketat 5 menit dengan countdown real-time; tagihan otomatis menjadi Kedaluwarsa setelah 5 menit.",
+        "Anti tumpuk tagihan pending: hanya 1 tagihan QRIS aktif per pengguna, plus tombol Batalkan & Bersihkan Riwayat Kedaluwarsa.",
+        "Auto-scroll mulus langsung ke atas ke kotak QRIS setiap kali tombol 'Bayar Sekarang' atau 'Pilih & Bayar QRIS' diklik."
+      ]
+    },
     {
       "version": "8.3.0",
       "date": "2026-12-26",

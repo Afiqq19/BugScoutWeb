@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import {
   CreditCard,
   QrCode,
@@ -14,6 +14,7 @@ import {
   FileCode2,
   Loader2,
   AlertTriangle,
+  Trash2,
 } from 'lucide-react';
 import { api } from '../services/api.js';
 import { useAuth } from '../context/AuthContext.jsx';
@@ -53,9 +54,11 @@ async function compressProofImage(file) {
 
 export default function BillingPage() {
   const { refreshProfile } = useAuth();
+  const checkoutRef = useRef(null);
   const [data, setData] = useState(null);
   const [loading, setLoading] = useState(true);
   const [activeOrder, setActiveOrder] = useState(null);
+  const [countdownSec, setCountdownSec] = useState(0);
   const [creatingPlan, setCreatingPlan] = useState(null);
   const [proofDataUrl, setProofDataUrl] = useState('');
   const [payerNote, setPayerNote] = useState('');
@@ -63,6 +66,16 @@ export default function BillingPage() {
   const [copiedNominal, setCopiedNominal] = useState(false);
   const [msg, setMsg] = useState(null);
   const [err, setErr] = useState(null);
+
+  function scrollToCheckoutTop() {
+    setTimeout(() => {
+      if (checkoutRef.current) {
+        checkoutRef.current.scrollIntoView({ behavior: 'smooth', block: 'start' });
+      } else {
+        window.scrollTo({ top: 0, behavior: 'smooth' });
+      }
+    }, 60);
+  }
 
   async function loadBilling() {
     setLoading(true);
@@ -81,6 +94,40 @@ export default function BillingPage() {
     loadBilling();
   }, []);
 
+  // Countdown batas bayar 5 menit pada tagihan aktif
+  useEffect(() => {
+    if (!activeOrder) {
+      setCountdownSec(0);
+      return;
+    }
+    const createdMs = activeOrder.created_at ? new Date(activeOrder.created_at).getTime() : Date.now();
+    const expiresMs = activeOrder.expires_at
+      ? Math.min(new Date(activeOrder.expires_at).getTime(), createdMs + 5 * 60 * 1000)
+      : createdMs + 5 * 60 * 1000;
+
+    const tick = () => {
+      const sec = Math.max(0, Math.ceil((expiresMs - Date.now()) / 1000));
+      setCountdownSec(sec);
+      if (sec <= 0) {
+        setActiveOrder(null);
+        setErr('Batas waktu pembayaran QRIS (5 menit) telah habis. Pilih paket lagi untuk membuat tagihan baru.');
+        loadBilling();
+      }
+    };
+    tick();
+    const timer = setInterval(tick, 1000);
+    return () => clearInterval(timer);
+  }, [activeOrder?.id]);
+
+  function openCheckoutOrder(ord) {
+    setErr(null);
+    setMsg(null);
+    setProofDataUrl('');
+    setPayerNote('');
+    setActiveOrder(ord);
+    scrollToCheckoutTop();
+  }
+
   async function handleSelectPlan(planId) {
     setCreatingPlan(planId);
     setErr(null);
@@ -90,11 +137,32 @@ export default function BillingPage() {
       setActiveOrder(res.order);
       setProofDataUrl('');
       setPayerNote('');
+      scrollToCheckoutTop();
       await loadBilling();
     } catch (e) {
       setErr(e.message);
     } finally {
       setCreatingPlan(null);
+    }
+  }
+
+  async function handleCancelOrder(orderId) {
+    try {
+      await api.cancelPaymentOrder(orderId);
+      if (activeOrder?.id === orderId) setActiveOrder(null);
+      await loadBilling();
+    } catch (e) {
+      setErr(e.message);
+    }
+  }
+
+  async function handleClearExpired() {
+    try {
+      const res = await api.clearExpiredPaymentOrders();
+      setMsg(res.message);
+      await loadBilling();
+    } catch (e) {
+      setErr(e.message);
     }
   }
 
@@ -225,22 +293,38 @@ export default function BillingPage() {
 
       {/* CHECKOUT QRIS AKTIF */}
       {activeOrder && (
-        <div className="neon-frame">
+        <div ref={checkoutRef} className="neon-frame scroll-mt-20">
           <div className="rounded-[1.2rem] bg-slate-900/95 p-6 space-y-5">
-            <div className="flex flex-wrap items-center justify-between gap-2">
+            <div className="flex flex-wrap items-center justify-between gap-3">
               <div>
-                <div className="text-xs font-mono text-cyan-300">ORDER #{activeOrder.order_code}</div>
-                <h2 className="text-lg font-extrabold text-white mt-0.5">
+                <div className="flex items-center gap-2 flex-wrap">
+                  <span className="text-xs font-mono text-cyan-300">ORDER #{activeOrder.order_code}</span>
+                  <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[11px] font-mono font-bold bg-amber-500/20 text-amber-200 border border-amber-400/45">
+                    <Clock className="h-3 w-3 animate-pulse" />
+                    Batas Bayar: {String(Math.floor(countdownSec / 60)).padStart(2, '0')}:
+                    {String(countdownSec % 60).padStart(2, '0')}
+                  </span>
+                </div>
+                <h2 className="text-lg font-extrabold text-white mt-1">
                   Pembayaran QRIS — {activeOrder.plan_name}
                 </h2>
               </div>
-              <button
-                type="button"
-                onClick={() => setActiveOrder(null)}
-                className="text-xs text-slate-400 hover:text-white underline"
-              >
-                Tutup Checkout
-              </button>
+              <div className="flex items-center gap-3">
+                <button
+                  type="button"
+                  onClick={() => handleCancelOrder(activeOrder.id)}
+                  className="text-xs text-rose-300 hover:text-rose-200 underline"
+                >
+                  Batalkan Tagihan
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setActiveOrder(null)}
+                  className="text-xs text-slate-400 hover:text-white underline"
+                >
+                  Tutup
+                </button>
+              </div>
             </div>
 
             <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
@@ -469,10 +553,22 @@ export default function BillingPage() {
 
       {/* RIWAYAT PEMBAYARAN USER */}
       <div className="glass-panel p-6 space-y-4">
-        <h2 className="text-base font-bold text-white flex items-center gap-2">
-          <Sparkles className="h-4 w-4 text-cyan-400" />
-          Riwayat Pembelian &amp; Pembayaran Anda ({orders.length})
-        </h2>
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <h2 className="text-base font-bold text-white flex items-center gap-2">
+            <Sparkles className="h-4 w-4 text-cyan-400" />
+            Riwayat Pembelian &amp; Pembayaran Anda ({orders.length})
+          </h2>
+          {orders.some((o) => o.status === 'expired' || o.status === 'rejected') && (
+            <button
+              type="button"
+              onClick={handleClearExpired}
+              className="btn-secondary text-xs py-1.5 px-3 text-slate-300"
+            >
+              <Trash2 className="h-3.5 w-3.5 text-rose-300" />
+              Bersihkan Kedaluwarsa
+            </button>
+          )}
+        </div>
 
         {!orders.length ? (
           <div className="text-xs text-slate-400 py-4">
@@ -518,13 +614,22 @@ export default function BillingPage() {
                       {st.label}
                     </span>
                     {ord.status === 'pending' && (
-                      <button
-                        type="button"
-                        onClick={() => setActiveOrder(ord)}
-                        className="btn-primary text-xs py-1.5 px-3"
-                      >
-                        Bayar Sekarang
-                      </button>
+                      <>
+                        <button
+                          type="button"
+                          onClick={() => openCheckoutOrder(ord)}
+                          className="btn-primary text-xs py-1.5 px-3"
+                        >
+                          Bayar Sekarang
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => handleCancelOrder(ord.id)}
+                          className="btn-secondary text-xs py-1.5 px-2.5 text-rose-300"
+                        >
+                          Batal
+                        </button>
+                      </>
                     )}
                   </div>
                 </div>

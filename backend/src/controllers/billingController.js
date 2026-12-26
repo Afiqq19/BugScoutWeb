@@ -50,7 +50,27 @@ export const getPublicBillingConfig = asyncHandler(async (_req, res) => {
   });
 });
 
+async function expireStalePendingOrders(userId = null) {
+  if (userId) {
+    await query(
+      `UPDATE payment_orders
+       SET status = 'expired'
+       WHERE user_id = ? AND status = 'pending'
+         AND ((expires_at IS NOT NULL AND expires_at <= NOW()) OR created_at <= DATE_SUB(NOW(), INTERVAL 5 MINUTE))`,
+      [userId]
+    );
+  } else {
+    await query(
+      `UPDATE payment_orders
+       SET status = 'expired'
+       WHERE status = 'pending'
+         AND ((expires_at IS NOT NULL AND expires_at <= NOW()) OR created_at <= DATE_SUB(NOW(), INTERVAL 5 MINUTE))`
+    );
+  }
+}
+
 export const getUserBillingOverview = asyncHandler(async (req, res) => {
+  await expireStalePendingOrders(req.user.id);
   const [rawOrders, qris, plans, userRows] = await Promise.all([
     query(
       `SELECT id, order_code, plan_id, plan_name, base_amount, unique_code, total_amount,
@@ -98,11 +118,20 @@ export const createPaymentOrder = asyncHandler(async (req, res) => {
     throw new AppError('Paket yang dipilih tidak valid.', 400, 'INVALID_PLAN');
   }
 
+  // Tutup tagihan pending sebelumnya milik user agar tidak menumpuk lebih dari 1 tagihan aktif
+  await query(
+    `UPDATE payment_orders
+     SET status = 'expired', admin_note = COALESCE(admin_note, 'Digantikan tagihan baru')
+     WHERE user_id = ? AND status = 'pending'`,
+    [req.user.id]
+  );
+
   // Harga persis (tanpa tambahan kode unik) agar saat discan QRIS Dinamis langsung terkunci persis!
   const uniqueCode = 0;
   const totalAmount = plan.price;
   const orderCode = generateOrderCode();
-  const expiresAt = new Date(Date.now() + 24 * 60 * 60 * 1000);
+  // Batas waktu bayar QRIS: 5 menit
+  const expiresAt = new Date(Date.now() + 5 * 60 * 1000);
 
   const ins = await query(
     `INSERT INTO payment_orders
@@ -141,6 +170,20 @@ export const confirmPaymentOrder = asyncHandler(async (req, res) => {
   const order = rows[0];
   if (order.status === 'paid') {
     throw new AppError('Tagihan ini sudah lunas dan aktif.', 400, 'ALREADY_PAID');
+  }
+  const orderCreatedMs = new Date(order.created_at).getTime();
+  const orderExpiresMs = order.expires_at
+    ? Math.min(new Date(order.expires_at).getTime(), orderCreatedMs + 5 * 60 * 1000)
+    : orderCreatedMs + 5 * 60 * 1000;
+  if (order.status === 'expired' || Date.now() > orderExpiresMs) {
+    await query("UPDATE payment_orders SET status = 'expired' WHERE id = ? AND status = 'pending'", [
+      order.id,
+    ]);
+    throw new AppError(
+      'Batas waktu tagihan QRIS (5 menit) sudah habis / kedaluwarsa. Silakan klik Pilih & Bayar QRIS ulang.',
+      400,
+      'ORDER_EXPIRED'
+    );
   }
 
   const cleanProof = String(proofImageData || '').trim();
@@ -275,9 +318,36 @@ export const confirmPaymentOrder = asyncHandler(async (req, res) => {
   });
 });
 
+export const cancelPendingOrder = asyncHandler(async (req, res) => {
+  const result = await query(
+    `UPDATE payment_orders
+     SET status = 'expired', admin_note = 'Dibatalkan pengguna'
+     WHERE id = ? AND user_id = ? AND status = 'pending'`,
+    [Number(req.params.id), req.user.id]
+  );
+  if (!result.affectedRows) {
+    throw new AppError('Tagihan aktif tidak ditemukan.', 404, 'ORDER_NOT_FOUND');
+  }
+  res.json({ success: true, message: 'Tagihan dibatalkan.' });
+});
+
+export const clearExpiredOrders = asyncHandler(async (req, res) => {
+  const result = await query(
+    `DELETE FROM payment_orders
+     WHERE user_id = ? AND status IN ('expired', 'rejected')`,
+    [req.user.id]
+  );
+  res.json({
+    success: true,
+    deleted: Number(result.affectedRows || 0),
+    message: 'Riwayat tagihan kedaluwarsa/ditolak berhasil dibersihkan.',
+  });
+});
+
 // ================= ADMIN ENDPOINTS =================
 
 export const adminGetBillingPanel = asyncHandler(async (_req, res) => {
+  await expireStalePendingOrders(null);
   const [orders, qris, googleClientId, aiCfg, plans] = await Promise.all([
     query(
       `SELECT po.*, u.name AS user_name, u.email AS user_email

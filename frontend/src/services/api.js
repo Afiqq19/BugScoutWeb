@@ -134,6 +134,18 @@ export const api = {
     });
   },
 
+  cancelPaymentOrder(orderId) {
+    return request(`/billing/orders/${orderId}/cancel`, {
+      method: 'POST',
+    });
+  },
+
+  clearExpiredPaymentOrders() {
+    return request('/billing/orders/expired', {
+      method: 'DELETE',
+    });
+  },
+
   adminGetBillingPanel() {
     return request('/billing/admin/panel');
   },
